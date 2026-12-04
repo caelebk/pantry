@@ -102,6 +102,7 @@ import {
   validateChangePasswordRequest,
   validatePasswordStrength,
   validateSignupRequest,
+  validateUpdateProfileRequest,
   validateVerifyEmailRequest,
 } from '../src/validators/auth.validator.ts';
 
@@ -176,6 +177,17 @@ Deno.test('Auth Validator - validateSignupRequest & validateVerifyEmailRequest',
       currentPassword: 'OldPassword123!',
       newPassword: 'weak',
     }).isValid,
+    false,
+  );
+});
+
+Deno.test('Auth Validator - validateUpdateProfileRequest colorPalette', () => {
+  assertEquals(validateUpdateProfileRequest({ colorPalette: 'ember' }).isValid, true);
+  assertEquals(validateUpdateProfileRequest({ colorPalette: 'ocean' }).isValid, true);
+  assertEquals(validateUpdateProfileRequest({ colorPalette: 'sage' }).isValid, true);
+  assertEquals(validateUpdateProfileRequest({ colorPalette: 'plum' }).isValid, true);
+  assertEquals(
+    validateUpdateProfileRequest({ colorPalette: 'neon' as 'ember' }).isValid,
     false,
   );
 });

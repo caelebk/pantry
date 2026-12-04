@@ -1,3 +1,5 @@
+export type ColorPalette = 'ember' | 'ocean' | 'sage' | 'plum';
+
 export interface UserDTO {
   id: string;
   email: string;
@@ -6,6 +8,7 @@ export interface UserDTO {
   globalRole: string;
   avatarUrl?: string;
   themePreference?: string;
+  colorPalette?: ColorPalette;
   locale?: string;
   primaryKitchenId?: string;
   emailVerified?: boolean;
@@ -52,6 +55,7 @@ export interface UpdateProfileRequest {
   fullName?: string;
   avatarUrl?: string;
   themePreference?: 'system' | 'light' | 'dark';
+  colorPalette?: ColorPalette;
   locale?: string;
 }
 
