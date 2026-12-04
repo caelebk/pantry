@@ -10,6 +10,7 @@ import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { KitchenCreateDialogComponent } from '../../components/kitchen-create-dialog/kitchen-create-dialog.component';
 import { AuthService } from '../../core/services/auth.service';
+import { PALETTE_STORAGE_KEY, ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../services/toast.service';
 import { ProfileComponent } from './profile.component';
 
@@ -56,6 +57,20 @@ describe('Profile kitchen actions', () => {
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
     expect(buttons[0].querySelector('button')).toBeNull();
   });
+  it('uses flex column gap spacing between stacked cards so custom elements do not collapse', () => {
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(root.querySelectorAll('pantry-card'));
+    expect(cards.length).toBeGreaterThanOrEqual(4);
+
+    // The left column wraps Personal Info, Change Password, and Active Sessions cards.
+    const leftColumn = cards[0].parentElement;
+    expect(leftColumn?.classList.contains('flex')).toBe(true);
+    expect(leftColumn?.classList.contains('flex-col')).toBe(true);
+    expect(leftColumn?.classList.contains('gap-6')).toBe(true);
+    expect(leftColumn?.classList.contains('space-y-6')).toBe(false);
+  });
   describe('Log Out Other Devices', () => {
     function setup(accept = true) {
       const fixture = TestBed.createComponent(ProfileComponent);
@@ -96,6 +111,92 @@ describe('Profile kitchen actions', () => {
       await Promise.resolve();
       await Promise.resolve();
       expect(errorSpy).toHaveBeenCalled();
+    });
+  });
+
+  describe('Color palette selector', () => {
+    beforeEach(() => {
+      localStorage.removeItem(PALETTE_STORAGE_KEY);
+      delete document.documentElement.dataset['palette'];
+    });
+
+    it('renders all 4 palettes with ember selected by default', () => {
+      const fixture = TestBed.createComponent(ProfileComponent);
+      fixture.detectChanges();
+      const radios = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+        '[data-palette-option]',
+      );
+      expect(radios).toHaveLength(4);
+      expect(radios[0].getAttribute('data-palette-option')).toBe('ember');
+      expect(radios[0].getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('previews a palette immediately on click and persists it when saving profile', () => {
+      const auth = TestBed.inject(AuthService);
+      const theme = TestBed.inject(ThemeService);
+      auth.currentUser.set({
+        id: 'u1',
+        email: 'chef@pantry.app',
+        fullName: 'Chef',
+        globalRole: 'user',
+        themePreference: 'system',
+        colorPalette: 'ember',
+      });
+      const updateSpy = vi.spyOn(auth, 'updateProfile').mockReturnValue(
+        of({
+          id: 'u1',
+          email: 'chef@pantry.app',
+          fullName: 'Chef',
+          globalRole: 'user',
+          themePreference: 'system',
+          colorPalette: 'ocean',
+        }),
+      );
+
+      const fixture = TestBed.createComponent(ProfileComponent);
+      fixture.detectChanges();
+
+      const oceanBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        '[data-palette-option="ocean"]',
+      );
+      expect(oceanBtn).not.toBeNull();
+      oceanBtn?.click();
+      fixture.detectChanges();
+
+      expect(oceanBtn?.getAttribute('aria-checked')).toBe('true');
+      expect(theme.colorPalette()).toBe('ocean');
+      expect(document.documentElement.dataset['palette']).toBe('ocean');
+
+      fixture.componentInstance.onSaveProfile();
+      expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ colorPalette: 'ocean' }));
+      expect(localStorage.getItem(PALETTE_STORAGE_KEY)).toBe('ocean');
+    });
+
+    it('restores the saved palette if destroyed before saving a previewed change', () => {
+      const auth = TestBed.inject(AuthService);
+      const theme = TestBed.inject(ThemeService);
+      auth.currentUser.set({
+        id: 'u1',
+        email: 'chef@pantry.app',
+        fullName: 'Chef',
+        globalRole: 'user',
+        themePreference: 'system',
+        colorPalette: 'ember',
+      });
+
+      const fixture = TestBed.createComponent(ProfileComponent);
+      fixture.detectChanges();
+
+      const sageBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        '[data-palette-option="sage"]',
+      );
+      sageBtn?.click();
+      fixture.detectChanges();
+      expect(theme.colorPalette()).toBe('sage');
+
+      fixture.destroy();
+      expect(theme.colorPalette()).toBe('ember');
+      expect(document.documentElement.dataset['palette']).toBe('ember');
     });
   });
 });

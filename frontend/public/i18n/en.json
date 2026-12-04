@@ -1022,6 +1022,16 @@
       "light": "Light",
       "dark": "Dark"
     },
+    "palette": {
+      "label": "Color palette",
+      "hint": "Choose the accent color and surface mood across the app",
+      "options": {
+        "ember": "Ember",
+        "ocean": "Ocean",
+        "sage": "Sage",
+        "plum": "Plum"
+      }
+    },
     "changePasswordBtn": "Change password",
     "manageMembers": "Manage kitchen members",
     "inviteNewMember": "Invite new member",

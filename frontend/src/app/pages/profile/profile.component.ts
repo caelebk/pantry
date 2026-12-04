@@ -1,5 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  OnDestroy,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
@@ -22,6 +31,12 @@ import { Kitchen, KitchenMember, UserSession } from '../../core/models/auth.mode
 import { AuthService } from '../../core/services/auth.service';
 import { KitchenService } from '../../core/services/kitchen.service';
 import { ThemeService } from '../../core/services/theme.service';
+import {
+  COLOR_PALETTES,
+  ColorPaletteId,
+  DEFAULT_COLOR_PALETTE,
+  isValidColorPalette,
+} from '../../core/themes/color-palettes';
 import { ToastService } from '../../services/toast.service';
 
 @Component({
@@ -62,7 +77,7 @@ import { ToastService } from '../../services/toast.service';
       <!-- Main Layout Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Left Column: Personal Info & Password -->
-        <div class="lg:col-span-2 space-y-6">
+        <div class="lg:col-span-2 flex flex-col gap-6">
           <!-- Profile Form Card -->
           <pantry-card padding="lg">
             <h2
@@ -125,6 +140,47 @@ import { ToastService } from '../../services/toast.service';
                   [value]="profileForm.controls.themePreference.value"
                   (valueChange)="profileForm.controls.themePreference.setValue($event ?? 'system')"
                   ariaLabelledBy="themePreference-label" />
+              </pantry-form-field>
+
+              <pantry-form-field
+                #paletteField
+                [label]="'profile.palette.label' | transloco"
+                [hint]="'profile.palette.hint' | transloco"
+                forId="colorPalette"
+                [required]="true">
+                <div
+                  #paletteGroup
+                  id="colorPalette"
+                  role="radiogroup"
+                  [attr.aria-labelledby]="paletteField.labelId()"
+                  class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  @for (palette of colorPalettes; track palette.id; let i = $index) {
+                    @let isSelected = profileForm.controls.colorPalette.value === palette.id;
+                    <button
+                      type="button"
+                      role="radio"
+                      [attr.data-palette-option]="palette.id"
+                      [attr.aria-checked]="isSelected"
+                      [attr.tabindex]="paletteTabIndex(i)"
+                      (click)="onSelectPalette(palette.id)"
+                      (keydown)="onPaletteKeydown($event, i)"
+                      [class]="
+                        isSelected
+                          ? 'min-h-[42px] px-3 py-2.5 rounded-xl border border-primary-500/45 bg-primary-500/10 dark:bg-primary-500/20 text-primary-800 dark:text-primary-300 font-semibold transition-colors cursor-pointer flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+                          : 'min-h-[42px] px-3 py-2.5 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-100/70 dark:bg-surface-800/60 text-surface-700 dark:text-surface-200 hover:bg-surface-200/50 dark:hover:bg-white/10 transition-colors cursor-pointer flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+                      ">
+                      <span
+                        class="w-5 h-5 rounded-full shrink-0 border border-black/10 dark:border-white/20 flex items-center justify-center"
+                        [style.background-color]="palette.primary[600]"
+                        aria-hidden="true">
+                        <span
+                          class="w-2 h-2 rounded-full"
+                          [style.background-color]="palette.surface[100]"></span>
+                      </span>
+                      <span class="type-label truncate">{{ palette.labelKey | transloco }}</span>
+                    </button>
+                  }
+                </div>
               </pantry-form-field>
 
               <div class="flex justify-end">
@@ -215,7 +271,7 @@ import { ToastService } from '../../services/toast.service';
               </button>
             </div>
 
-            <div class="space-y-3">
+            <div class="flex flex-col gap-3">
               @for (s of sessions(); track s.id) {
                 <pantry-card variant="sub" padding="sm" class="block">
                   <div class="flex items-center justify-between">
@@ -251,7 +307,7 @@ import { ToastService } from '../../services/toast.service';
         </div>
 
         <!-- Right Column: Kitchen Workspaces -->
-        <div class="space-y-6">
+        <div class="flex flex-col gap-6">
           <pantry-card>
             <div class="flex items-center justify-between mb-6">
               <h2
@@ -329,7 +385,7 @@ import { ToastService } from '../../services/toast.service';
       [modal]="true"
       appendTo="body"
       [style]="{ width: '90%', 'max-width': '500px' }">
-      <div class="space-y-6 pt-2">
+      <div class="flex flex-col gap-6 pt-2">
         <!-- Invite Form -->
         <pantry-card variant="sub" padding="sm">
           <form [formGroup]="inviteForm" (ngSubmit)="onInviteMember()" class="flex flex-col gap-3">
@@ -385,7 +441,7 @@ import { ToastService } from '../../services/toast.service';
         </pantry-card>
 
         <!-- Member List -->
-        <div class="space-y-3">
+        <div class="flex flex-col gap-3">
           <h3 class="type-section-title text-surface-800 dark:text-surface-100">
             {{ 'profile.currentMembers' | transloco }}
           </h3>
@@ -421,7 +477,7 @@ import { ToastService } from '../../services/toast.service';
     </p-dialog>
   `,
 })
-export class ProfileComponent implements OnInit {
+export class ProfileComponent implements OnInit, OnDestroy {
   authService = inject(AuthService);
   private kitchenService = inject(KitchenService);
   private themeService = inject(ThemeService);
@@ -429,6 +485,10 @@ export class ProfileComponent implements OnInit {
   private toastService = inject(ToastService);
   private confirmDialog = inject(ConfirmDialogService);
   private transloco = inject(TranslocoService);
+
+  private readonly paletteGroup = viewChild<ElementRef<HTMLElement>>('paletteGroup');
+  readonly colorPalettes = COLOR_PALETTES;
+  private savedPalette: ColorPaletteId = this.themeService.colorPalette();
 
   private readonly activeLang = toSignal(this.transloco.langChanges$);
   readonly themeOptions = computed<SegmentedOption[]>(() => {
@@ -463,6 +523,7 @@ export class ProfileComponent implements OnInit {
     fullName: ['', [Validators.required]],
     username: ['', [Validators.pattern(/^[a-zA-Z0-9_]{3,30}$/)]],
     themePreference: ['system', [Validators.required]],
+    colorPalette: [DEFAULT_COLOR_PALETTE as ColorPaletteId, [Validators.required]],
   });
 
   readonly passwordForm = this.fb.group({
@@ -477,14 +538,66 @@ export class ProfileComponent implements OnInit {
 
   ngOnInit() {
     const u = this.authService.currentUser();
+    const initialPalette = isValidColorPalette(u?.colorPalette)
+      ? u.colorPalette
+      : this.themeService.colorPalette();
+    this.savedPalette = initialPalette;
     if (u) {
       this.profileForm.patchValue({
         fullName: u.fullName,
         username: u.username || '',
         themePreference: u.themePreference || 'system',
+        colorPalette: initialPalette,
       });
+    } else {
+      this.profileForm.controls.colorPalette.setValue(initialPalette);
     }
     this.loadSessions();
+  }
+
+  ngOnDestroy() {
+    if (this.profileForm.controls.colorPalette.value !== this.savedPalette) {
+      this.themeService.applyPalette(this.savedPalette);
+    }
+  }
+
+  paletteTabIndex(index: number): number {
+    const current = this.profileForm.controls.colorPalette.value;
+    const activeIndex = this.colorPalettes.findIndex((p) => p.id === current);
+    return index === (activeIndex === -1 ? 0 : activeIndex) ? 0 : -1;
+  }
+
+  onSelectPalette(paletteId: ColorPaletteId) {
+    this.profileForm.controls.colorPalette.setValue(paletteId);
+    this.themeService.applyPalette(paletteId);
+  }
+
+  onPaletteKeydown(event: KeyboardEvent, index: number) {
+    const count = this.colorPalettes.length;
+    let target: number;
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        target = (index + 1) % count;
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        target = (index - 1 + count) % count;
+        break;
+      case 'Home':
+        target = 0;
+        break;
+      case 'End':
+        target = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.onSelectPalette(this.colorPalettes[target].id);
+    const radios =
+      this.paletteGroup()?.nativeElement.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios?.[target]?.focus();
   }
 
   loadSessions() {
@@ -500,18 +613,24 @@ export class ProfileComponent implements OnInit {
     if (this.profileForm.invalid) return;
 
     this.isSavingProfile.set(true);
-    const { fullName, username, themePreference } = this.profileForm.value;
+    const { fullName, username, themePreference, colorPalette } = this.profileForm.value;
+    const resolvedPalette = isValidColorPalette(colorPalette)
+      ? colorPalette
+      : DEFAULT_COLOR_PALETTE;
 
     this.authService
       .updateProfile({
         fullName: fullName || undefined,
         username: username?.trim() || undefined,
         themePreference: themePreference as 'system' | 'light' | 'dark',
+        colorPalette: resolvedPalette,
       })
       .subscribe({
         next: () => {
           this.isSavingProfile.set(false);
+          this.savedPalette = resolvedPalette;
           this.themeService.setUserPreference(themePreference as string);
+          this.themeService.setUserPalette(resolvedPalette);
           this.toastService.showSuccess(
             this.transloco.translate('profile.toasts.profileSaved'),
             this.transloco.translate('profile.toasts.profileSavedTitle'),
