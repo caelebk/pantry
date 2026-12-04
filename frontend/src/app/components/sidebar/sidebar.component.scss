@@ -17,9 +17,23 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :host *,
-  :host *::before,
-  :host *::after {
+  :host aside,
+  :host svg,
+  :host .pi-chevron-down {
     transition-duration: 0.01ms !important;
+  }
+
+  :host .sidebar-nav-item,
+  :host .sidebar-subnav-item,
+  :host button,
+  :host a {
+    transition-property: background-color, border-color, color, opacity;
+    transition-duration: 100ms;
+  }
+
+  :host .sidebar-nav-item:active,
+  :host .sidebar-subnav-item:active {
+    transform: none;
+    scale: 1;
   }
 }

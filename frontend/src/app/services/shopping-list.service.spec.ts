@@ -112,4 +112,28 @@ describe('ShoppingListService', () => {
     expect(service.items().length).toBe(0);
     expect(mockToastService.showInfo).toHaveBeenCalled();
   });
+
+  it('should clear specific cart items by id without removing other checked items', () => {
+    const otherStoreChecked: ShoppingItem = {
+      ...mockShoppingItem,
+      id: 'sl-2',
+      name: 'Eggs',
+      storeName: 'Trader Joes',
+      checked: true,
+    };
+    const firstChecked: ShoppingItem = {
+      ...mockShoppingItem,
+      checked: true,
+    };
+    service['itemsSignal'].set([firstChecked, otherStoreChecked]);
+
+    service.clearCartItems(['sl-1']);
+    const req = httpMock.expectOne('/api/v1/shopping-list/bulk');
+    expect(req.request.method).toBe('DELETE');
+    expect(req.request.body).toEqual({ ids: ['sl-1'] });
+    req.flush({ status: 'success', data: { count: 1 } });
+
+    expect(service.items().map((i) => i.id)).toEqual(['sl-2']);
+    expect(mockToastService.showInfo).toHaveBeenCalled();
+  });
 });

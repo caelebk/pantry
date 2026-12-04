@@ -1,50 +1,191 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
-import { Router } from '@angular/router';
-import { TranslocoModule } from '@jsverse/transloco';
-import { DayOfWeek, MealType } from '@models/meal-planner.model';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import {
+  DayOfWeek,
+  MealHistoryFilter,
+  MealPlannerViewMode,
+  MealType,
+  PlannedMeal,
+} from '@models/meal-planner.model';
 import { MealPlannerService } from '@services/meal-planner.service';
-import { EmptyStateComponent, SkeletonComponent } from '@ui';
+import {
+  CardComponent,
+  EmptyStateComponent,
+  SearchInputComponent,
+  SegmentedControlComponent,
+  SegmentedOption,
+  SkeletonComponent,
+} from '@ui';
+import {
+  addDays,
+  formatFullDate,
+  formatWeekRange,
+  getMondayOfWeek,
+} from '@utility/meal-planner-dates';
+import { switchMap } from 'rxjs';
 import { WeeklyViewComponent } from './weekly-view/weekly-view.component';
 
 @Component({
   selector: 'pantry-meal-planner',
   standalone: true,
-  imports: [TranslocoModule, WeeklyViewComponent, SkeletonComponent, EmptyStateComponent],
+  imports: [
+    RouterLink,
+    TranslocoModule,
+    WeeklyViewComponent,
+    CardComponent,
+    SearchInputComponent,
+    SegmentedControlComponent,
+    SkeletonComponent,
+    EmptyStateComponent,
+  ],
   templateUrl: './meal-planner.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MealPlannerComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly transloco = inject(TranslocoService);
   readonly mealPlannerService = inject(MealPlannerService);
 
-  readonly plannedMeals = computed(() => this.mealPlannerService.meals());
+  private readonly translationsReady = toSignal(
+    this.transloco.langChanges$.pipe(switchMap((lang) => this.transloco.load(lang))),
+  );
+
+  readonly viewMode = signal<MealPlannerViewMode>('week');
+  readonly selectedWeekStart = signal<string>(getMondayOfWeek(this.mealPlannerService.todayDate()));
+  readonly historyFilter = signal<MealHistoryFilter>('all');
+  readonly historySearch = signal<string>('');
+
+  readonly viewModeOptions = computed<SegmentedOption<MealPlannerViewMode>[]>(() => {
+    this.translationsReady();
+    return [
+      { value: 'week', label: this.transloco.translate('mealPlanner.viewMode.week') },
+      { value: 'history', label: this.transloco.translate('mealPlanner.viewMode.history') },
+    ];
+  });
+
+  readonly historyFilterOptions = computed<SegmentedOption<MealHistoryFilter>[]>(() => {
+    this.translationsReady();
+    return [
+      { value: 'all', label: this.transloco.translate('mealPlanner.history.filters.all') },
+      { value: 'cooked', label: this.transloco.translate('mealPlanner.history.filters.cooked') },
+      {
+        value: 'uncooked',
+        label: this.transloco.translate('mealPlanner.history.filters.uncooked'),
+      },
+    ];
+  });
+
+  readonly plannedMeals = computed(() => {
+    const start = this.selectedWeekStart();
+    const end = addDays(start, 6);
+    return this.mealPlannerService
+      .meals()
+      .filter((meal) => meal.plannedDate >= start && meal.plannedDate <= end);
+  });
+
   readonly totalPlannedCount = computed(() => this.plannedMeals().length);
+  readonly weekRangeLabel = computed(() => formatWeekRange(this.selectedWeekStart()));
+  readonly isCurrentWeek = computed(
+    () => this.selectedWeekStart() === getMondayOfWeek(this.mealPlannerService.todayDate()),
+  );
+  readonly weekIncludesUpcoming = computed(
+    () => addDays(this.selectedWeekStart(), 6) >= this.mealPlannerService.todayDate(),
+  );
+
   readonly missingItemsCount = computed(
     () => this.mealPlannerService.uniqueMissingIngredients().length,
   );
   readonly stockKnown = computed(() => this.mealPlannerService.missingByMealId() !== null);
-  readonly missingMealsCount = computed(
-    () =>
-      this.plannedMeals().filter(
-        (meal) => !meal.cooked && (this.mealPlannerService.missingFor(meal)?.length ?? 0) > 0,
-      ).length,
-  );
+  readonly missingMealsCount = computed(() => {
+    const today = this.mealPlannerService.todayDate();
+    return this.plannedMeals().filter(
+      (meal) =>
+        !meal.cooked &&
+        meal.plannedDate >= today &&
+        (this.mealPlannerService.missingFor(meal)?.length ?? 0) > 0,
+    ).length;
+  });
+
+  readonly pastMeals = computed(() => this.mealPlannerService.pastMeals());
+
+  readonly filteredPastMeals = computed(() => {
+    const filter = this.historyFilter();
+    const query = this.historySearch().trim().toLowerCase();
+    return this.pastMeals().filter((meal) => {
+      if (filter === 'cooked' && !meal.cooked) return false;
+      if (filter === 'uncooked' && meal.cooked) return false;
+      if (query && !meal.recipeName.toLowerCase().includes(query)) return false;
+      return true;
+    });
+  });
 
   ngOnInit(): void {
     // Stock changes outside this page, so refresh it on every visit.
     this.mealPlannerService.loadStock();
   }
 
-  openAddModal(eventPayload?: { day: DayOfWeek; mealType?: MealType }): void {
+  setViewMode(mode: MealPlannerViewMode | undefined): void {
+    if (mode) this.viewMode.set(mode);
+  }
+
+  setHistoryFilter(filter: MealHistoryFilter | undefined): void {
+    if (filter) this.historyFilter.set(filter);
+  }
+
+  previousWeek(): void {
+    this.selectedWeekStart.update((start) => addDays(start, -7));
+  }
+
+  nextWeek(): void {
+    this.selectedWeekStart.update((start) => addDays(start, 7));
+  }
+
+  goToToday(): void {
+    this.selectedWeekStart.set(getMondayOfWeek(this.mealPlannerService.todayDate()));
+  }
+
+  clearHistoryFilters(): void {
+    this.historyFilter.set('all');
+    this.historySearch.set('');
+  }
+
+  formatMealDate(dateStr: string): string {
+    return formatFullDate(dateStr);
+  }
+
+  openAddModal(eventPayload?: { date?: string; day?: DayOfWeek; mealType?: MealType }): void {
     if (eventPayload) {
-      this.router.navigate(['/meal-planner/new'], {
-        queryParams: eventPayload.mealType
-          ? { day: eventPayload.day, type: eventPayload.mealType }
-          : { day: eventPayload.day },
-      });
+      const queryParams: Record<string, string> = {};
+      if (eventPayload.date) queryParams['date'] = eventPayload.date;
+      else if (eventPayload.day) queryParams['day'] = eventPayload.day;
+      if (eventPayload.mealType) queryParams['type'] = eventPayload.mealType;
+      this.router.navigate(['/meal-planner/new'], { queryParams });
     } else {
       this.router.navigate(['/meal-planner/new']);
     }
+  }
+
+  planAgain(meal: PlannedMeal): void {
+    const queryParams: Record<string, string> = { type: meal.mealType };
+    if (meal.recipeId) queryParams['recipeId'] = meal.recipeId;
+    this.router.navigate(['/meal-planner/new'], { queryParams });
+  }
+
+  toggleCooked(id: string): void {
+    this.mealPlannerService.toggleCooked(id);
+  }
+
+  removeMeal(id: string): void {
+    this.mealPlannerService.removeMealPlan(id);
   }
 
   retryLoadStock(): void {

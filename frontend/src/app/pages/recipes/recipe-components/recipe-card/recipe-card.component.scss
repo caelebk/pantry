@@ -51,33 +51,21 @@
   overflow-wrap: anywhere;
 }
 
-.recipe-card__status {
-  min-width: 0;
-}
-
-.recipe-card__meta {
-  padding-bottom: 0.5rem;
-}
-
 .recipe-card__description {
   padding-bottom: 1rem;
-}
-
-.recipe-card__stock {
-  margin-top: 0.75rem;
 }
 
 @media (min-width: 1024px) {
   :host {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 4;
+    grid-row: span 3;
     margin-bottom: 1.5rem;
   }
 
   .recipe-card {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 4;
+    grid-row: span 3;
   }
 }

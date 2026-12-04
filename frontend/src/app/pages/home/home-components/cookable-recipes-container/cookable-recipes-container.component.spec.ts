@@ -46,4 +46,14 @@ describe('Home recipe metadata', () => {
     expect(link?.textContent).toContain('Dinner');
     expect(element.querySelector('a[href="/recipes"]')).not.toBeNull();
   });
+
+  it('stretches its card to full height with a 42px-aligned header', async () => {
+    const element = await render({ id: 'recipe-1', name: 'Dinner' });
+    const card = element.querySelector('.glass-card');
+    expect(card?.classList.contains('h-full')).toBe(true);
+    expect(card?.classList.contains('flex')).toBe(true);
+    expect(card?.classList.contains('flex-col')).toBe(true);
+    const header = card?.firstElementChild;
+    expect(header?.classList.contains('min-h-[42px]')).toBe(true);
+  });
 });

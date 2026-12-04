@@ -282,4 +282,32 @@ describe('IngredientsPageComponent', () => {
     fixture.detectChanges();
     expect(component.loadFailed()).toBe(false);
   });
+
+  it('uses compact header and row padding consistent with the ingredient items table', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const card = root.querySelector('.glass-card');
+    expect(card?.classList.contains('shadow-xs')).toBe(false);
+
+    const headers = Array.from(root.querySelectorAll('thead th'));
+    expect(headers.length).toBeGreaterThan(0);
+    for (const th of headers) {
+      expect(th.getAttribute('scope')).toBe('col');
+      const sortBtn = th.querySelector('button');
+      if (sortBtn) {
+        expect(th.classList.contains('py-1')).toBe(true);
+        expect(th.classList.contains('py-3.5')).toBe(false);
+        expect(sortBtn.classList.contains('whitespace-nowrap')).toBe(true);
+        expect(sortBtn.classList.contains('hover:text-primary-700')).toBe(true);
+      }
+    }
+
+    const row = root.querySelector('tbody tr') as HTMLElement;
+    const cells = Array.from(row.querySelectorAll('td'));
+    expect(cells[0].classList.contains('py-1')).toBe(true);
+    expect(cells[1].classList.contains('py-1')).toBe(true);
+    expect(cells[2].classList.contains('py-3')).toBe(true);
+    expect(cells[3].classList.contains('py-3')).toBe(true);
+    expect(cells[4].classList.contains('py-3')).toBe(true);
+    expect(cells[5].classList.contains('py-1')).toBe(true);
+  });
 });

@@ -21,7 +21,6 @@ colors:
   slate-950: "#020617"
   night-navy: "#141c2e"
   night-navy-deep: "#0d1322"
-  morning-haze: "rgba(56, 189, 248, 0.08)"
   fresh-emerald: "#059669"
   expiring-amber: "#d97706"
   expired-rose: "#e11d48"
@@ -141,13 +140,13 @@ components:
 
 Pantry is a quiet, trustworthy record of a household's food. The interface behaves like a well-kept ledger. Content sits on clean, nearly opaque surfaces with even rhythm and predictable controls, so you can trust a glance on a phone in the kitchen as much as a planning session at a desk. The system shows information plainly and does not perform.
 
-The atmosphere stays in the background. The app shell carries a static pale Morning Haze sky behind every page. The sky has soft radial glows. The sky has no particles, utensils, waves, or pattern. Content never competes with it. Cards are 92–96% opaque, so the haze only reads at the margins. Ember Orange is the one warm note in a cool, slate-and-sky world. It marks where you act and where you are. It does nothing else. Status colors (emerald, amber, rose) carry the food's condition. They never decorate.
+The atmosphere stays in the background. The app shell carries a static flat slate surface with subtle matte grain behind every page—no gradients, particles, utensils, waves, or pattern. Content never competes with it. Cards are 92–96% opaque. Ember Orange is the one warm note in a cool slate world. It marks where you act and where you are. It does nothing else. Status colors (emerald, amber, rose) carry the food's condition. They never decorate.
 
 Density is moderate and intentional. Body text starts at 14px. Every single-line control is 42px tall. Pages keep useful information visible. They do not hide it behind extra framing. Minimalism here means fewer decisions and clearer relationships. It does not mean less information. Light and dark themes are first-class peers. Neither theme is the fallback. The theme follows the stored choice. If no stored choice exists, the theme follows the operating system.
 
 **Key Characteristics:**
 
-- Cool slate neutrals over a pale sky-blue haze; Ember Orange reserved for actions and the current location.
+- Cool slate neutrals on a flat matte shell surface; Ember Orange reserved for actions and the current location.
 - Nearly opaque cards, quietly layered on borders and tone rather than shadow.
 - One 42px control height and soft 12px corners across buttons, inputs, selects, and date pickers.
 - Native system sans with five named type roles; natural case, no tracked uppercase labels.
@@ -157,7 +156,7 @@ Density is moderate and intentional. Body text starts at 14px. Every single-line
 
 ## Colors
 
-A cool, restrained palette: slate structure, a pale sky atmosphere, and a single warm accent that means "act here."
+A cool, restrained palette: slate structure and a single warm accent that means "act here."
 
 ### Primary
 
@@ -170,7 +169,6 @@ A cool, restrained palette: slate structure, a pale sky atmosphere, and a single
 ### Neutral
 
 - **Slate 50 → 950** (`slate-50` … `slate-950`): the entire structural range. Slate 50 is the light page base. Slate 900 is the dark page base. Use Slate 950 only for the deepest dark tints. Never use it as a page base. Slate 900 / 100 is primary text in light / dark. Slate 600 / 300 is labels and secondary text. Slate 200 / 700 is borders and separators. Slate 100 is the light input fill.
-- **Morning Haze** (`morning-haze`): the pale sky-blue radial wash at the top of the shell background, supported by faint blue glows at the corners. It is atmosphere only; never use it as a fill for content or controls.
 - **Night Navy** (`night-navy`, `night-navy-deep`): floating menus and workspace popovers that need to sit above both themes.
 - **Minimum text contrast:** secondary and meta text uses Slate 500 or darker in light mode. In dark mode, it uses Slate 400 or lighter. Do not use `text-surface-400` for meta text in light mode.
 
@@ -221,7 +219,7 @@ Error text is the exception. Error text and the `btn-danger` text use `rose-600`
 
 The app shell owns the outer gutters inside a 1280px workspace: 16px on phones, 24px from 640px, 32px from 1024px. Pages must not add another outer horizontal or vertical padding wrapper. The breadcrumb, page heading, and content share the shell edge.
 
-- **Page layout:** full workspace width, 24px gaps between sections. The root element of a page template must not set `max-w-*` with `mx-auto`. Use `page-layout` and `page-header`. Exception: the Shopping list is a single checklist column capped at 720px, left-aligned. From 1280px, a sticky in-cart rail occupies the space beside it. Its page header has the same width cap. The header actions end at the list's right edge. Do not add `mx-auto`.
+- **Page layout:** full workspace width, 24px gaps between sections. The root element of a page template must not set `max-w-*` with `mx-auto`. Use `page-layout` and `page-header`.
 - **Auth pages:** the login and sign-up halves sit on the same continuous shell surface. Neither half has decorative floating drawings, a tinted or blurred side panel, or a divider. The theme toggle is opaque. The form sits inside a `pantry-card`, not directly on the surface.
 - **Form layout:** left-aligned, 640px maximum measure, for compact forms only. Never narrow tables or long editors.
 - **Page header:** title and context first, then actions. It stacks on phones and goes horizontal from 640px. The action group wraps with 12px gaps.
@@ -233,7 +231,7 @@ The app shell owns the outer gutters inside a 1280px workspace: 16px on phones, 
 
 ## Elevation & Depth
 
-Quietly layered. Depth comes mostly from tone and borders: nearly opaque cards over the haze, white or translucent sub-panels inside them, and 1px slate borders that define every edge. Card shadows are ambient and barely visible in light mode. Only floating layers (select overlays, date pickers, popovers, dialogs) visibly lift off the page.
+Quietly layered. Depth comes mostly from tone and borders: nearly opaque cards over the flat slate shell, white or translucent sub-panels inside them, and 1px slate borders that define every edge. Card shadows are ambient and barely visible in light mode. Only floating layers (select overlays, date pickers, popovers, dialogs) visibly lift off the page.
 
 ### Shadow Vocabulary
 
@@ -269,7 +267,15 @@ Buttons are global CSS classes in `frontend/src/styles.scss`, applied as `<butto
 - **Compact icon (`btn-icon-sm`):** 32×32 with an 8px radius. It uses the same icon colors as `btn-icon`. It must always carry an `aria-label`. There are no further sizes. See [Sizing](#sizing) for where to use it.
 - **Labels:** all `btn-*` classes use `white-space: nowrap`. Keep button labels short.
 - **Disclosure toggle variant:** the category disclosure on the Ingredient Groups page is a `btn-ghost`. It has a documented restyle: full-width, left-aligned, and a rotating chevron. Do not copy it to other pages.
-- **Transitions:** 200ms ease on color and background.
+- **Transitions:** `180ms` ease on color, border, and background; `120ms` on active `scale(0.98)` press (never `transition: all`).
+
+### Motion Tokens
+
+Motion follows Operate-mode restraint: fast feedback (`120–240ms`), compositor-only properties (`transform`, `opacity`, or bounded `grid-template-rows` for disclosures), no `transition: all`, and `transform: none` at rest so fixed/sticky descendants are never trapped. Under `prefers-reduced-motion: reduce`, spatial movement and infinite pulses stop while `100–120ms` opacity/color state transitions remain legible.
+
+- **Durations (`frontend/src/styles.scss`):** `--motion-duration-instant` (`120ms`), `--motion-duration-control` (`180ms`), `--motion-duration-state` (`220ms`), `--motion-duration-overlay` (`240ms`).
+- **Easings:** `--motion-ease-enter` (`cubic-bezier(0.16, 1, 0.3, 1)`), `--motion-ease-exit` (`cubic-bezier(0.4, 0, 1, 1)`), `--motion-ease-nav` (`cubic-bezier(0.22, 1, 0.36, 1)`), `--motion-ease-standard` (`cubic-bezier(0.4, 0, 0.2, 1)`).
+- **Angular triggers (`frontend/src/app/utility/animationUtility/animations.ts`):** `routeTransition` (overlapping cross-fade with zero boot/inter-page blank frames), `fadeInOut`, `backdropFade`, `popoverMotion`, `toastMotion`, and `disclosureMotion` (all disabled via `[@.disabled]="reducedMotion()"` on the app shell). Lazy route chunks preload via `PreloadAllModules` and `pantry-skeleton` defers visual reveal by `80ms` to prevent fast-load flicker.
 
 ### Badges (`pantry-badge`)
 
@@ -386,28 +392,28 @@ One quiet range status and a plain page indicator with `aria-current="page"`; ev
 
 The shopping list and the meal planner follow these layout and content rules.
 
-- **Shopping list:** The "Shopping at" store select sits above the list. Its default value is "All stores."
+- **Shopping list:** Uses the full `1280px` workspace (`page-layout` / `page-header`). The "Shopping at" store select (`w-full sm:w-72`) sits in a compact toolbar row alongside the remaining to-buy item count. Its default value is "All stores."
   - Unchecked items are grouped by store, in A to Z order. "No store" is always last.
+  - On `lg` and wider, multiple store groups arrange in a 2-column grid (`lg:grid-cols-2`); a single store group spans the full workspace width (`lg:col-span-2`).
   - Each store has a heading with its remaining count of unchecked items. Each group is one bordered list card.
   - Each row has a checkbox in a 42px hit area. The row has a link to the item edit page.
   - The link shows the name above a meta line. The meta line shows "For <recipe>" or the category, and the price when one is set.
   - The quantity and unit are on the right.
-  - Checked items leave their group. They go to the in-cart tray.
-- **In-cart tray:** checked items collect in the cart.
-  - From 1280px, the cart is a sticky rail beside the checklist. It takes the remaining width up to 400px, sits 24px from the top of the scroll area, and stays pinned while the checklist scrolls.
-  - The rail is always present while the list has items. It shows the checked items expanded, or a quiet empty state before anything is ticked.
-  - Below 1280px, the tray is sticky at the bottom of the list column and lists the checked items behind a disclosure button.
-  - It shows "N in cart" and the item names.
-  - It has the primary Restock action.
-  - With one store selected, Restock sends only that store's checked items in the `ids` query parameter.
-  - On phones, the tray has the floating overlay shadow. On md and wider, it is flat, with its border.
+  - Checked items leave their group. They go to the inline cart section below the store grid.
+- **In-cart section & Restock dock:** checked items collect below the store grid across all viewports.
+  - When nothing is checked, no cart section or Restock bar is shown.
+  - When items are checked, an inline collapsible "In cart" section sits below the store grid (expanded by default) with a 42px disclosure toggle, item count, and a quiet `Clear` action backed by `pantry-confirm-dialog`.
+  - When "All stores" is selected, in-cart rows include the item's store name in their meta line so items keep their store context.
+  - Below the inline cart section, a sticky bottom Restock bar pins within the workspace while items are in the cart. It displays a Fresh Emerald `pantry-badge` (`N in cart`) that jumps to the inline cart section, plus the primary `Restock` action.
+  - At rest, the Restock bar uses a flat card border and ambient shadow; when pinned above scrolling checklist rows, it lifts with the floating overlay shadow.
+  - With one store selected, Restock sends only that store's checked items in the `ids` query parameter, and Clear removes only that store's checked items.
 - **Secondary actions:** Stores and Add from meal plan are in a `p-menu` popup. The popup opens from one `btn-icon` ellipsis button. This button sits before the primary button.
 - **Meal planner:** The planner is one table.
-  - The rows are the days, from Monday to Sunday. The columns are Breakfast, Lunch, Dinner, and Snacks.
-  - Today's day name and its "Today" label are orange. Today's row header has `aria-current="date"`.
+  - The rows are Breakfast, Lunch, Dinner, and Snacks. The columns are the days, from Monday to Sunday.
+  - Today's day name and its "Today" label are orange. Today's column header has `aria-current="date"`.
   - A filled cell shows the recipe name and one status. The status is "Cooked", "N missing", or "In stock."
   - A "N missing" status has a neutral hollow dot. Missing is not a food condition. It never uses a status hue.
-  - The cell actions (cooked toggle and remove) are hidden until the row is hovered or focused. The empty-cell "Add <meal type>" pill follows the same rule.
+  - The cell actions (cooked toggle and remove) are hidden until the cell is hovered or focused. The empty-cell "Add <meal type>" pills reveal vertically down the hovered or focused day column.
   - On devices without hover, these controls are always visible.
   - One footer line under the table counts the missing ingredients. It offers "Add to shopping list."
 - **Below md:** The table becomes one card with a list of days.
@@ -416,20 +422,18 @@ The shopping list and the meal planner follow these layout and content rules.
   - Each day has an "Add" button.
 - **Not shown:** These pages do not show budget totals, progress bars, calories, prep time, bulk select, or "added by" metadata. Do not add them back.
 
-### Shell Surface: Morning Haze (signature)
+### Shell Surface (flat slate + matte grain)
 
-The app shell paints one static surface behind every page. It is painted once, on the app root `.shell-atmosphere`. The surface has four layers:
+The app shell paints one static surface behind every page. It is painted once, on the app root `.shell-atmosphere`. The surface has two layers:
 
 1. **Base:** Slate 50 in light mode. Slate 900 in dark mode.
-2. **Haze:** a sky-blue radial haze from the top-left.
-3. **Glows:** a soft blue glow at the top-left and one at the bottom-right. Dark mode uses deep-blue glows.
-4. **Matte grain:** a barely visible 256px SVG noise tile on top (`grain-light.svg`, `grain-dark.svg`).
+2. **Matte grain:** a barely visible 256px SVG noise tile on top (`grain-light.svg`, `grain-dark.svg`).
 
-The surface is static. It has no motion and no transition. It has no dot grid. The glows have no hard edges, and no glow is a separate element. Do not add patterns, illustrations, or decorative drawings. Print is white.
+The surface is static and solid. It has no gradients, no motion, no transition, and no dot grid. Do not add patterns, illustrations, or decorative drawings. Print is white.
 
 ### Theme
 
-The theme is the stored choice (`localStorage` key `pantry.theme`) when it exists. Otherwise it follows `prefers-color-scheme`. A script in `index.html` sets the `.dark` class before the first paint, so the page does not flash the wrong theme. `ThemeService` keeps the class in sync afterward. `color-scheme` on `html` follows the `.dark` class, so native scrollbars and form controls match the theme. The `theme-color` meta follows the theme: `#f8fafc` (Slate 50) in light mode and `#0f172a` (Slate 900) in dark mode. A script in `index.html` and `ThemeService` both set it. The page is never "always dark" before boot.
+The theme is the stored choice (`localStorage` key `pantry.theme`) when it exists. Otherwise it follows `prefers-color-scheme`. The color palette (`ember` default, `ocean`, `sage`, `plum`) is stored in `localStorage` (`pantry.palette`) and synced with the user profile (`colorPalette`). A script in `index.html` sets the `.dark` class and `data-palette` attribute before the first paint, so the page does not flash the wrong theme or palette. `ThemeService` keeps both attributes, the PrimeNG preset (`updatePrimaryPalette` / `updateSurfacePalette`), and the `theme-color` meta tag in sync afterward (using the active palette's `surface-50` in light mode and `surface-900` in dark mode). `color-scheme` on `html` follows the `.dark` class, so native scrollbars and form controls match the theme. The page is never "always dark" before boot.
 
 ## Do's and Don'ts
 
@@ -454,7 +458,7 @@ The theme is the stored choice (`localStorage` key `pantry.theme`) when it exist
 - **Don't** use tracked uppercase field labels or extra-bold headings.
 - **Don't** nest a card inside a sub-panel, or add competing headings and badge clusters around a task.
 - **Don't** add outer horizontal or vertical padding wrappers to pages.
-- **Don't** put content directly on the haze background; it belongs on a card.
+- **Don't** put content directly on the shell background; it belongs on a card.
 - **Don't** add patterns, illustrations, or decorative drawings to the background.
 - **Don't** animate the background.
 - **Don't** add a second background layer or a per-page background.
@@ -477,13 +481,13 @@ This file is the single source of truth for Pantry's visual design. If another d
 | To change                                                                                                 | Location                                                                                       | Notes                                                                                                                                                                                                                                                          |
 | :-------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Color, font, and type-role tokens                                                                         | `frontend/src/styles.scss` (`@theme`, `type-*` classes)                                        | Update the frontmatter here in the same change.                                                                                                                                                                                                                |
-| Brand primary palette                                                                                     | `frontend/src/app/app.config.ts` (`MyPreset`) + `@theme` `--color-primary-*`                   | Change both together.                                                                                                                                                                                                                                          |
+| Brand primary palette & color palettes                                                                      | `frontend/src/app/core/themes/color-palettes.ts` + `frontend/src/styles.scss` (`:root[data-palette]`) | `app.config.ts` (`MyPreset`) reads the default `ember` palette from `color-palettes.ts`; keep both files in sync. |
 | Navy popovers                                                                                             | `@theme` `--color-navy-900`                                                                    | Consume via `bg-navy-900`.                                                                                                                                                                                                                                     |
 | All buttons                                                                                               | `frontend/src/styles.scss` button contract classes                                             | Every `btn-*` consumer inherits.                                                                                                                                                                                                                               |
 | All inputs, selects, overlays, date pickers                                                               | `frontend/src/styles.scss` PrimeNG override block                                              | Every PrimeNG control inherits.                                                                                                                                                                                                                                |
 | Card surfaces and shell surface                                                                           | `frontend/src/styles.scss` (`.glass-card`, `.sub-card`, `.shell-atmosphere`) and `pantry-card` |                                                                                                                                                                                                                                                                |
 | Search, spinner, skeleton, empty state, badge, form field, card, alert, segmented control, confirm dialog | `frontend/src/app/components/ui/<name>/`                                                       | Edit the primitive. Add a typed variant prop for page-specific needs. Use a scoped override only when no prop genuinely fits. Record it under Documented Exceptions.                                                                                           |
-| Dark mode                                                                                                 | `frontend/src/app/core/services/theme.service.ts`                                              | `ThemeService` is the only writer of the `.dark` class on `<html>`. It syncs with the user's `themePreference`. `index.html` applies the stored or system theme before boot to prevent a flash. Never touch `documentElement.classList` for theming elsewhere. |
+| Dark mode & color palette                                                                                 | `frontend/src/app/core/services/theme.service.ts`                                              | `ThemeService` is the only writer of `.dark` and `data-palette` on `<html>`. It syncs with `themePreference` and `colorPalette`. `index.html` applies them before boot to prevent a flash. Never touch `documentElement` theming attributes elsewhere. |
 
 ### Documented Exceptions
 

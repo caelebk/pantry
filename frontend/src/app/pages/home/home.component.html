@@ -60,34 +60,24 @@
             ) | transloco
           }}
         </p>
-        @if (expiredItemsCount() > 0) {
-          <button (click)="onReviewExpired()" class="btn-danger mt-3">
-            {{ 'home.overview.reviewExpired' | transloco }}
-          </button>
-        } @else {
+        @if (expiredItemsCount() === 0) {
           <button (click)="onNavigateToRecipes()" class="btn-secondary mt-3">
             {{ 'home.recipe.browseAll' | transloco }}
           </button>
         }
       </pantry-alert>
     }
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
       <section
         class="flex flex-col gap-4 min-w-0"
         [attr.aria-label]="'home.overview.stockOverview' | transloco">
         @if (expiredItemsCount() > 0) {
-          <section
-            id="expired-items-section"
-            tabindex="-1"
-            class="rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4"
-            [attr.aria-label]="'dashboard.expiredItems.title' | transloco">
-            <pantry-items-container
-              [titleKey]="'dashboard.expiredItems.title'"
-              [items]="expiredItems()"
-              [footerMessageKey]="'dashboard.expiredItems.moreItems'"
-              (removeItem)="onRemoveItem($event)">
-            </pantry-items-container>
-          </section>
+          <pantry-items-container
+            [titleKey]="'dashboard.expiredItems.title'"
+            [items]="expiredItems()"
+            [footerMessageKey]="'dashboard.expiredItems.moreItems'"
+            (removeItem)="onRemoveItem($event)">
+          </pantry-items-container>
         }
         @if (expiringSoonItemsCount() > 0) {
           <pantry-items-container
@@ -107,10 +97,9 @@
           </pantry-empty-state>
         }
       </section>
-      <div class="min-w-0">
-        <pantry-cookable-recipes-container
-          [recipes]="recipes()"></pantry-cookable-recipes-container>
-      </div>
+      <pantry-cookable-recipes-container
+        class="min-w-0 h-full"
+        [recipes]="recipes()"></pantry-cookable-recipes-container>
     </div>
     <pantry-location-overview-container [items]="items()" [locations]="locations()">
     </pantry-location-overview-container>

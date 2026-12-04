@@ -30,21 +30,31 @@
 
   <body>
     <script>
-      // Apply the stored theme (or the OS colour scheme) before Angular boots to avoid a
-      // flash of the wrong theme. ThemeService reads the same key and reconciles on init.
+      // Apply the stored theme (or the OS colour scheme) and color palette before Angular boots
+      // to avoid a flash of the wrong theme. ThemeService reads the same keys and reconciles on init.
       (function () {
         var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var palette = 'ember';
+        var paletteMeta = {
+          ember: { light: '#f8fafc', dark: '#0f172a' },
+          ocean: { light: '#f5f8fc', dark: '#0e1627' },
+          sage: { light: '#f7f8f6', dark: '#121611' },
+          plum: { light: '#f8f7fa', dark: '#13101a' },
+        };
         try {
           var stored = localStorage.getItem('pantry.theme');
           if (stored === 'dark' || stored === 'light') dark = stored === 'dark';
+          var storedPalette = localStorage.getItem('pantry.palette');
+          if (storedPalette && paletteMeta[storedPalette]) palette = storedPalette;
         } catch (e) {}
         document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.dataset.palette = palette;
         // The stored theme can differ from the OS, so replace the media-based tags with one.
         var metas = document.querySelectorAll('meta[name="theme-color"]');
         for (var i = 1; i < metas.length; i++) metas[i].remove();
         if (metas[0]) {
           metas[0].removeAttribute('media');
-          metas[0].setAttribute('content', dark ? '#0f172a' : '#f8fafc');
+          metas[0].setAttribute('content', paletteMeta[palette][dark ? 'dark' : 'light']);
         }
       })();
     </script>

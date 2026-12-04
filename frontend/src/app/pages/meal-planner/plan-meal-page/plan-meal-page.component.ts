@@ -12,13 +12,22 @@ import {
   AlertComponent,
   CardComponent,
   EmptyStateComponent,
+  FormFieldComponent,
   SearchInputComponent,
   SegmentedControlComponent,
   SegmentedOption,
   SkeletonComponent,
 } from '@ui';
+import {
+  getDateForDayInWeek,
+  getMondayOfWeek,
+  isValidDateString,
+  parseLocalDate,
+  toDateString,
+} from '@utility/meal-planner-dates';
+import { CheckboxModule } from 'primeng/checkbox';
+import { DatePickerModule } from 'primeng/datepicker';
 import { InputNumberModule } from 'primeng/inputnumber';
-import { SelectModule } from 'primeng/select';
 import { switchMap } from 'rxjs';
 
 @Component({
@@ -28,11 +37,13 @@ import { switchMap } from 'rxjs';
     CommonModule,
     FormsModule,
     TranslocoModule,
+    CheckboxModule,
+    DatePickerModule,
     InputNumberModule,
-    SelectModule,
     AlertComponent,
     CardComponent,
     EmptyStateComponent,
+    FormFieldComponent,
     SearchInputComponent,
     SegmentedControlComponent,
     SkeletonComponent,
@@ -57,20 +68,13 @@ export class PlanMealPageComponent implements OnInit {
     'Sunday',
   ];
   readonly mealTypes: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
+  private readonly todayDate = toDateString(new Date());
 
   private readonly transloco = inject(TranslocoService);
   // Re-emits once the active language's translations are loaded, so computed labels refresh.
   private readonly translationsReady = toSignal(
     this.transloco.langChanges$.pipe(switchMap((lang) => this.transloco.load(lang))),
   );
-
-  readonly dayOptions = computed(() => {
-    this.translationsReady();
-    return this.days.map((day) => ({
-      value: day,
-      label: this.transloco.translate(`mealPlanner.days.${day.toLowerCase()}`),
-    }));
-  });
 
   readonly mealTypeOptions = computed<SegmentedOption<MealType>[]>(() => {
     this.translationsReady();
@@ -80,8 +84,13 @@ export class PlanMealPageComponent implements OnInit {
     }));
   });
 
-  selectedDay = signal<DayOfWeek>('Monday');
+  selectedDate = signal<Date>(parseLocalDate(this.todayDate));
+  readonly selectedDateStr = computed(() => toDateString(this.selectedDate()));
   selectedMealType = signal<MealType>('Dinner');
+  alreadyCooked = signal<boolean>(false);
+  private readonly cookedTouched = signal<boolean>(false);
+  private pendingRecipeId: string | null = null;
+
   selectedRecipe = signal<Recipe | null>(null);
   searchQuery = signal<string>('');
   servings = signal<number | null>(2);
@@ -93,13 +102,21 @@ export class PlanMealPageComponent implements OnInit {
   saveFailed = signal<boolean>(false);
 
   ngOnInit(): void {
-    // Read query params if provided (e.g. ?day=Tuesday&type=Lunch)
+    // Read query params if provided (e.g. ?date=2026-12-03&type=Lunch&recipeId=r1)
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      if (params['day'] && this.days.includes(params['day'])) {
-        this.selectedDay.set(params['day']);
+      if (params['date'] && isValidDateString(params['date'])) {
+        this.setDateFromString(params['date']);
+      } else if (params['day'] && this.days.includes(params['day'])) {
+        this.setDateFromString(
+          getDateForDayInWeek(params['day'] as DayOfWeek, getMondayOfWeek(this.todayDate)),
+        );
       }
       if (params['type'] && this.mealTypes.includes(params['type'])) {
         this.selectedMealType.set(params['type']);
+      }
+      if (params['recipeId']) {
+        this.pendingRecipeId = params['recipeId'];
+        this.applyPendingRecipeSelection();
       }
     });
 
@@ -113,6 +130,7 @@ export class PlanMealPageComponent implements OnInit {
       next: (recipes) => {
         this.availableRecipes.set(recipes);
         this.isLoading.set(false);
+        this.applyPendingRecipeSelection();
       },
       error: () => {
         this.availableRecipes.set([]);
@@ -121,6 +139,15 @@ export class PlanMealPageComponent implements OnInit {
         this.isLoading.set(false);
       },
     });
+  }
+
+  private applyPendingRecipeSelection(): void {
+    if (!this.pendingRecipeId) return;
+    const match = this.availableRecipes().find((r) => r.id === this.pendingRecipeId);
+    if (match) {
+      this.selectRecipe(match);
+      this.pendingRecipeId = null;
+    }
   }
 
   filteredRecipes(): Recipe[] {
@@ -133,8 +160,22 @@ export class PlanMealPageComponent implements OnInit {
     );
   }
 
-  selectDay(day: DayOfWeek): void {
-    this.selectedDay.set(day);
+  setDate(date: Date | null): void {
+    if (!date || Number.isNaN(date.getTime())) return;
+    this.selectedDate.set(date);
+    if (!this.cookedTouched()) {
+      this.alreadyCooked.set(toDateString(date) < this.todayDate);
+    }
+  }
+
+  setDateFromString(dateStr: string): void {
+    if (!isValidDateString(dateStr)) return;
+    this.setDate(parseLocalDate(dateStr));
+  }
+
+  onCookedChange(value: boolean): void {
+    this.cookedTouched.set(true);
+    this.alreadyCooked.set(value);
   }
 
   selectMealType(type: MealType | undefined): void {
@@ -158,16 +199,22 @@ export class PlanMealPageComponent implements OnInit {
 
     this.isSaving.set(true);
     this.saveFailed.set(false);
-    this.mealPlannerService.addMealPlan(this.selectedDay(), this.selectedMealType(), recipeToSave, {
-      onSuccess: () => {
-        this.isSaving.set(false);
-        this.goBack();
+    this.mealPlannerService.addMealPlan(
+      this.selectedDateStr(),
+      this.selectedMealType(),
+      recipeToSave,
+      {
+        cooked: this.alreadyCooked(),
+        onSuccess: () => {
+          this.isSaving.set(false);
+          this.goBack();
+        },
+        onError: () => {
+          this.isSaving.set(false);
+          this.saveFailed.set(true);
+        },
       },
-      onError: () => {
-        this.isSaving.set(false);
-        this.saveFailed.set(true);
-      },
-    });
+    );
   }
 
   goBack(): void {

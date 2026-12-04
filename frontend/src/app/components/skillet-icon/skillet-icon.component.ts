@@ -8,7 +8,9 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'pantry-skillet-icon',
   standalone: true,
   host: { class: 'inline-flex items-center justify-center', 'aria-hidden': 'true' },
-  template: `<span class="material-symbols-outlined leading-none" [style.font-size.px]="size()"
+  template: `<span
+    class="material-symbols-outlined leading-none w-[1em] h-[1em] overflow-hidden inline-flex items-center justify-center select-none"
+    [style.font-size.px]="size()"
     >skillet</span
   >`,
   changeDetection: ChangeDetectionStrategy.OnPush,

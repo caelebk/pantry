@@ -1,0 +1,48 @@
+{
+  "route": "/inventory/ingredients/new",
+  "observedUrl": "http://localhost:4200/inventory/ingredients/new",
+  "theme": "light",
+  "observedTheme": "light",
+  "viewport": {
+    "name": "desktop",
+    "width": 1440,
+    "height": 900
+  },
+  "state": "new compact form with long name entered; no submission",
+  "fixture": "synthetic-kitchen-v1",
+  "fixtureNow": "2026-10-03T12:00:00.000Z",
+  "revision": "cce2ecc2bef76f0efb010be4797862ef390f4b5b",
+  "workingTreeDirty": true,
+  "trackedDiffSha256": "98c6b5617959a35edd9611f09a4c0c4363bfc8fd2a9309c79ce788ca36d23fa5",
+  "sourceTreeSha256": "3bf269c2358a7f9da85a0fa9977816ec17f2133bac1d3beee4a90dc724bb38d2",
+  "project": "chromium",
+  "browserVersion": "143.0.7499.4",
+  "platform": "darwin",
+  "capturedAt": "2026-11-10T03:26:32.299Z",
+  "reducedMotion": true,
+  "capture": null,
+  "typography": {
+    "fontFamily": "system-ui, -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+    "fontSize": "30px",
+    "fontWeight": "600",
+    "lineHeight": "36px",
+    "letterSpacing": "-0.75px"
+  },
+  "innerScrollContainers": [],
+  "captureLimit": "The application scrolls inside a fixed-height shell. Full-page browser capture can omit content below the inner scroll viewport; inspect scroll-container metadata and exercise lower sections separately.",
+  "horizontalOverflow": false,
+  "observations": {
+    "unexpectedRequests": [],
+    "servedRequests": [
+      "POST /api/v1/auth/refresh",
+      "GET /api/v1/me/profile",
+      "GET /api/v1/ingredient-groups",
+      "GET /api/v1/units"
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedRequests": [],
+    "httpErrors": []
+  },
+  "reviewStatus": "Pending human visual inspection; capture does not establish acceptance"
+}

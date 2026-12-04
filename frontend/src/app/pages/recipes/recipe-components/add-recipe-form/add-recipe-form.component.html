@@ -1,7 +1,7 @@
 <div class="page-layout">
   <header class="page-header">
-    <div>
-      <button type="button" (click)="goBack()" class="btn-ghost hover:!bg-transparent mb-2">
+    <div class="min-w-0">
+      <button type="button" (click)="goBack()" class="btn-ghost mb-2">
         <i class="pi pi-arrow-left" aria-hidden="true"></i>
         <span>{{ 'addRecipeForm.back' | transloco }}</span>
       </button>
@@ -11,7 +11,7 @@
     </div>
 
     <!-- Header Actions -->
-    <div class="page-header__actions">
+    <div class="page-header__actions shrink-0">
       <button type="button" (click)="goBack()" class="btn-secondary">
         {{ 'addRecipeForm.cancelButton' | transloco }}
       </button>
@@ -21,9 +21,10 @@
         [disabled]="isSubmitting || isLoadingRecipe()"
         class="btn-primary">
         @if (isSubmitting) {
+          <pantry-spinner [announce]="false" size="xs" color="white" />
           <span>{{ 'addRecipeForm.saving' | transloco }}</span>
         } @else {
-          <i class="pi pi-check text-sm"></i>
+          <i class="pi pi-check text-sm" aria-hidden="true"></i>
           <span>{{
             isEditMode
               ? ('addRecipeForm.updateRecipe' | transloco)
@@ -42,11 +43,11 @@
       tabindex="-1"
       role="region"
       aria-labelledby="recipe-validation-title"
-      class="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
+      class="w-full max-w-3xl rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
       <pantry-alert variant="danger">
-        <h4 id="recipe-validation-title" class="font-semibold">
+        <h2 id="recipe-validation-title" class="font-semibold">
           {{ 'addRecipeForm.validationSummary' | transloco }}
-        </h4>
+        </h2>
         <ul class="list-disc list-inside type-meta space-y-0.5 mt-1">
           @for (err of validationErrors; track $index; let i = $index) {
             <li>
@@ -65,396 +66,369 @@
 
   <!-- Server / Network Error Callout Banner -->
   @if (serverErrorBanner) {
-    <pantry-alert variant="danger" [title]="'addRecipeForm.serverErrorTitle' | transloco">
-      {{ serverErrorBanner }}
-    </pantry-alert>
+    <div class="w-full max-w-3xl">
+      <pantry-alert variant="danger" [title]="'addRecipeForm.serverErrorTitle' | transloco">
+        {{ serverErrorBanner }}
+      </pantry-alert>
+    </div>
   }
 
   @if (isLoadingRecipe()) {
-    <div aria-busy="true" [attr.aria-label]="'addRecipeForm.loading' | transloco">
-      <pantry-skeleton variant="card" height="320px"></pantry-skeleton>
+    <div
+      class="w-full max-w-3xl flex flex-col gap-6"
+      aria-busy="true"
+      [attr.aria-label]="'addRecipeForm.loading' | transloco">
+      <pantry-skeleton variant="card" height="280px"></pantry-skeleton>
+      <pantry-skeleton variant="card" height="240px"></pantry-skeleton>
     </div>
   } @else {
-    <form novalidate (submit)="$event.preventDefault(); submitForm()">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left Column: Basic Details -->
-        <div class="lg:col-span-5 space-y-6">
-          <pantry-card>
-            <div class="space-y-5">
-              <h3 class="type-section-title text-surface-900 dark:text-white">
-                {{ 'addRecipeForm.basicInfo' | transloco }}
-              </h3>
+    <form
+      novalidate
+      (submit)="$event.preventDefault(); submitForm()"
+      class="w-full max-w-3xl flex flex-col gap-6">
+      <!-- 1. Basics -->
+      <pantry-card class="block">
+        <div class="space-y-4">
+          <h2 class="type-section-title text-surface-900 dark:text-white">
+            {{ 'addRecipeForm.basicInfo' | transloco }}
+          </h2>
 
-              <!-- Recipe Name -->
+          <!-- Recipe Name -->
+          <pantry-form-field
+            [label]="'addRecipeForm.recipeNameLabel' | transloco"
+            forId="recipe-name"
+            [required]="true"
+            [error]="fieldError('recipe-name')">
+            <input
+              pInputText
+              type="text"
+              id="recipe-name"
+              [(ngModel)]="name"
+              name="name"
+              required
+              [placeholder]="'addRecipeForm.recipeNameExample' | transloco"
+              class="w-full" />
+          </pantry-form-field>
+
+          <!-- Description -->
+          <pantry-form-field
+            [label]="'addRecipeForm.descriptionLabel' | transloco"
+            forId="recipe-description">
+            <textarea
+              pTextarea
+              [autoResize]="true"
+              id="recipe-description"
+              rows="3"
+              [(ngModel)]="description"
+              name="description"
+              [placeholder]="'addRecipeForm.descriptionExample' | transloco"
+              class="w-full"></textarea>
+          </pantry-form-field>
+
+          <!-- Difficulty -->
+          <pantry-form-field
+            #difficultyField
+            [label]="'addRecipeForm.difficultyLabel' | transloco"
+            forId="recipe-difficulty">
+            <pantry-segmented-control
+              [options]="localizedDifficultyOptions()"
+              [(value)]="difficultyId"
+              [ariaLabelledBy]="difficultyField.labelId()" />
+          </pantry-form-field>
+
+          <!-- Servings, Prep Time, Cook Time -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <pantry-form-field
+              class="col-span-2 sm:col-span-1"
+              [label]="'addRecipeForm.servingsLabel' | transloco"
+              forId="recipe-servings"
+              [error]="fieldError('recipe-servings')">
+              <p-inputnumber
+                inputId="recipe-servings"
+                [(ngModel)]="servings"
+                name="servings"
+                [min]="1"
+                class="w-full"
+                inputStyleClass="w-full">
+              </p-inputnumber>
+            </pantry-form-field>
+
+            <pantry-form-field
+              [label]="'addRecipeForm.prepLabel' | transloco"
+              forId="recipe-prep-time"
+              [error]="fieldError('recipe-prep-time')">
+              <p-inputnumber
+                inputId="recipe-prep-time"
+                [(ngModel)]="prepTime"
+                name="prepTime"
+                [min]="0"
+                class="w-full"
+                inputStyleClass="w-full">
+              </p-inputnumber>
+            </pantry-form-field>
+
+            <pantry-form-field
+              [label]="'addRecipeForm.cookLabel' | transloco"
+              forId="recipe-cook-time"
+              [error]="fieldError('recipe-cook-time')">
+              <p-inputnumber
+                inputId="recipe-cook-time"
+                [(ngModel)]="cookTime"
+                name="cookTime"
+                [min]="0"
+                class="w-full"
+                inputStyleClass="w-full">
+              </p-inputnumber>
+            </pantry-form-field>
+          </div>
+
+          <p class="type-meta tabular-nums text-surface-500 dark:text-surface-400">
+            {{ 'addRecipeForm.estimatedTotal' | transloco }}
+            {{ 'addRecipeForm.totalMinutes' | transloco: { count: totalTime } }}
+          </p>
+        </div>
+      </pantry-card>
+
+      <!-- 2. Ingredients -->
+      <pantry-card class="block relative z-20">
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-200/80 dark:border-surface-700/70">
+          <h2 class="type-section-title text-surface-900 dark:text-white">
+            {{ 'addRecipeForm.ingredientsHeading' | transloco }}
+          </h2>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" (click)="openQuickCreateIngredient()" class="btn-ghost">
+              <i class="pi pi-plus-circle text-xs" aria-hidden="true"></i>
+              <span>{{ 'addRecipeForm.createIngredient' | transloco }}</span>
+            </button>
+            <button type="button" (click)="addIngredientRow()" class="btn-secondary">
+              <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+              <span>{{ 'addRecipeForm.addIngredient' | transloco }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="divide-y divide-surface-200/70 dark:divide-surface-700/60 mt-1">
+          @for (row of recipeIngredients; track row.id; let i = $index) {
+            <div
+              draggable="true"
+              (dragstart)="onIngredientDragStart($event, i)"
+              (dragover)="onIngredientDragOver($event, i)"
+              (drop)="onIngredientDrop($event)"
+              (dragend)="onIngredientDragEnd()"
+              class="ingredient-row-card py-3 first:pt-2 last:pb-1 flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-2.5 transition-opacity cursor-grab active:cursor-grabbing"
+              [class.opacity-50]="draggedIngredientIndex === i">
+              <!-- Drag Handle -->
+              <div
+                class="flex items-center h-[42px] text-surface-400 dark:text-surface-500 shrink-0 pointer-events-none"
+                [title]="'addRecipeForm.dragRow' | transloco">
+                <i class="pi pi-bars text-xs" aria-hidden="true"></i>
+              </div>
+
+              <!-- Ingredient Select -->
               <pantry-form-field
-                [label]="'addRecipeForm.recipeNameLabel' | transloco"
-                forId="recipe-name"
-                [required]="true"
-                [error]="fieldError('recipe-name')">
-                <input
-                  pInputText
-                  type="text"
-                  id="recipe-name"
-                  [(ngModel)]="name"
-                  name="name"
-                  required
-                  [placeholder]="'addRecipeForm.recipeNameExample' | transloco"
-                  class="w-full" />
+                class="flex-1 min-w-0"
+                [forId]="'ing-select-' + row.id"
+                [error]="fieldError('ing-select-' + row.id)">
+                <p-select
+                  [options]="availableIngredients"
+                  optionLabel="name"
+                  optionValue="id"
+                  [(ngModel)]="row.ingredientId"
+                  [name]="'ingSelect_' + row.id"
+                  (ngModelChange)="onIngredientChange(row, $event)"
+                  [filter]="true"
+                  [filterPlaceholder]="'addRecipeForm.searchIngredient' | transloco"
+                  [placeholder]="'addRecipeForm.searchIngredient' | transloco"
+                  [ariaLabel]="'addRecipeForm.selectIngredient' | transloco"
+                  inputId="ing-select-{{ row.id }}"
+                  class="w-full"
+                  appendTo="body">
+                </p-select>
               </pantry-form-field>
 
-              <!-- Description -->
+              <!-- Quantity, Unit & Row Actions -->
+              <div class="flex basis-full sm:basis-auto sm:contents items-start gap-2">
+                <pantry-form-field
+                  class="w-24 shrink-0"
+                  [forId]="'ing-quantity-' + row.id"
+                  [error]="fieldError('ing-quantity-' + row.id)">
+                  <p-inputnumber
+                    [inputId]="'ing-quantity-' + row.id"
+                    [(ngModel)]="row.quantity"
+                    [name]="'ingQty_' + row.id"
+                    [min]="0.1"
+                    [step]="0.1"
+                    [placeholder]="'addRecipeForm.quantityPlaceholder' | transloco"
+                    class="w-full"
+                    inputStyleClass="w-full text-center font-semibold">
+                  </p-inputnumber>
+                </pantry-form-field>
+
+                <div
+                  class="h-[42px] px-2.5 rounded-xl bg-surface-100 dark:bg-surface-800/80 border border-surface-200 dark:border-surface-700 text-surface-600 dark:text-surface-300 type-label inline-flex items-center justify-center min-w-[3.5rem] max-w-[6rem] shrink-0"
+                  [title]="
+                    (row.unitId ? 'addRecipeForm.unitLocked' : 'addRecipeForm.unitSelectFirst')
+                      | transloco
+                  ">
+                  <span class="truncate">{{
+                    row.unitId ? getUnitShortName(row.unitId) : '—'
+                  }}</span>
+                </div>
+
+                @if (recipeIngredients.length > 1) {
+                  <div class="flex items-center gap-0.5 h-[42px] ml-auto sm:ml-0 shrink-0">
+                    <button
+                      type="button"
+                      [id]="'ing-move-up-' + row.id"
+                      (click)="moveIngredientUp(i)"
+                      [disabled]="i === 0"
+                      class="btn-icon-sm"
+                      [attr.aria-label]="
+                        'addRecipeForm.moveIngredientUp'
+                          | transloco: { name: ingredientRowLabel(row, i) }
+                      ">
+                      <i class="pi pi-arrow-up text-xs" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      [id]="'ing-move-down-' + row.id"
+                      (click)="moveIngredientDown(i)"
+                      [disabled]="i === recipeIngredients.length - 1"
+                      class="btn-icon-sm"
+                      [attr.aria-label]="
+                        'addRecipeForm.moveIngredientDown'
+                          | transloco: { name: ingredientRowLabel(row, i) }
+                      ">
+                      <i class="pi pi-arrow-down text-xs" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="removeIngredientRow(i)"
+                      class="btn-icon-sm hover:text-rose-600 dark:hover:text-rose-400"
+                      [attr.aria-label]="'addRecipeForm.removeIngredient' | transloco">
+                      <i class="pi pi-times text-xs" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </pantry-card>
+
+      <!-- 3. Instructions -->
+      <pantry-card class="block">
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-200/80 dark:border-surface-700/70">
+          <h2 class="type-section-title text-surface-900 dark:text-white">
+            {{ 'addRecipeForm.instructionsHeading' | transloco }}
+          </h2>
+          <button type="button" (click)="addStepRow()" class="btn-secondary shrink-0">
+            <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+            <span>{{ 'addRecipeForm.addStep' | transloco }}</span>
+          </button>
+        </div>
+
+        <div class="divide-y divide-surface-200/70 dark:divide-surface-700/60 mt-1">
+          @for (step of recipeSteps; track step.id; let i = $index) {
+            <div
+              draggable="true"
+              (dragstart)="onStepDragStart($event, i)"
+              (dragover)="onStepDragOver($event, i)"
+              (drop)="onStepDrop($event)"
+              (dragend)="onStepDragEnd()"
+              class="step-row-card py-3.5 first:pt-2 last:pb-1 flex flex-wrap sm:flex-nowrap items-start gap-2.5 transition-opacity cursor-grab active:cursor-grabbing"
+              [class.opacity-50]="draggedStepIndex === i">
+              <!-- Drag Handle & Step Number -->
+              <div class="flex items-center gap-2 sm:mt-1.5 shrink-0 order-1">
+                <div
+                  class="text-surface-400 dark:text-surface-500 flex items-center justify-center pointer-events-none"
+                  [title]="'addRecipeForm.dragStep' | transloco">
+                  <i class="pi pi-bars text-xs" aria-hidden="true"></i>
+                </div>
+                <span
+                  class="w-7 h-7 rounded-full bg-surface-100 dark:bg-surface-700/80 border border-surface-200 dark:border-surface-600/60 text-surface-700 dark:text-surface-200 type-label tabular-nums font-semibold flex items-center justify-center shrink-0">
+                  {{ i + 1 }}
+                </span>
+              </div>
+
+              <!-- Step Textarea -->
               <pantry-form-field
-                [label]="'addRecipeForm.descriptionLabel' | transloco"
-                forId="recipe-description">
+                class="basis-full sm:basis-auto sm:flex-1 min-w-0 order-3 sm:order-2"
+                [forId]="'recipe-step-' + step.id"
+                [error]="fieldError('recipe-step-' + step.id)">
                 <textarea
+                  [id]="'recipe-step-' + step.id"
                   pTextarea
-                  id="recipe-description"
+                  [autoResize]="true"
                   rows="3"
-                  [(ngModel)]="description"
-                  name="description"
-                  [placeholder]="'addRecipeForm.descriptionExample' | transloco"
-                  class="w-full"></textarea>
+                  [(ngModel)]="step.instructionText"
+                  [name]="'step_' + step.id"
+                  [style.height.px]="step.textareaHeight || null"
+                  (mouseup)="onTextareaResize($event, step)"
+                  (pointerup)="onTextareaResize($event, step)"
+                  (input)="onTextareaResize($event, step)"
+                  [placeholder]="'addRecipeForm.stepPlaceholder' | transloco"
+                  class="w-full resize-y"></textarea>
               </pantry-form-field>
 
-              <!-- Difficulty Selector -->
-              <pantry-form-field
-                #difficultyField
-                [label]="'addRecipeForm.difficultyLabel' | transloco"
-                forId="recipe-difficulty">
-                <pantry-segmented-control
-                  [options]="localizedDifficultyOptions()"
-                  [(value)]="difficultyId"
-                  [ariaLabelledBy]="difficultyField.labelId()" />
-              </pantry-form-field>
-
-              <!-- Servings, Prep Time, Cook Time -->
-              <div class="grid grid-cols-3 gap-3">
-                <pantry-form-field
-                  [label]="'addRecipeForm.servingsLabel' | transloco"
-                  forId="recipe-servings"
-                  [error]="fieldError('recipe-servings')">
-                  <p-inputnumber
-                    inputId="recipe-servings"
-                    [(ngModel)]="servings"
-                    name="servings"
-                    [min]="1"
-                    class="w-full"
-                    inputStyleClass="w-full">
-                  </p-inputnumber>
-                </pantry-form-field>
-
-                <pantry-form-field
-                  [label]="'addRecipeForm.prepLabel' | transloco"
-                  forId="recipe-prep-time"
-                  [error]="fieldError('recipe-prep-time')">
-                  <p-inputnumber
-                    inputId="recipe-prep-time"
-                    [(ngModel)]="prepTime"
-                    name="prepTime"
-                    [min]="0"
-                    class="w-full"
-                    inputStyleClass="w-full">
-                  </p-inputnumber>
-                </pantry-form-field>
-
-                <pantry-form-field
-                  [label]="'addRecipeForm.cookLabel' | transloco"
-                  forId="recipe-cook-time"
-                  [error]="fieldError('recipe-cook-time')">
-                  <p-inputnumber
-                    inputId="recipe-cook-time"
-                    [(ngModel)]="cookTime"
-                    name="cookTime"
-                    [min]="0"
-                    class="w-full"
-                    inputStyleClass="w-full">
-                  </p-inputnumber>
-                </pantry-form-field>
-              </div>
-
-              <!-- Total Time Badge -->
-              <pantry-card variant="sub" padding="sm">
-                <div class="flex justify-between items-center gap-3">
-                  <span class="type-label text-surface-600 dark:text-surface-300">{{
-                    'addRecipeForm.estimatedTotal' | transloco
-                  }}</span>
-                  <span class="type-value text-surface-900 dark:text-white">{{
-                    'addRecipeForm.totalMinutes' | transloco: { count: totalTime }
-                  }}</span>
-                </div>
-              </pantry-card>
-            </div>
-          </pantry-card>
-        </div>
-
-        <!-- Right Column: Ingredients & Instructions -->
-        <div class="lg:col-span-7 space-y-6">
-          <!-- Ingredients Card -->
-          <pantry-card class="block relative z-20">
-            <div class="space-y-4">
-              <div
-                class="flex justify-between items-center pb-2 border-b border-surface-200/80 dark:border-surface-800/80">
-                <div>
-                  <h3 class="type-section-title text-surface-900 dark:text-white">
-                    {{ 'addRecipeForm.ingredientsHeading' | transloco }}
-                  </h3>
-                  <p class="type-meta text-surface-500 dark:text-surface-400">
-                    {{ 'addRecipeForm.ingredientsHint' | transloco }}
-                  </p>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
+              <!-- Reorder & Remove Actions -->
+              @if (recipeSteps.length > 1) {
+                <div
+                  class="flex items-center gap-0.5 ml-auto sm:ml-0 sm:mt-1 shrink-0 order-2 sm:order-3">
                   <button
                     type="button"
-                    (click)="openQuickCreateIngredient()"
-                    class="btn-secondary whitespace-nowrap">
-                    <i class="pi pi-plus-circle text-xs text-surface-500 dark:text-surface-400"></i>
-                    <span>{{ 'addRecipeForm.createIngredient' | transloco }}</span>
+                    [id]="'step-move-up-' + step.id"
+                    (click)="moveStepUp(i)"
+                    [disabled]="i === 0"
+                    class="btn-icon-sm"
+                    [attr.aria-label]="'addRecipeForm.moveStepUp' | transloco: { position: i + 1 }">
+                    <i class="pi pi-arrow-up text-xs" aria-hidden="true"></i>
                   </button>
                   <button
                     type="button"
-                    (click)="addIngredientRow()"
-                    class="btn-secondary whitespace-nowrap">
-                    <i class="pi pi-plus text-xs"></i>
-                    <span>{{ 'addRecipeForm.addIngredient' | transloco }}</span>
+                    [id]="'step-move-down-' + step.id"
+                    (click)="moveStepDown(i)"
+                    [disabled]="i === recipeSteps.length - 1"
+                    class="btn-icon-sm"
+                    [attr.aria-label]="
+                      'addRecipeForm.moveStepDown' | transloco: { position: i + 1 }
+                    ">
+                    <i class="pi pi-arrow-down text-xs" aria-hidden="true"></i>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="removeStepRow(i)"
+                    class="btn-icon-sm hover:text-rose-600 dark:hover:text-rose-400"
+                    [attr.aria-label]="'addRecipeForm.removeStep' | transloco">
+                    <i class="pi pi-times text-xs" aria-hidden="true"></i>
                   </button>
                 </div>
-              </div>
-
-              <div class="space-y-3">
-                @for (row of recipeIngredients; track row.id; let i = $index) {
-                  <div
-                    draggable="true"
-                    (dragstart)="onIngredientDragStart($event, i)"
-                    (dragover)="onIngredientDragOver($event, i)"
-                    (drop)="onIngredientDrop($event)"
-                    (dragend)="onIngredientDragEnd()"
-                    class="flex flex-wrap sm:flex-nowrap gap-2.5 items-center relative sub-card p-3 rounded-xl transition-all duration-200 ingredient-row-card cursor-grab active:cursor-grabbing"
-                    [class.opacity-50]="draggedIngredientIndex === i"
-                    [class.scale-[0.98]]="draggedIngredientIndex === i"
-                    [class.border-2]="draggedIngredientIndex === i"
-                    [class.border-dashed]="draggedIngredientIndex === i"
-                    [class.border-primary-500/60]="draggedIngredientIndex === i"
-                    [class.bg-primary-500/10]="draggedIngredientIndex === i"
-                    [class.dark:bg-primary-950/30]="draggedIngredientIndex === i"
-                    [class.shadow-inner]="draggedIngredientIndex === i">
-                    <!-- Left Drag Handle Marker -->
-                    <div
-                      class="p-1.5 rounded-lg text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors shrink-0 flex items-center justify-center pointer-events-none"
-                      [title]="'addRecipeForm.dragRow' | transloco">
-                      <i class="pi pi-bars text-xs"></i>
-                    </div>
-
-                    <!-- Ingredient Select (type-to-filter over master ingredients) -->
-                    <pantry-form-field
-                      class="flex-1 min-w-0"
-                      [forId]="'ing-select-' + row.id"
-                      [error]="fieldError('ing-select-' + row.id)">
-                      <p-select
-                        [options]="availableIngredients"
-                        optionLabel="name"
-                        optionValue="id"
-                        [(ngModel)]="row.ingredientId"
-                        [name]="'ingSelect_' + row.id"
-                        (ngModelChange)="onIngredientChange(row, $event)"
-                        [filter]="true"
-                        [filterPlaceholder]="'addRecipeForm.searchIngredient' | transloco"
-                        [placeholder]="'addRecipeForm.searchIngredient' | transloco"
-                        [ariaLabel]="'addRecipeForm.selectIngredient' | transloco"
-                        inputId="ing-select-{{ row.id }}"
-                        class="w-full"
-                        appendTo="body">
-                      </p-select>
-                    </pantry-form-field>
-
-                    <!-- Quantity, unit and remove: second line below sm, inline from sm -->
-                    <div class="flex basis-full sm:contents items-center gap-2.5">
-                      <pantry-form-field
-                        class="w-24 shrink-0"
-                        [forId]="'ing-quantity-' + row.id"
-                        [error]="fieldError('ing-quantity-' + row.id)">
-                        <p-inputnumber
-                          [inputId]="'ing-quantity-' + row.id"
-                          [(ngModel)]="row.quantity"
-                          [name]="'ingQty_' + row.id"
-                          [min]="0.1"
-                          [step]="0.1"
-                          [placeholder]="'addRecipeForm.quantityPlaceholder' | transloco"
-                          class="w-full"
-                          inputStyleClass="w-full text-center font-semibold">
-                        </p-inputnumber>
-                      </pantry-form-field>
-
-                      <!-- Locked Unit Indicator (Orange outline, lock icon, non-dropdown) -->
-                      <div class="flex-1 sm:flex-none sm:w-28 min-w-0">
-                        @if (row.unitId) {
-                          <div
-                            class="h-[42px] px-2.5 rounded-xl border border-surface-300 dark:border-surface-600 bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 flex items-center justify-center gap-1.5 cursor-not-allowed"
-                            [title]="'addRecipeForm.unitLocked' | transloco">
-                            <i
-                              class="pi pi-lock text-surface-500 dark:text-surface-400 text-xs shrink-0"></i>
-                            <span class="font-semibold type-meta truncate">{{
-                              getUnitShortName(row.unitId)
-                            }}</span>
-                          </div>
-                        } @else {
-                          <div
-                            class="h-[42px] px-2 rounded-xl border border-dashed border-surface-300 dark:border-surface-700 bg-surface-50/50 dark:bg-surface-900/50 text-surface-500 dark:text-surface-400 flex items-center justify-center gap-1 type-meta italic cursor-not-allowed"
-                            [title]="'addRecipeForm.unitSelectFirst' | transloco">
-                            <i class="pi pi-lock text-xs"></i>
-                            <span class="type-meta">{{
-                              'addRecipeForm.unitAuto' | transloco
-                            }}</span>
-                          </div>
-                        }
-                      </div>
-
-                      <!-- Remove Row Button -->
-                      @if (recipeIngredients.length > 1) {
-                        <button
-                          type="button"
-                          [id]="'ing-move-up-' + row.id"
-                          (click)="moveIngredientUp(i)"
-                          [disabled]="i === 0"
-                          class="btn-icon-sm"
-                          [attr.aria-label]="
-                            'addRecipeForm.moveIngredientUp'
-                              | transloco: { name: ingredientRowLabel(row, i) }
-                          ">
-                          <i class="pi pi-arrow-up" aria-hidden="true"></i>
-                        </button>
-                        <button
-                          type="button"
-                          [id]="'ing-move-down-' + row.id"
-                          (click)="moveIngredientDown(i)"
-                          [disabled]="i === recipeIngredients.length - 1"
-                          class="btn-icon-sm"
-                          [attr.aria-label]="
-                            'addRecipeForm.moveIngredientDown'
-                              | transloco: { name: ingredientRowLabel(row, i) }
-                          ">
-                          <i class="pi pi-arrow-down" aria-hidden="true"></i>
-                        </button>
-                        <button
-                          type="button"
-                          (click)="removeIngredientRow(i)"
-                          class="btn-icon"
-                          [attr.aria-label]="'addRecipeForm.removeIngredient' | transloco">
-                          <i class="pi pi-times" aria-hidden="true"></i>
-                        </button>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
+              }
             </div>
-          </pantry-card>
-
-          <!-- Instructions Card -->
-          <pantry-card>
-            <div class="space-y-4">
-              <div
-                class="flex justify-between items-center pb-2 border-b border-surface-200/80 dark:border-surface-800/80">
-                <div>
-                  <h3 class="type-section-title text-surface-900 dark:text-white">
-                    {{ 'addRecipeForm.instructionsHeading' | transloco }}
-                  </h3>
-                  <p class="type-meta text-surface-500 dark:text-surface-400">
-                    {{ 'addRecipeForm.instructionsHint' | transloco }}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  (click)="addStepRow()"
-                  class="btn-secondary whitespace-nowrap">
-                  {{ 'addRecipeForm.addStep' | transloco }}
-                </button>
-              </div>
-
-              <div class="space-y-3">
-                @for (step of recipeSteps; track step.id; let i = $index) {
-                  <div
-                    draggable="true"
-                    (dragstart)="onStepDragStart($event, i)"
-                    (dragover)="onStepDragOver($event, i)"
-                    (drop)="onStepDrop($event)"
-                    (dragend)="onStepDragEnd()"
-                    class="flex gap-2.5 items-start sub-card p-4 rounded-xl transition-all duration-200 step-row-card cursor-grab active:cursor-grabbing"
-                    [class.opacity-50]="draggedStepIndex === i"
-                    [class.scale-[0.98]]="draggedStepIndex === i"
-                    [class.border-2]="draggedStepIndex === i"
-                    [class.border-dashed]="draggedStepIndex === i"
-                    [class.border-primary-500/60]="draggedStepIndex === i"
-                    [class.bg-primary-500/10]="draggedStepIndex === i"
-                    [class.dark:bg-primary-950/30]="draggedStepIndex === i"
-                    [class.shadow-inner]="draggedStepIndex === i">
-                    <!-- Left Drag Handle Marker -->
-                    <div
-                      class="p-1.5 mt-0.5 rounded-lg text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors shrink-0 flex items-center justify-center pointer-events-none"
-                      [title]="'addRecipeForm.dragStep' | transloco">
-                      <i class="pi pi-bars text-xs"></i>
-                    </div>
-
-                    <span
-                      class="w-7 h-7 rounded-full bg-surface-200 dark:bg-surface-700 text-surface-700 dark:text-surface-200 type-meta font-semibold flex items-center justify-center shrink-0 mt-0.5">
-                      {{ i + 1 }}
-                    </span>
-
-                    <pantry-form-field
-                      class="flex-1 min-w-0 space-y-2"
-                      [forId]="'recipe-step-' + step.id"
-                      [error]="fieldError('recipe-step-' + step.id)">
-                      <textarea
-                        [id]="'recipe-step-' + step.id"
-                        pTextarea
-                        [autoResize]="true"
-                        rows="2"
-                        [(ngModel)]="step.instructionText"
-                        [name]="'step_' + step.id"
-                        [style.height.px]="step.textareaHeight || null"
-                        (mouseup)="onTextareaResize($event, step)"
-                        (pointerup)="onTextareaResize($event, step)"
-                        (input)="onTextareaResize($event, step)"
-                        [placeholder]="'addRecipeForm.stepPlaceholder' | transloco"
-                        class="w-full resize-y rounded-xl transition-all duration-150 focus:ring-2 focus:ring-primary-500/30"></textarea>
-                    </pantry-form-field>
-
-                    @if (recipeSteps.length > 1) {
-                      <button
-                        type="button"
-                        [id]="'step-move-up-' + step.id"
-                        (click)="moveStepUp(i)"
-                        [disabled]="i === 0"
-                        class="btn-icon-sm"
-                        [attr.aria-label]="
-                          'addRecipeForm.moveStepUp' | transloco: { position: i + 1 }
-                        ">
-                        <i class="pi pi-arrow-up" aria-hidden="true"></i>
-                      </button>
-                      <button
-                        type="button"
-                        [id]="'step-move-down-' + step.id"
-                        (click)="moveStepDown(i)"
-                        [disabled]="i === recipeSteps.length - 1"
-                        class="btn-icon-sm"
-                        [attr.aria-label]="
-                          'addRecipeForm.moveStepDown' | transloco: { position: i + 1 }
-                        ">
-                        <i class="pi pi-arrow-down" aria-hidden="true"></i>
-                      </button>
-                      <button
-                        type="button"
-                        (click)="removeStepRow(i)"
-                        class="btn-icon"
-                        [attr.aria-label]="'addRecipeForm.removeStep' | transloco">
-                        <i class="pi pi-times" aria-hidden="true"></i>
-                      </button>
-                    }
-                  </div>
-                }
-              </div>
-            </div>
-          </pantry-card>
+          }
         </div>
+      </pantry-card>
+
+      <!-- Bottom Form Footer -->
+      <div class="flex items-center justify-end gap-3 pt-1">
+        <button type="button" (click)="goBack()" class="btn-secondary">
+          {{ 'addRecipeForm.cancelButton' | transloco }}
+        </button>
+        <button type="submit" [disabled]="isSubmitting || isLoadingRecipe()" class="btn-primary">
+          @if (isSubmitting) {
+            <pantry-spinner [announce]="false" size="xs" color="white" />
+            <span>{{ 'addRecipeForm.saving' | transloco }}</span>
+          } @else {
+            <i class="pi pi-check text-sm" aria-hidden="true"></i>
+            <span>{{
+              isEditMode
+                ? ('addRecipeForm.updateRecipe' | transloco)
+                : ('addRecipeForm.saveRecipe' | transloco)
+            }}</span>
+          }
+        </button>
       </div>
     </form>
   }

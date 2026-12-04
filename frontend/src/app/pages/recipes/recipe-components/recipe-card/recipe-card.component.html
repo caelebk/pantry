@@ -1,47 +1,30 @@
 <article class="recipe-card" pantryCard variant="glass" padding="none">
   @let stats = ingredientStats;
-  @let needed = shortages;
-  <div class="recipe-card__header flex items-center justify-between gap-x-3">
-    <h2
-      class="recipe-card__title flex-1 min-w-0 type-section-title text-surface-900 dark:text-white">
+  <div class="recipe-card__header flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
+    <h2 class="recipe-card__title min-w-0 type-section-title text-surface-900 dark:text-white">
       <a [routerLink]="['/recipes', recipe.id]" class="recipe-card__link break-words">{{
         recipe.name
       }}</a>
     </h2>
-    @if (stats.totalCount > 0) {
-      <pantry-badge
-        class="recipe-card__status shrink-0"
-        [variant]="stats.isFullyMakeable ? 'fresh' : 'expiring'"
-        [icon]="stats.isFullyMakeable ? 'pi pi-check' : 'pi pi-shopping-bag'">
-        {{
-          (stats.isFullyMakeable
-            ? 'recipes.browse.readyToCook'
-            : needed.length === 1
-              ? 'recipes.browse.oneNeeded'
-              : 'recipes.browse.ingredientsNeeded'
-          ) | transloco: { count: needed.length }
-        }}
-      </pantry-badge>
-    }
-  </div>
-  <div
-    class="recipe-card__meta flex flex-wrap items-center gap-x-4 gap-y-2 type-body text-surface-600 dark:text-surface-300">
-    <span class="inline-flex items-center gap-1.5">
-      <i class="pi pi-clock" aria-hidden="true"></i>
-      {{ timeSummary.key | transloco: { count: timeSummary.count } }}
-    </span>
-    @if ((recipe.servings ?? 0) > 0) {
-      <span class="inline-flex items-center gap-1.5">
-        <i class="pi pi-users" aria-hidden="true"></i>
-        {{
-          (recipe.servings === 1 ? 'recipes.browse.serving' : 'recipes.browse.servings')
-            | transloco: { count: recipe.servings }
-        }}
+    <div
+      class="recipe-card__meta flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-surface-600 dark:text-surface-300 max-w-full">
+      <span class="inline-flex items-center gap-1 whitespace-nowrap">
+        <i class="pi pi-clock" aria-hidden="true"></i>
+        {{ timeSummary.key | transloco: { count: timeSummary.count } }}
       </span>
-    }
-    @if (difficultyKey; as difficulty) {
-      <span>{{ difficulty | transloco }}</span>
-    }
+      @if ((recipe.servings ?? 0) > 0) {
+        <span class="inline-flex items-center gap-1 whitespace-nowrap">
+          <i class="pi pi-users" aria-hidden="true"></i>
+          {{
+            (recipe.servings === 1 ? 'recipes.browse.serving' : 'recipes.browse.servings')
+              | transloco: { count: recipe.servings }
+          }}
+        </span>
+      }
+      @if (difficultyKey; as difficulty) {
+        <span class="whitespace-nowrap">{{ difficulty | transloco }}</span>
+      }
+    </div>
   </div>
 
   <div class="recipe-card__description">
@@ -51,7 +34,8 @@
       </p>
     }
   </div>
-  <div class="recipe-card__stock flex items-center justify-between gap-x-4 min-h-[40px]">
+
+  <div class="recipe-card__stock flex items-center justify-between gap-x-4">
     @if (stats.totalCount > 0) {
       <span class="type-meta text-surface-600 dark:text-surface-300 flex-1 min-w-0">
         {{

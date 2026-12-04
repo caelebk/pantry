@@ -28,6 +28,38 @@ export type AlertVariant = 'info' | 'success' | 'warning' | 'danger';
       }
     </div>
   `,
+  styles: `
+    @keyframes alertEnter {
+      from {
+        opacity: 0;
+        transform: translateY(-4px);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @keyframes alertReducedEnter {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+
+    .pantry-alert-surface {
+      animation: alertEnter var(--motion-duration-control, 180ms)
+        var(--motion-ease-enter, cubic-bezier(0.16, 1, 0.3, 1)) both;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pantry-alert-surface {
+        animation: alertReducedEnter 100ms ease both;
+      }
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AlertComponent {
@@ -60,6 +92,6 @@ export class AlertComponent {
       danger:
         'bg-rose-50 dark:bg-[color-mix(in_srgb,var(--color-rose-500)_10%,var(--color-surface-900))] text-rose-700 dark:text-rose-300 border-rose-500/20',
     };
-    return `flex items-start gap-3 p-3 rounded-xl border text-sm ${map[this.variant()]}`;
+    return `pantry-alert-surface flex items-start gap-3 p-3 rounded-xl border text-sm ${map[this.variant()]}`;
   });
 }

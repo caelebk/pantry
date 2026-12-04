@@ -1,9 +1,19 @@
 <div class="page-layout">
   @if (isLoading) {
-    <div role="status" [attr.aria-label]="'addRecipeForm.loading' | transloco">
-      <pantry-skeleton variant="card" height="260px" />
+    <div role="status" [attr.aria-label]="'addRecipeForm.loading' | transloco" class="space-y-6">
+      <pantry-skeleton variant="text" width="45%" />
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <pantry-skeleton class="lg:col-span-5" variant="card" height="280px" />
+        <pantry-skeleton class="lg:col-span-7" variant="card" height="320px" />
+      </div>
     </div>
   } @else if (loadFailed) {
+    <div>
+      <a routerLink="/recipes" class="btn-ghost mb-2">
+        <i class="pi pi-arrow-left" aria-hidden="true"></i>
+        <span>{{ 'recipeDetail.backToRecipes' | transloco }}</span>
+      </a>
+    </div>
     <pantry-empty-state
       icon="pi pi-exclamation-triangle"
       [title]="'recipes.detail.loadErrorTitle' | transloco"
@@ -12,6 +22,12 @@
       actionIcon="pi pi-refresh"
       (actionClick)="retryLoad()"></pantry-empty-state>
   } @else if (!recipe) {
+    <div>
+      <a routerLink="/recipes" class="btn-ghost mb-2">
+        <i class="pi pi-arrow-left" aria-hidden="true"></i>
+        <span>{{ 'recipeDetail.backToRecipes' | transloco }}</span>
+      </a>
+    </div>
     <pantry-empty-state
       icon="pi pi-exclamation-triangle"
       [title]="'recipeDetail.notFoundTitle' | transloco"
@@ -22,97 +38,74 @@
   } @else {
     <!-- Top Navigation Header -->
     <header class="page-header">
-      <div>
-        <button type="button" (click)="goBack()" class="btn-ghost hover:!bg-transparent mb-2">
+      <div class="min-w-0">
+        <a routerLink="/recipes" class="btn-ghost mb-2">
           <i class="pi pi-arrow-left" aria-hidden="true"></i>
-          {{ 'recipeDetail.backToRecipes' | transloco }}
-        </button>
+          <span>{{ 'recipeDetail.backToRecipes' | transloco }}</span>
+        </a>
 
-        <div class="flex items-center gap-3 flex-wrap">
-          <h1 class="type-page-title text-surface-900 dark:text-white">
-            {{ recipe.name }}
-          </h1>
-          @if (difficultyKey; as difficulty) {
-            <pantry-badge variant="neutral">
-              {{ difficulty | transloco }}
-            </pantry-badge>
-          } @else if (recipe.difficulty) {
-            <pantry-badge variant="neutral">
-              {{ recipe.difficulty }}
-            </pantry-badge>
-          }
-        </div>
+        <h1 class="type-page-title text-surface-900 dark:text-white break-words">
+          {{ recipe.name }}
+        </h1>
+
+        @let timeText = timeSummaryText;
+        @let hasServings = (recipe.servings ?? 0) > 0;
+        @let diffText = difficultyLabel;
+        @if (timeText || hasServings || diffText) {
+          <div
+            class="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2.5 type-body text-surface-600 dark:text-surface-300">
+            @if (timeText) {
+              <span class="inline-flex items-center gap-1.5 tabular-nums">
+                <i
+                  class="pi pi-clock text-surface-500 dark:text-surface-400"
+                  aria-hidden="true"></i>
+                <span>{{ timeText }}</span>
+              </span>
+            }
+
+            @if (hasServings) {
+              @if (timeText) {
+                <span class="text-surface-400 dark:text-surface-500" aria-hidden="true">·</span>
+              }
+              <span class="inline-flex items-center gap-1.5 tabular-nums">
+                <i
+                  class="pi pi-users text-surface-500 dark:text-surface-400"
+                  aria-hidden="true"></i>
+                <span>{{
+                  (recipe.servings === 1 ? 'recipes.browse.serving' : 'recipes.browse.servings')
+                    | transloco: { count: recipe.servings }
+                }}</span>
+              </span>
+            }
+
+            @if (diffText) {
+              @if (timeText || hasServings) {
+                <span class="text-surface-400 dark:text-surface-500" aria-hidden="true">·</span>
+              }
+              <span>{{ diffText }}</span>
+            }
+          </div>
+        }
 
         @if (recipe.description) {
-          <p class="type-body text-surface-500 dark:text-surface-400 mt-1 max-w-2xl">
+          <p class="type-body text-surface-600 dark:text-surface-300 mt-3 max-w-[65ch]">
             {{ recipe.description }}
           </p>
         }
-
-        <!-- Author & Timestamps Metadata -->
-        @let creator =
-          recipe.createdBy?.username
-            ? '@' + recipe.createdBy?.username
-            : recipe.createdBy?.fullName;
-        <div
-          class="flex items-center gap-3 text-xs text-surface-500 dark:text-surface-400 mt-2 flex-wrap">
-          @if (creator || recipe.createdAt) {
-            <div class="flex items-center gap-1.5">
-              <i class="pi pi-user text-xs text-surface-400 dark:text-surface-500"></i>
-              @if (creator) {
-                <span>
-                  {{ 'audit.createdBy' | transloco }}
-                  <strong class="text-surface-700 dark:text-surface-200">
-                    {{ creator }}
-                  </strong>
-                </span>
-              }
-              @if (recipe.createdAt) {
-                <span>{{
-                  'recipeDetail.onDate' | transloco: { date: recipe.createdAt | date: 'mediumDate' }
-                }}</span>
-              }
-            </div>
-          }
-
-          @if (recipe.updatedAt && (recipe.updatedBy?.username || recipe.updatedBy?.fullName)) {
-            <span class="text-surface-300 dark:text-surface-600">•</span>
-            <div class="flex items-center gap-1.5">
-              <i class="pi pi-history text-xs text-surface-400"></i>
-              <span>
-                {{ 'audit.updatedBy' | transloco }}
-                <strong class="text-surface-700 dark:text-surface-200">
-                  {{
-                    recipe.updatedBy?.username
-                      ? '@' + recipe.updatedBy?.username
-                      : recipe.updatedBy?.fullName
-                  }}
-                </strong>
-                {{
-                  'recipeDetail.onDate' | transloco: { date: recipe.updatedAt | date: 'mediumDate' }
-                }}
-              </span>
-            </div>
-          }
-        </div>
       </div>
 
       <!-- Action Buttons -->
-      <div class="page-header__actions">
+      <div class="page-header__actions shrink-0">
+        @if (hasCookProgress()) {
+          <button type="button" (click)="resetCookProgress()" class="btn-ghost">
+            <i class="pi pi-undo text-xs" aria-hidden="true"></i>
+            <span>{{ 'recipeDetail.resetChecklist' | transloco }}</span>
+          </button>
+        }
+
         <button type="button" (click)="goToEdit()" class="btn-primary">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="2"
-            stroke="currentColor"
-            class="w-4 h-4">
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-          </svg>
-          {{ 'recipeDetail.editRecipe' | transloco }}
+          <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
+          <span>{{ 'recipeDetail.editRecipe' | transloco }}</span>
         </button>
 
         <button
@@ -121,173 +114,188 @@
           class="btn-icon"
           [attr.aria-label]="'recipeDetail.deleteRecipe' | transloco"
           [title]="'recipeDetail.deleteRecipe' | transloco">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke-width="1.75"
-            stroke="currentColor"
-            class="w-5 h-5">
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-          </svg>
+          <i class="pi pi-trash text-sm" aria-hidden="true"></i>
         </button>
       </div>
     </header>
 
-    <pantry-card>
-      <!-- Overview Quick Stats Grid -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <pantry-card variant="sub" padding="sm" class="text-center">
-          <span class="block type-label text-surface-600 dark:text-surface-300">{{
-            'recipeDetail.servings' | transloco
-          }}</span>
-          <span class="block type-value text-surface-900 dark:text-white mt-1">{{
-            recipe.servings || '-'
-          }}</span>
-        </pantry-card>
-        <pantry-card variant="sub" padding="sm" class="text-center">
-          <span class="block type-label text-surface-600 dark:text-surface-300">{{
-            'recipeDetail.prepTime' | transloco
-          }}</span>
-          <span class="block type-value text-surface-900 dark:text-white mt-1">{{
-            'recipeDetail.minutes' | transloco: { count: recipe.prepTime || 0 }
-          }}</span>
-        </pantry-card>
-        <pantry-card variant="sub" padding="sm" class="text-center">
-          <span class="block type-label text-surface-600 dark:text-surface-300">{{
-            'recipeDetail.cookTime' | transloco
-          }}</span>
-          <span class="block type-value text-surface-900 dark:text-white mt-1">{{
-            'recipeDetail.minutes' | transloco: { count: recipe.cookTime || 0 }
-          }}</span>
-        </pantry-card>
-        <pantry-card variant="sub" padding="sm" class="text-center">
-          <span class="block type-label text-surface-600 dark:text-surface-300">{{
-            'recipeDetail.totalTime' | transloco
-          }}</span>
-          <span class="block type-value text-surface-900 dark:text-white mt-1">{{
-            'recipeDetail.minutes' | transloco: { count: totalTime }
-          }}</span>
-        </pantry-card>
-      </div>
-    </pantry-card>
-
-    <!-- Tags Row -->
-    @if (recipe.tags && recipe.tags.length > 0) {
-      <div class="flex flex-wrap gap-2">
-        @for (tag of recipe.tags; track tag) {
-          <pantry-badge variant="neutral">#{{ tag }}</pantry-badge>
-        }
-      </div>
-    }
-
-    <!-- Main Content 2-Column Layout -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Main Content 2-Column Ledger -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <!-- Ingredients Section (Left Column) -->
-      <div class="lg:col-span-5 space-y-4">
+      <section aria-labelledby="recipe-ingredients-heading" class="lg:col-span-5">
         <pantry-card>
-          <div class="space-y-4">
-            <div
-              class="flex items-center justify-between pb-3 border-b border-surface-200/80 dark:border-surface-800/80">
-              <h3 class="type-section-title text-surface-900 dark:text-white">
-                {{ 'recipeDetail.ingredientsTitle' | transloco }}
-              </h3>
-              <span class="type-meta text-surface-500 dark:text-surface-400">
+          @let ingredientsList = sortedIngredients;
+          <div
+            class="flex items-baseline justify-between gap-3 pb-3 border-b border-surface-200/80 dark:border-surface-700/70">
+            <h2
+              id="recipe-ingredients-heading"
+              class="type-section-title text-surface-900 dark:text-white">
+              {{ 'recipeDetail.ingredientsTitle' | transloco }}
+            </h2>
+            <span class="type-meta tabular-nums text-surface-500 dark:text-surface-400">
+              @if (ingredientsList.length === 0) {
+                {{ 'recipeDetail.requiredCount' | transloco: { count: 0 } }}
+              } @else if (inStockIngredientCount === ingredientsList.length) {
+                {{ 'recipeDetail.allInStock' | transloco }}
+              } @else {
                 {{
-                  'recipeDetail.requiredCount'
-                    | transloco: { count: recipe.ingredients?.length || 0 }
+                  'recipeDetail.stockSummary'
+                    | transloco
+                      : { available: inStockIngredientCount, total: ingredientsList.length }
                 }}
-              </span>
-            </div>
+              }
+            </span>
+          </div>
 
-            <!-- Sorted Ingredients List (Missing Ingredients at Top) -->
-            <ul class="space-y-2 type-body">
-              @for (ing of sortedIngredients; track ing.ingredientId) {
+          @if (ingredientsList.length === 0) {
+            <p class="type-body text-surface-500 dark:text-surface-400 pt-4">
+              {{ 'recipes.browse.noIngredients' | transloco }}
+            </p>
+          } @else {
+            <ul class="divide-y divide-surface-200/70 dark:divide-surface-700/60 mt-1">
+              @for (ing of ingredientsList; track ingredientRowKey(ing, $index); let i = $index) {
                 @let avail = getIngredientAvailability(ing);
-                <li>
-                  <pantry-card variant="sub" padding="sm">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
+                @let rowKey = ingredientRowKey(ing, i);
+                @let checked = isIngredientChecked(rowKey);
+                <li
+                  class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1 py-1.5 min-h-[48px]">
+                  <div class="flex items-center gap-1 min-w-0 flex-1">
+                    <label
+                      class="flex h-[42px] w-[42px] -ml-2 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-transform duration-[120ms] active:scale-95 motion-reduce:transform-none">
+                      <p-checkbox
+                        [binary]="true"
+                        [ngModel]="checked"
+                        (onChange)="toggleIngredientChecked(rowKey)"
+                        [ariaLabel]="
+                          (checked
+                            ? 'recipeDetail.markIngredientUnchecked'
+                            : 'recipeDetail.markIngredientChecked'
+                          ) | transloco: { name: getIngredientName(ing) }
+                        " />
+                    </label>
+
+                    <a
+                      [routerLink]="['/inventory/ingredients', ing.ingredientId]"
+                      class="min-w-0 flex-1 py-1.5 rounded-lg type-body break-words hover:underline hover:text-primary-700 dark:hover:text-primary-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25">
+                      <span
+                        class="tabular-nums font-medium transition-[color,opacity] duration-[160ms] motion-reduce:transition-none"
+                        [class.text-surface-600]="!checked"
+                        [class.dark:text-surface-300]="!checked"
+                        [class.line-through]="checked"
+                        [class.text-surface-500]="checked"
+                        [class.dark:text-surface-400]="checked">
+                        {{ getIngredientAmount(ing) }}
+                      </span>
+                      <span
+                        class="font-medium ml-1 transition-[color,opacity] duration-[160ms] motion-reduce:transition-none"
+                        [class.text-surface-900]="!checked"
+                        [class.dark:text-white]="!checked"
+                        [class.line-through]="checked"
+                        [class.text-surface-500]="checked"
+                        [class.dark:text-surface-400]="checked">
+                        {{ getIngredientName(ing) }}
+                      </span>
+                    </a>
+                  </div>
+
+                  @if (avail.isAvailable) {
+                    <span
+                      class="inline-flex items-center gap-1.5 type-meta font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                      <i class="pi pi-check text-xs" aria-hidden="true"></i>
+                      <span>{{ 'recipeDetail.inStockBadge' | transloco }}</span>
+                    </span>
+                  } @else {
+                    <div class="flex items-center gap-2 shrink-0 ml-auto">
                       <button
                         type="button"
-                        (click)="onIngredientClick(ing)"
-                        class="text-left font-medium text-surface-900 dark:text-surface-100 hover:underline hover:text-primary-700 dark:hover:text-primary-400 cursor-pointer min-w-0 break-words">
-                        {{ getIngredientDisplay(ing) }}
+                        (click)="openSubstitutionModal($event, ing)"
+                        class="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-2.5 type-meta font-medium text-primary-700 hover:bg-primary-500/10 dark:text-primary-300 dark:hover:bg-primary-400/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 cursor-pointer">
+                        <i class="pi pi-arrow-right-arrow-left text-xs" aria-hidden="true"></i>
+                        <span>{{ 'recipeDetail.substituteBtn' | transloco }}</span>
                       </button>
-
-                      @if (avail.isAvailable) {
-                        <pantry-badge variant="fresh" icon="pi pi-check" class="shrink-0">{{
-                          'recipeDetail.inStockBadge' | transloco
-                        }}</pantry-badge>
-                      } @else {
-                        <div class="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            (click)="openSubstitutionModal($event, ing)"
-                            class="btn-secondary">
-                            <i class="pi pi-exchange" aria-hidden="true"></i>
-                            <span>{{ 'recipeDetail.substituteBtn' | transloco }}</span>
-                          </button>
-                          <pantry-badge variant="expired" icon="pi pi-times" class="shrink-0">{{
-                            'recipeDetail.missingBadge' | transloco
-                          }}</pantry-badge>
-                        </div>
-                      }
+                      <span
+                        class="inline-flex items-center gap-1.5 type-meta text-surface-500 dark:text-surface-400 shrink-0">
+                        <span
+                          class="w-2 h-2 rounded-full border border-surface-400 dark:border-surface-500 shrink-0"
+                          aria-hidden="true"></span>
+                        <span>{{ 'recipeDetail.missingBadge' | transloco }}</span>
+                      </span>
                     </div>
-                  </pantry-card>
+                  }
                 </li>
               }
             </ul>
-          </div>
+          }
         </pantry-card>
-      </div>
+      </section>
 
       <!-- Instructions Section (Right Column) -->
-      <div class="lg:col-span-7 space-y-4">
+      <section aria-labelledby="recipe-instructions-heading" class="lg:col-span-7">
         <pantry-card>
-          <div class="space-y-4">
-            <div
-              class="flex items-center justify-between pb-3 border-b border-surface-200/80 dark:border-surface-800/80">
-              <h3 class="type-section-title text-surface-900 dark:text-white">
-                {{ 'recipeDetail.instructionsHeading' | transloco }}
-              </h3>
-              <span class="type-meta text-surface-500 dark:text-surface-400">
-                {{
-                  (recipe.steps?.length === 1
-                    ? 'recipeDetail.stepsCountOne'
-                    : 'recipeDetail.stepsCount'
-                  ) | transloco: { count: recipe.steps?.length || 0 }
-                }}
-              </span>
-            </div>
+          <div
+            class="flex items-baseline justify-between gap-3 pb-3 border-b border-surface-200/80 dark:border-surface-700/70">
+            <h2
+              id="recipe-instructions-heading"
+              class="type-section-title text-surface-900 dark:text-white">
+              {{ 'recipeDetail.instructionsTitle' | transloco }}
+            </h2>
+            <span class="type-meta tabular-nums text-surface-500 dark:text-surface-400">
+              {{
+                (recipe.steps?.length === 1
+                  ? 'recipeDetail.stepsCountOne'
+                  : 'recipeDetail.stepsCount'
+                ) | transloco: { count: recipe.steps?.length || 0 }
+              }}
+            </span>
+          </div>
 
-            <div class="space-y-4">
-              @for (step of recipe.steps; track step.stepNumber; let i = $index) {
-                <pantry-card variant="sub" padding="sm">
-                  <div class="flex gap-4">
+          <ol class="divide-y divide-surface-200/70 dark:divide-surface-700/60 mt-1">
+            @for (step of recipe.steps; track step.stepNumber; let i = $index) {
+              @let stepDone = isStepChecked(i);
+              <li class="py-3.5 first:pt-3 last:pb-1 flex items-start gap-3">
+                <button
+                  type="button"
+                  (click)="toggleStepChecked(i)"
+                  [attr.aria-pressed]="stepDone"
+                  [attr.aria-label]="
+                    (stepDone ? 'recipeDetail.markStepIncomplete' : 'recipeDetail.markStepComplete')
+                      | transloco: { step: i + 1 }
+                  "
+                  class="-m-1.5 flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl transition-[background-color,transform] duration-[120ms] active:scale-95 motion-reduce:transform-none hover:bg-surface-100 dark:hover:bg-surface-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 cursor-pointer">
+                  @if (stepDone) {
                     <span
-                      class="w-7 h-7 rounded-full bg-surface-200 dark:bg-surface-700 text-surface-700 dark:text-surface-200 font-semibold type-meta flex items-center justify-center shrink-0 mt-0.5">
+                      class="step-done-badge w-7 h-7 rounded-full flex items-center justify-center type-label tabular-nums font-semibold transition-[background-color,color,transform] duration-[160ms] motion-reduce:transition-none bg-emerald-600 text-white dark:bg-emerald-500 dark:text-surface-950">
+                      <i class="pi pi-check text-xs" aria-hidden="true"></i>
+                    </span>
+                  } @else {
+                    <span
+                      class="w-7 h-7 rounded-full flex items-center justify-center type-label tabular-nums font-semibold transition-[background-color,color,transform] duration-[160ms] motion-reduce:transition-none bg-surface-100 text-surface-700 border border-surface-200 dark:bg-surface-700/80 dark:text-surface-200 dark:border-surface-600/60">
                       {{ i + 1 }}
                     </span>
-                    <div class="space-y-1 flex-1">
-                      <p class="type-body text-surface-800 dark:text-surface-200">
-                        {{ step.instructionText }}
-                      </p>
-                      @if (step.timerSeconds) {
-                        <pantry-badge variant="neutral" icon="pi pi-clock">
-                          {{ 'recipeDetail.timer' | transloco: { seconds: step.timerSeconds } }}
-                        </pantry-badge>
-                      }
-                    </div>
-                  </div>
-                </pantry-card>
-              }
-            </div>
-          </div>
+                  }
+                </button>
+
+                <div class="space-y-2 flex-1 min-w-0 pt-0.5">
+                  <p
+                    class="type-body max-w-[65ch] whitespace-pre-line transition-colors"
+                    [class.text-surface-800]="!stepDone"
+                    [class.dark:text-surface-200]="!stepDone"
+                    [class.line-through]="stepDone"
+                    [class.text-surface-500]="stepDone"
+                    [class.dark:text-surface-400]="stepDone">
+                    {{ step.instructionText }}
+                  </p>
+                  @if (step.timerSeconds) {
+                    <pantry-badge variant="neutral" size="sm" icon="pi pi-clock">
+                      {{ 'recipeDetail.timer' | transloco: { seconds: step.timerSeconds } }}
+                    </pantry-badge>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
         </pantry-card>
-      </div>
+      </section>
     </div>
   }
 
@@ -314,7 +322,7 @@
       } @else if (activeSubstitutionSuggestions.length === 0) {
         <pantry-empty-state
           variant="plain"
-          icon="pi pi-exchange"
+          icon="pi pi-arrow-right-arrow-left"
           [title]="'recipeDetail.noSubstitutes' | transloco"
           [description]="'recipeDetail.noSubstitutesDescription' | transloco" />
       } @else {
@@ -322,11 +330,15 @@
           @for (sub of activeSubstitutionSuggestions; track sub.ingredient.id) {
             <button
               type="button"
+              pantryCard
+              variant="sub"
+              padding="sm"
+              [hover]="true"
               (click)="
                 closeSubstitutionModal(); onIngredientClick({ ingredientId: sub.ingredient.id })
               "
-              class="w-full text-left p-3.5 rounded-xl border border-surface-200/80 dark:border-surface-800/80 hover:border-surface-300 dark:hover:border-surface-600 bg-white/80 dark:bg-surface-800/60 transition-colors cursor-pointer flex items-center justify-between gap-3 group">
-              <div class="space-y-1">
+              class="w-full text-left cursor-pointer flex items-center justify-between gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25">
+              <div class="space-y-1 min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold type-body text-surface-900 dark:text-white">
                     {{ sub.ingredient.name }}
@@ -347,13 +359,13 @@
                 </p>
               </div>
 
-              <div class="text-right shrink-0 space-y-1">
+              <div class="flex items-center gap-2.5 shrink-0">
                 <pantry-badge variant="fresh" size="sm" icon="pi pi-check">{{
                   'recipeDetail.inStockBadge' | transloco
                 }}</pantry-badge>
-                <span class="type-meta text-surface-500 dark:text-surface-400 block">
-                  {{ 'recipeDetail.clickToView' | transloco }}
-                </span>
+                <i
+                  class="pi pi-chevron-right text-xs text-surface-400 group-hover:text-primary-600 dark:group-hover:text-primary-300 transition-colors"
+                  aria-hidden="true"></i>
               </div>
             </button>
           }

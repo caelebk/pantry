@@ -8,6 +8,15 @@ import { DayOfWeek, MealType, PlannedMeal } from '@models/meal-planner.model';
 import { Recipe } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
+import {
+  addDays,
+  formatShortDate,
+  getDateForDayInWeek,
+  getDayOfWeekFromDate,
+  getMondayOfWeek,
+  isValidDateString,
+  toDateString,
+} from '@utility/meal-planner-dates';
 import { recipeTotalTime } from '@utility/recipe-metadata';
 import { buildAvailableBaseMap, recipeShortages } from '@utility/recipe-stock';
 import { forkJoin, of } from 'rxjs';
@@ -45,10 +54,28 @@ export class MealPlannerService {
     'Sunday',
   ];
 
+  /** Current local YYYY-MM-DD date. Writable so tests can override the clock cleanly. */
+  readonly todayDate = signal<string>(toDateString(new Date()));
+
   private readonly mealsSignal = signal<PlannedMeal[]>([]);
   readonly meals = this.mealsSignal.asReadonly();
   readonly isLoading = signal(false);
   readonly hasLoaded = signal(false);
+
+  /** Past or cooked meals sorted newest-first for the meal history log. */
+  readonly pastMeals = computed(() => {
+    const today = this.todayDate();
+    return this.mealsSignal()
+      .filter((meal) => meal.cooked || meal.plannedDate < today)
+      .slice()
+      .sort((a, b) => {
+        const dateCmp = b.plannedDate.localeCompare(a.plannedDate);
+        if (dateCmp !== 0) return dateCmp;
+        const aTime = a.cookedAt || a.createdAt || '';
+        const bTime = b.cookedAt || b.createdAt || '';
+        return bTime.localeCompare(aTime);
+      });
+  });
 
   private readonly stockSignal = signal<{
     recipes: Recipe[];
@@ -137,11 +164,12 @@ export class MealPlannerService {
     return missing ? missing.map((m) => m.name) : null;
   }
 
-  /** Unique missing ingredients across meals that are not cooked yet. */
+  /** Unique missing ingredients across upcoming/today meals that are not cooked yet. */
   uniqueMissingIngredients(): { ingredientId: string; name: string }[] {
+    const today = this.todayDate();
     const byId = new Map<string, { ingredientId: string; name: string }>();
     for (const meal of this.mealsSignal()) {
-      if (meal.cooked) continue;
+      if (meal.cooked || meal.plannedDate < today) continue;
       for (const ing of this.missingByMealId()?.get(meal.id) ?? []) {
         byId.set(ing.ingredientId, ing);
       }
@@ -156,7 +184,7 @@ export class MealPlannerService {
       .pipe(mapResponseData<PlannedMeal[]>())
       .subscribe({
         next: (data) => {
-          this.mealsSignal.set(data || []);
+          this.mealsSignal.set((data || []).map((meal) => this.normalizeMeal(meal)));
           this.isLoading.set(false);
           this.hasLoaded.set(true);
         },
@@ -172,20 +200,38 @@ export class MealPlannerService {
     return this.mealsSignal().filter((m) => m.day === day);
   }
 
+  getMealsForDate(dateStr: string): PlannedMeal[] {
+    return this.mealsSignal().filter((m) => m.plannedDate === dateStr);
+  }
+
+  getMealsForWeek(weekStartDate: string): PlannedMeal[] {
+    const weekEnd = addDays(weekStartDate, 6);
+    return this.mealsSignal().filter(
+      (m) => m.plannedDate >= weekStartDate && m.plannedDate <= weekEnd,
+    );
+  }
+
   addMealPlan(
-    day: DayOfWeek,
+    dateOrDay: string,
     mealType: MealType,
     recipe: Recipe,
-    callbacks?: { onSuccess?: () => void; onError?: () => void },
+    options?: { cooked?: boolean; onSuccess?: () => void; onError?: () => void },
   ): void {
+    const plannedDate = isValidDateString(dateOrDay)
+      ? dateOrDay
+      : getDateForDayInWeek(dateOrDay as DayOfWeek, getMondayOfWeek(this.todayDate()));
+    const day = getDayOfWeekFromDate(plannedDate);
+    const cooked = Boolean(options?.cooked);
+
     const newMealPayload = {
       day,
+      plannedDate,
       mealType,
       recipeId: recipe.id,
       recipeName: recipe.name || 'Custom Meal',
       ...(recipeTotalTime(recipe) != null ? { prepTimeMinutes: recipeTotalTime(recipe) } : {}),
       ...(recipe.servings != null ? { servings: recipe.servings } : {}),
-      cooked: false,
+      cooked,
       missingIngredients: [],
       tags: recipe.difficulty ? [recipe.difficulty] : ['Custom'],
     };
@@ -195,21 +241,26 @@ export class MealPlannerService {
       .pipe(mapResponseData<PlannedMeal>())
       .subscribe({
         next: (created) => {
-          this.mealsSignal.update((curr) => [...curr, created]);
+          const normalized = this.normalizeMeal(created, plannedDate);
+          this.mealsSignal.update((curr) => [...curr, normalized]);
+          const dateLabel = formatShortDate(normalized.plannedDate);
           this.toastService.showSuccess(
-            this.transloco.translate('mealPlanner.toast.planned', {
-              name: created.recipeName,
-              day,
-              mealType,
-            }),
+            this.transloco.translate(
+              cooked ? 'mealPlanner.toast.logged' : 'mealPlanner.toast.planned',
+              {
+                name: normalized.recipeName,
+                day: dateLabel,
+                mealType,
+              },
+            ),
             this.transloco.translate('mealPlanner.toast.title'),
           );
-          callbacks?.onSuccess?.();
+          options?.onSuccess?.();
         },
         error: (err) => {
           console.error('Failed to add meal plan:', err);
           this.toastService.showError(this.transloco.translate('mealPlanner.toast.saveFailed'));
-          callbacks?.onError?.();
+          options?.onError?.();
         },
       });
   }
@@ -245,7 +296,8 @@ export class MealPlannerService {
       .pipe(mapResponseData<PlannedMeal>())
       .subscribe({
         next: (updated) => {
-          this.mealsSignal.update((curr) => curr.map((m) => (m.id === id ? updated : m)));
+          const normalized = this.normalizeMeal(updated, meal.plannedDate);
+          this.mealsSignal.update((curr) => curr.map((m) => (m.id === id ? normalized : m)));
           if (nextCooked) {
             this.toastService.showSuccess(
               this.transloco.translate('mealPlanner.toast.cooked', { name: meal.recipeName }),
@@ -284,8 +336,9 @@ export class MealPlannerService {
   }
 
   addAllMissingToShoppingList(): void {
+    const today = this.todayDate();
     const missingItems = this.mealsSignal()
-      .filter((m) => !m.cooked)
+      .filter((m) => !m.cooked && m.plannedDate >= today)
       .flatMap((meal) =>
         (this.missingByMealId()?.get(meal.id) ?? []).map((ing) => ({
           name: ing.name,
@@ -303,6 +356,19 @@ export class MealPlannerService {
     }
 
     this.addResolvedItems(missingItems);
+  }
+
+  private normalizeMeal(meal: PlannedMeal, fallbackDate?: string): PlannedMeal {
+    const plannedDate =
+      meal.plannedDate && isValidDateString(meal.plannedDate)
+        ? meal.plannedDate
+        : fallbackDate ||
+          getDateForDayInWeek(meal.day || 'Monday', getMondayOfWeek(this.todayDate()));
+    return {
+      ...meal,
+      plannedDate,
+      day: getDayOfWeekFromDate(plannedDate),
+    };
   }
 
   private addResolvedItems(

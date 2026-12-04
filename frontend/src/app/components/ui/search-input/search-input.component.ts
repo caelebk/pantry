@@ -29,13 +29,13 @@ import { TranslocoModule } from '@jsverse/transloco';
         [attr.aria-label]="ariaLabel() || ('common.search' | transloco)"
         (input)="onInput($event)"
         (keydown.escape)="clear()"
-        class="w-full pl-10 pr-10 h-[42px] bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-surface-900 dark:text-white rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:border-primary-500 transition-all placeholder:text-surface-400 shadow-xs disabled:cursor-not-allowed" />
+        class="w-full pl-10 pr-10 h-[42px] bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-surface-900 dark:text-white rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:border-primary-500 transition-[background-color,border-color,box-shadow] duration-[160ms] ease-out placeholder:text-surface-400 shadow-xs disabled:cursor-not-allowed" />
       @if (value()) {
         <button
           type="button"
           (click)="clear()"
           [attr.aria-label]="clearAriaLabel() || ('common.clearSearch' | transloco)"
-          class="absolute right-3 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 cursor-pointer p-1 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500">
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-surface-400 hover:text-surface-600 dark:hover:text-surface-200 cursor-pointer p-1 rounded-md transition-[color,opacity,transform] duration-[120ms] ease-out active:scale-95 motion-reduce:transform-none focus:outline-none focus:ring-2 focus:ring-primary-500">
           <i class="pi pi-times text-xs" aria-hidden="true"></i>
         </button>
       }

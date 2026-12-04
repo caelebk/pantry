@@ -203,6 +203,13 @@ export function validateUpdateProfileRequest(
     errors.push('Theme preference must be system, light, or dark.');
   }
 
+  if (
+    body.colorPalette !== undefined &&
+    !['ember', 'ocean', 'sage', 'plum'].includes(body.colorPalette)
+  ) {
+    errors.push('Color palette must be ember, ocean, sage, or plum.');
+  }
+
   return {
     isValid: errors.length === 0,
     errors,

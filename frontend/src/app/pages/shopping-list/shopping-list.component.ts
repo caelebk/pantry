@@ -3,10 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   effect,
+  ElementRef,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -21,16 +22,21 @@ import { MenuModule } from 'primeng/menu';
 import { SelectModule } from 'primeng/select';
 
 import {
+  BadgeComponent,
   CardSurfaceDirective,
+  ConfirmDialogService,
   EmptyStateComponent,
   FormFieldComponent,
   SkeletonComponent,
 } from '@ui';
+import {
+  disclosureMotion,
+  fadeInOut,
+  rowSlideCollapse,
+} from '@utility/animationUtility/animations';
 
 const ALL_STORES = 'all';
 const NO_STORE = '__no_store__';
-/** The checklist keeps 720px; the cart only gets its own column once the shell has room for it. */
-const CART_RAIL_QUERY = '(min-width: 1280px)';
 
 interface StoreOption {
   value: string;
@@ -58,6 +64,7 @@ const compareByName = (a: ShoppingItem, b: ShoppingItem): number => a.name.local
     CheckboxModule,
     MenuModule,
     SelectModule,
+    BadgeComponent,
     CardSurfaceDirective,
     EmptyStateComponent,
     FormFieldComponent,
@@ -65,24 +72,25 @@ const compareByName = (a: ShoppingItem, b: ShoppingItem): number => a.name.local
   ],
   templateUrl: './shopping-list.component.html',
   styleUrl: './shopping-list.component.scss',
+  animations: [disclosureMotion, rowSlideCollapse, fadeInOut],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShoppingListComponent {
   private readonly router = inject(Router);
   readonly shoppingListService = inject(ShoppingListService);
   readonly mealPlannerService = inject(MealPlannerService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly lang = toSignal(this.transloco.langChanges$);
-  private readonly cartRailQuery: MediaQueryList | null =
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(CART_RAIL_QUERY)
-      : null;
 
   readonly storeFilter = signal<string>(ALL_STORES);
-  readonly cartExpanded = signal(false);
+  readonly cartExpanded = signal(true);
+  readonly cartDockPinned = signal(false);
   readonly menuOpen = signal(false);
-  readonly cartRail = signal(this.cartRailQuery?.matches ?? false);
+
+  private readonly cartSection = viewChild<ElementRef<HTMLElement>>('cartSection');
+  private readonly cartToggle = viewChild<ElementRef<HTMLButtonElement>>('cartToggle');
+  private readonly cartDockSentinel = viewChild<ElementRef<HTMLElement>>('cartDockSentinel');
 
   readonly moreActions = computed<MenuItem[]>(() => {
     this.lang();
@@ -150,39 +158,34 @@ export class ShoppingListComponent {
       });
   });
 
+  readonly toBuyCount = computed(() => this.itemsInFilter().filter((item) => !item.checked).length);
+
   readonly cartItems = computed(() =>
     this.itemsInFilter()
       .filter((item) => item.checked)
       .sort(compareByName),
   );
 
-  readonly cartSummary = computed(() =>
-    this.cartItems()
-      .map((item) => item.name)
-      .join(', '),
-  );
-
-  readonly showCartRail = computed(
-    () =>
-      this.cartRail() &&
-      !this.shoppingListService.isLoading() &&
-      this.shoppingListService.items().length > 0,
-  );
-
-  private readonly onCartRailChange = (event: MediaQueryListEvent): void =>
-    this.cartRail.set(event.matches);
-
   constructor() {
-    this.cartRailQuery?.addEventListener('change', this.onCartRailChange);
-    this.destroyRef.onDestroy(() =>
-      this.cartRailQuery?.removeEventListener('change', this.onCartRailChange),
-    );
-
     effect(() => {
       const filter = this.storeFilter();
       if (!this.storeOptions().some((option) => option.value === filter)) {
         this.storeFilter.set(ALL_STORES);
       }
+    });
+
+    effect((onCleanup) => {
+      const sentinel = this.cartDockSentinel()?.nativeElement;
+      if (!sentinel || typeof IntersectionObserver === 'undefined') {
+        this.cartDockPinned.set(false);
+        return;
+      }
+      const observer = new IntersectionObserver(
+        ([entry]) => this.cartDockPinned.set(!entry.isIntersecting),
+        { threshold: 1 },
+      );
+      observer.observe(sentinel);
+      onCleanup(() => observer.disconnect());
     });
   }
 
@@ -204,6 +207,48 @@ export class ShoppingListComponent {
 
   toggleCart(): void {
     this.cartExpanded.update((open) => !open);
+  }
+
+  focusCartSection(): void {
+    this.cartExpanded.set(true);
+    const section = this.cartSection()?.nativeElement;
+    if (section && typeof section.scrollIntoView === 'function') {
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      section.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }
+    this.cartToggle()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  async clearCart(): Promise<void> {
+    const items = this.cartItems();
+    if (items.length === 0) return;
+
+    const title =
+      items.length === 1
+        ? this.transloco.translate('shoppingList.cart.clearTitleOne')
+        : this.transloco.translate('shoppingList.cart.clearTitle', { count: items.length });
+
+    const confirmed = await this.confirmDialog.confirm({
+      title,
+      message: this.transloco.translate('shoppingList.cart.clearMessage'),
+      acceptLabel: this.transloco.translate('shoppingList.cart.clearConfirm'),
+      rejectLabel: this.transloco.translate('shoppingList.cart.clearCancel'),
+      destructive: true,
+    });
+
+    if (!confirmed) return;
+
+    if (this.storeFilter() === ALL_STORES) {
+      this.shoppingListService.clearChecked();
+      return;
+    }
+    this.shoppingListService.clearCartItems(items.map((item) => item.id));
   }
 
   goToRestock(): void {

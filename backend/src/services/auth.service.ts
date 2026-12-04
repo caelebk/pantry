@@ -11,6 +11,7 @@ import {
 import {
   AuthResponseDTO,
   ChangePasswordRequest,
+  ColorPalette,
   LoginRequest,
   SignupRequest,
   UpdateProfileRequest,
@@ -97,8 +98,8 @@ export async function signupUser(
 
     // 4. Create Profile record
     const insertProfileQuery = `
-      INSERT INTO profiles (user_id, full_name, theme_preference, locale)
-      VALUES (?, ?, 'system', 'en');
+      INSERT INTO profiles (user_id, full_name, theme_preference, color_palette, locale)
+      VALUES (?, ?, 'system', 'ember', 'en');
     `;
     const profStmt = db.prepare(insertProfileQuery);
     profStmt.run(userId, request.fullName.trim());
@@ -140,6 +141,7 @@ export async function signupUser(
       fullName: request.fullName.trim(),
       globalRole,
       themePreference: 'system',
+      colorPalette: 'ember',
       locale: 'en',
       primaryKitchenId: kitchen.id,
       emailVerified: false,
@@ -183,7 +185,7 @@ export async function loginUser(
 
   // Find User & Credential (Search either email or username)
   const userQuery = `
-    SELECT u.id, u.email, u.username, u.global_role, c.secret_hash, p.full_name, p.theme_preference, p.locale, u.primary_kitchen_id, u.email_verified, u.email_verified_at, u.created_at, u.updated_at
+    SELECT u.id, u.email, u.username, u.global_role, c.secret_hash, p.full_name, p.theme_preference, p.color_palette, p.locale, u.primary_kitchen_id, u.email_verified, u.email_verified_at, u.created_at, u.updated_at
     FROM users u
     JOIN credentials c ON u.id = c.user_id AND c.type = 'password'
     JOIN profiles p ON u.id = p.user_id
@@ -208,6 +210,7 @@ export async function loginUser(
     secretHash,
     fullName,
     themePref,
+    colorPalette,
     locale,
     primaryKitchenId,
     emailVerified,
@@ -222,6 +225,7 @@ export async function loginUser(
     string,
     string,
     string,
+    ColorPalette,
     string,
     string,
     number,
@@ -266,6 +270,7 @@ export async function loginUser(
     fullName,
     globalRole,
     themePreference: themePref,
+    colorPalette: colorPalette || 'ember',
     locale,
     primaryKitchenId: activeKitchenId,
     emailVerified: Boolean(emailVerified),
@@ -367,7 +372,7 @@ export async function logoutUserSession(refreshToken: string): Promise<void> {
 export function getUserProfile(userId: string): { user: UserDTO; memberships: KitchenDTO[] } {
   const db = getDB();
   const query = `
-    SELECT u.id, u.email, u.username, u.global_role, p.full_name, p.avatar_url, p.theme_preference, p.locale, u.created_at, u.updated_at, u.primary_kitchen_id, u.email_verified, u.email_verified_at
+    SELECT u.id, u.email, u.username, u.global_role, p.full_name, p.avatar_url, p.theme_preference, p.color_palette, p.locale, u.created_at, u.updated_at, u.primary_kitchen_id, u.email_verified, u.email_verified_at
     FROM users u
     JOIN profiles p ON u.id = p.user_id
     WHERE u.id = ? AND u.status = 'active';
@@ -389,6 +394,7 @@ export function getUserProfile(userId: string): { user: UserDTO; memberships: Ki
     fullName,
     avatarUrl,
     themePref,
+    colorPalette,
     locale,
     crAt,
     upAt,
@@ -403,6 +409,7 @@ export function getUserProfile(userId: string): { user: UserDTO; memberships: Ki
     string,
     string | null,
     string,
+    ColorPalette,
     string,
     string,
     string,
@@ -421,6 +428,7 @@ export function getUserProfile(userId: string): { user: UserDTO; memberships: Ki
       fullName,
       avatarUrl: avatarUrl ?? undefined,
       themePreference: themePref,
+      colorPalette: colorPalette || 'ember',
       locale,
       globalRole,
       primaryKitchenId: primaryKitchenId || memberships[0]?.id,
@@ -465,6 +473,7 @@ export function updateUserProfile(userId: string, request: UpdateProfileRequest)
     SET full_name = COALESCE(?, full_name),
         avatar_url = COALESCE(?, avatar_url),
         theme_preference = COALESCE(?, theme_preference),
+        color_palette = COALESCE(?, color_palette),
         locale = COALESCE(?, locale),
         updated_at = datetime('now')
     WHERE user_id = ?;
@@ -475,6 +484,7 @@ export function updateUserProfile(userId: string, request: UpdateProfileRequest)
     request.fullName ?? null,
     request.avatarUrl ?? null,
     request.themePreference ?? null,
+    request.colorPalette ?? null,
     request.locale ?? null,
     userId,
   );

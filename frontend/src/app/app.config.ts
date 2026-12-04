@@ -5,7 +5,12 @@ import {
   provideAppInitializer,
   provideZoneChangeDetection,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import {
+  PreloadAllModules,
+  provideRouter,
+  withComponentInputBinding,
+  withPreloading,
+} from '@angular/router';
 
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideTransloco, TranslocoService } from '@jsverse/transloco';
@@ -19,54 +24,19 @@ import { provideAnimationsAsync } from '@angular/platform-browser/animations/asy
 import { definePreset } from '@primeng/themes';
 import Aura from '@primeng/themes/aura';
 import { providePrimeNG } from 'primeng/config';
+import { DEFAULT_COLOR_PALETTE, getColorPalette } from './core/themes/color-palettes';
+
+const defaultPalette = getColorPalette(DEFAULT_COLOR_PALETTE);
 
 const MyPreset = definePreset(Aura, {
   semantic: {
-    primary: {
-      50: '{orange.50}',
-      100: '{orange.100}',
-      200: '{orange.200}',
-      300: '{orange.300}',
-      400: '{orange.400}',
-      500: '{orange.500}',
-      600: '{orange.600}',
-      700: '{orange.700}',
-      800: '{orange.800}',
-      900: '{orange.900}',
-      950: '{orange.950}',
-    },
+    primary: defaultPalette.primary,
     colorScheme: {
       light: {
-        surface: {
-          0: '#ffffff',
-          50: '{slate.50}',
-          100: '{slate.100}',
-          200: '{slate.200}',
-          300: '{slate.300}',
-          400: '{slate.400}',
-          500: '{slate.500}',
-          600: '{slate.600}',
-          700: '{slate.700}',
-          800: '{slate.800}',
-          900: '{slate.900}',
-          950: '{slate.950}',
-        },
+        surface: defaultPalette.surface,
       },
       dark: {
-        surface: {
-          0: '#ffffff',
-          50: '{slate.50}',
-          100: '{slate.100}',
-          200: '{slate.200}',
-          300: '{slate.300}',
-          400: '{slate.400}',
-          500: '{slate.500}',
-          600: '{slate.600}',
-          700: '{slate.700}',
-          800: '{slate.800}',
-          900: '{slate.900}',
-          950: '{slate.950}',
-        },
+        surface: defaultPalette.surface,
       },
     },
   },
@@ -75,7 +45,7 @@ const MyPreset = definePreset(Aura, {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
-    provideRouter(routes, withComponentInputBinding()),
+    provideRouter(routes, withComponentInputBinding(), withPreloading(PreloadAllModules)),
     provideHttpClient(withInterceptors([authInterceptor])),
     provideAppInitializer(() => {
       const authService = inject(AuthService);
@@ -87,6 +57,10 @@ export const appConfig: ApplicationConfig = {
     }),
     provideAnimationsAsync(),
     providePrimeNG({
+      overlayOptions: {
+        showTransitionOptions: '.18s cubic-bezier(0.16, 1, 0.3, 1)',
+        hideTransitionOptions: '.12s cubic-bezier(0.4, 0, 1, 1)',
+      },
       theme: {
         preset: MyPreset,
         options: {

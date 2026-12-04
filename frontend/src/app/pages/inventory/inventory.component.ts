@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -28,11 +29,7 @@ import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
-import {
-  fadeInOut,
-  STAGGER_DELAY_PER_ITEM_MS,
-  staggeredFadeIn,
-} from '@utility/animationUtility/animations';
+import { fadeInOut } from '@utility/animationUtility/animations';
 import {
   isExpired,
   isExpiringSoon,
@@ -92,7 +89,7 @@ import {
     DataTablePaginationComponent,
   ],
   templateUrl: './inventory.component.html',
-  animations: [fadeInOut, staggeredFadeIn],
+  animations: [fadeInOut],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InventoryComponent implements OnInit {
@@ -120,8 +117,6 @@ export class InventoryComponent implements OnInit {
     });
   }
 
-  readonly staggerDelayPerItemMs = STAGGER_DELAY_PER_ITEM_MS;
-
   public totalItemsCount = 0;
   public expiringSoonItemsCount = 0;
   public expiredItemsCount = 0;
@@ -134,12 +129,22 @@ export class InventoryComponent implements OnInit {
   public units: Unit[] = [];
   public locations: Location[] = [];
   public ingredients: Ingredient[] = [];
+  private readonly ingredientsSignal = signal<Ingredient[]>([]);
+  public readonly ingredientSelectOptions = computed<{ id: string; name: string }[]>(() =>
+    [...this.ingredientsSignal()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((ing) => ({
+        id: ing.id,
+        name: ing.name,
+      })),
+  );
   public categories: IngredientGroupModel[] = [];
   public nutrientTypes: IngredientCategory[] = [];
 
   public showScrollTopButton = false;
   public searchQuery = '';
   public selectedLocationId: number | null = null;
+  public selectedIngredientId: string | null = null;
   public selectedStatusFilter: StatusFilter = 'all';
   public sortBy: SortOption = 'expiration';
   public displayAddModal = false;
@@ -193,6 +198,7 @@ export class InventoryComponent implements OnInit {
     const cacheKey = [
       this.searchQuery,
       this.selectedLocationId ?? '',
+      this.selectedIngredientId ?? '',
       this.selectedStatusFilter,
       this.sortBy,
       this.sortDirection,
@@ -212,7 +218,11 @@ export class InventoryComponent implements OnInit {
         const matchesLocation =
           this.selectedLocationId === null || item.location?.id === this.selectedLocationId;
 
-        // 3. Status Filter
+        // 3. Ingredient Filter
+        const matchesIngredient =
+          this.selectedIngredientId === null || item.ingredientId === this.selectedIngredientId;
+
+        // 4. Status Filter
         let matchesStatus = true;
         if (this.selectedStatusFilter === 'expiring') {
           matchesStatus = isExpiringSoon(item) && !isOutOfStock(item);
@@ -224,7 +234,7 @@ export class InventoryComponent implements OnInit {
           matchesStatus = isOutOfStock(item);
         }
 
-        return matchesSearch && matchesLocation && matchesStatus;
+        return matchesSearch && matchesLocation && matchesIngredient && matchesStatus;
       })
       .sort((a, b) => {
         const aOutOfStock = isOutOfStock(a);
@@ -307,6 +317,14 @@ export class InventoryComponent implements OnInit {
 
   public resetPagination(): void {
     this.currentPage = 1;
+  }
+
+  public resetFilters(): void {
+    this.searchQuery = '';
+    this.selectedLocationId = null;
+    this.selectedIngredientId = null;
+    this.selectedStatusFilter = 'all';
+    this.resetPagination();
   }
 
   public get bulkRestockLocationOptions(): { id: number; name: string }[] {
@@ -478,6 +496,9 @@ export class InventoryComponent implements OnInit {
       if (params['status']) {
         this.selectedStatusFilter = params['status'] as StatusFilter;
       }
+      if (params['ingredientId']) {
+        this.selectedIngredientId = params['ingredientId'];
+      }
     });
 
     this.ngZone.runOutsideAngular(() => {
@@ -542,6 +563,7 @@ export class InventoryComponent implements OnInit {
     this.ingredientService.getIngredients().subscribe({
       next: (ingredients) => {
         this.ingredients = ingredients;
+        this.ingredientsSignal.set(ingredients);
         this.cdr.markForCheck();
       },
     });

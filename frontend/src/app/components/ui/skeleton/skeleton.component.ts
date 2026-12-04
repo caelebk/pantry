@@ -10,7 +10,7 @@ export type SkeletonVariant = 'card' | 'row' | 'text' | 'circle' | 'custom';
   imports: [CommonModule, TranslocoModule],
   template: `
     <div
-      class="space-y-3 w-full"
+      class="pantry-skeleton-region space-y-3 w-full"
       aria-busy="true"
       [attr.aria-label]="'common.loadingContent' | transloco">
       @for (item of items(); track item) {
@@ -45,6 +45,26 @@ export type SkeletonVariant = 'card' | 'row' | 'text' | 'circle' | 'custom';
         }
       }
     </div>
+  `,
+  styles: `
+    @keyframes pantrySkeletonFadeIn {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+
+    .pantry-skeleton-region {
+      animation: pantrySkeletonFadeIn 140ms ease-out 80ms both;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pantry-skeleton-region {
+        animation: pantrySkeletonFadeIn 1ms linear 80ms both;
+      }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

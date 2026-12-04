@@ -270,19 +270,44 @@
     ],
     "motion": [
       {
+        "name": "duration-instant",
+        "value": "120ms",
+        "purpose": "Button active press, checkbox mark, search clear button, hover action reveal, exits."
+      },
+      {
+        "name": "duration-control",
+        "value": "180ms",
+        "purpose": "Button, input, card border/background transitions, chevron rotation, segmented control."
+      },
+      {
+        "name": "duration-state",
+        "value": "220ms",
+        "purpose": "Toast entrance, inline disclosures (0fr to 1fr), route & rail continuity."
+      },
+      {
+        "name": "duration-overlay",
+        "value": "240ms",
+        "purpose": "Mobile drawer, dialogs, popovers, dropdown panels."
+      },
+      {
+        "name": "ease-enter",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Decelerated arrivals for routes, overlays, toasts, and inline panels."
+      },
+      {
+        "name": "ease-exit",
+        "value": "cubic-bezier(0.4, 0, 1, 1)",
+        "purpose": "Snappy departures faster than entrance."
+      },
+      {
         "name": "ease-nav",
-        "value": "240ms cubic-bezier(0.22, 1, 0.36, 1)",
-        "purpose": "Sidebar item background, border and shadow transitions."
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Sidebar item background/border and desktop rail collapse."
       },
       {
-        "name": "ease-control",
-        "value": "200ms ease",
-        "purpose": "Button, input and card hover transitions."
-      },
-      {
-        "name": "enter-slide-up",
-        "value": "250ms cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Content entering: fade in and rise 8px."
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Symmetric accordion disclosures and chevron rotation."
       },
       {
         "name": "press",

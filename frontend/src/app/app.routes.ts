@@ -8,13 +8,13 @@ export const routes: Routes = [
   {
     path: 'auth/login',
     canActivate: [guestGuard],
-    data: { animation: 'LoginPage' },
+    data: { animation: 'LoginPage', depth: 0, tabOrder: 0 },
     loadComponent: () => import('./pages/auth/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'auth/signup',
     canActivate: [guestGuard],
-    data: { animation: 'SignupPage' },
+    data: { animation: 'SignupPage', depth: 1, tabOrder: 0 },
     loadComponent: () =>
       import('./pages/auth/signup/signup.component').then((m) => m.SignupComponent),
   },
@@ -23,7 +23,7 @@ export const routes: Routes = [
   {
     path: 'profile',
     canActivate: [authGuard],
-    data: { animation: 'ProfilePage' },
+    data: { animation: 'ProfilePage', depth: 0, tabOrder: 5 },
     loadComponent: () =>
       import('./pages/profile/profile.component').then((m) => m.ProfileComponent),
   },
@@ -31,7 +31,7 @@ export const routes: Routes = [
   {
     path: Tab.Home,
     canActivate: [authGuard],
-    data: { animation: 'HomePage' },
+    data: { animation: 'HomePage', depth: 0, tabOrder: 0 },
     loadComponent: () => import('./pages/home/home.component').then((m) => m.HomeComponent),
   },
   { path: 'dashboard', redirectTo: Tab.Home, pathMatch: 'full' },
@@ -40,7 +40,7 @@ export const routes: Routes = [
   {
     path: 'inventory',
     canActivate: [authGuard],
-    data: { animation: 'InventoryOverviewPage' },
+    data: { animation: 'InventoryOverviewPage', depth: 0, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/inventory-overview-page/inventory-overview-page.component').then(
         (m) => m.InventoryOverviewPageComponent,
@@ -49,14 +49,14 @@ export const routes: Routes = [
   {
     path: 'inventory/items',
     canActivate: [authGuard],
-    data: { animation: 'InventoryItemsPage' },
+    data: { animation: 'InventoryItemsPage', depth: 1, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/inventory.component').then((m) => m.InventoryComponent),
   },
   {
     path: 'inventory/items/new',
     canActivate: [authGuard],
-    data: { animation: 'AddItemPage' },
+    data: { animation: 'AddItemPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/add-item-page/add-item-page.component').then(
         (m) => m.AddItemPageComponent,
@@ -65,7 +65,7 @@ export const routes: Routes = [
   {
     path: 'inventory/items/:id/edit',
     canActivate: [authGuard],
-    data: { animation: 'EditItemPage' },
+    data: { animation: 'EditItemPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/edit-item-page/edit-item-page.component').then(
         (m) => m.EditItemPageComponent,
@@ -77,7 +77,7 @@ export const routes: Routes = [
   {
     path: 'inventory/ingredients',
     canActivate: [authGuard],
-    data: { animation: 'IngredientsPage' },
+    data: { animation: 'IngredientsPage', depth: 1, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/ingredients-page/ingredients-page.component').then(
         (m) => m.IngredientsPageComponent,
@@ -86,7 +86,7 @@ export const routes: Routes = [
   {
     path: 'inventory/ingredients/new',
     canActivate: [authGuard],
-    data: { animation: 'AddIngredientPage' },
+    data: { animation: 'AddIngredientPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/add-ingredient-page/add-ingredient-page.component').then(
         (m) => m.AddIngredientPageComponent,
@@ -95,7 +95,7 @@ export const routes: Routes = [
   {
     path: 'inventory/ingredients/:id/edit',
     canActivate: [authGuard],
-    data: { animation: 'EditIngredientPage' },
+    data: { animation: 'EditIngredientPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/edit-ingredient-page/edit-ingredient-page.component').then(
         (m) => m.EditIngredientPageComponent,
@@ -104,7 +104,7 @@ export const routes: Routes = [
   {
     path: 'inventory/ingredients/:id/unit-reconciliation',
     canActivate: [authGuard],
-    data: { animation: 'UnitReconciliationPage' },
+    data: { animation: 'UnitReconciliationPage', depth: 3, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/unit-reconciliation-page/unit-reconciliation-page.component').then(
         (m) => m.UnitReconciliationPageComponent,
@@ -114,7 +114,7 @@ export const routes: Routes = [
   {
     path: 'inventory/ingredients/:id',
     canActivate: [authGuard],
-    data: { animation: 'IngredientDetailPage' },
+    data: { animation: 'IngredientDetailPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/ingredient-detail-page/ingredient-detail-page.component').then(
         (m) => m.IngredientDetailPageComponent,
@@ -124,7 +124,7 @@ export const routes: Routes = [
   {
     path: 'inventory/groups',
     canActivate: [authGuard],
-    data: { animation: 'IngredientGroupsPage' },
+    data: { animation: 'IngredientGroupsPage', depth: 1, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/ingredient-groups-page/ingredient-groups-page.component').then(
         (m) => m.IngredientGroupsPageComponent,
@@ -133,7 +133,7 @@ export const routes: Routes = [
   {
     path: 'inventory/groups/new',
     canActivate: [authGuard],
-    data: { animation: 'AddIngredientGroupPage' },
+    data: { animation: 'AddIngredientGroupPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/add-ingredient-group-page/add-ingredient-group-page.component').then(
         (m) => m.AddIngredientGroupPageComponent,
@@ -142,7 +142,7 @@ export const routes: Routes = [
   {
     path: 'inventory/groups/:id/edit',
     canActivate: [authGuard],
-    data: { animation: 'EditIngredientGroupPage' },
+    data: { animation: 'EditIngredientGroupPage', depth: 2, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/edit-ingredient-group-page/edit-ingredient-group-page.component').then(
         (m) => m.EditIngredientGroupPageComponent,
@@ -155,14 +155,14 @@ export const routes: Routes = [
   {
     path: Tab.Recipes,
     canActivate: [authGuard],
-    data: { animation: 'RecipesPage' },
+    data: { animation: 'RecipesPage', depth: 0, tabOrder: 2 },
     loadComponent: () =>
       import('./pages/recipes/recipes.component').then((m) => m.RecipesComponent),
   },
   {
     path: 'recipes/new',
     canActivate: [authGuard],
-    data: { animation: 'AddRecipePage' },
+    data: { animation: 'AddRecipePage', depth: 1, tabOrder: 2 },
     loadComponent: () =>
       import('./pages/recipes/recipe-components/add-recipe-form/add-recipe-form.component').then(
         (m) => m.AddRecipeFormComponent,
@@ -171,7 +171,7 @@ export const routes: Routes = [
   {
     path: 'recipes/:id',
     canActivate: [authGuard],
-    data: { animation: 'RecipeDetailPage' },
+    data: { animation: 'RecipeDetailPage', depth: 1, tabOrder: 2 },
     loadComponent: () =>
       import('./pages/recipes/recipe-detail/recipe-detail.component').then(
         (m) => m.RecipeDetailComponent,
@@ -180,7 +180,7 @@ export const routes: Routes = [
   {
     path: 'recipes/:id/edit',
     canActivate: [authGuard],
-    data: { animation: 'EditRecipePage' },
+    data: { animation: 'EditRecipePage', depth: 2, tabOrder: 2 },
     loadComponent: () =>
       import('./pages/recipes/recipe-components/add-recipe-form/add-recipe-form.component').then(
         (m) => m.AddRecipeFormComponent,
@@ -191,14 +191,14 @@ export const routes: Routes = [
   {
     path: Tab.ShoppingList,
     canActivate: [authGuard],
-    data: { animation: 'ShoppingListPage' },
+    data: { animation: 'ShoppingListPage', depth: 0, tabOrder: 3 },
     loadComponent: () =>
       import('./pages/shopping-list/shopping-list.component').then((m) => m.ShoppingListComponent),
   },
   {
     path: 'shopping-list/new',
     canActivate: [authGuard],
-    data: { animation: 'AddShoppingItemPage' },
+    data: { animation: 'AddShoppingItemPage', depth: 1, tabOrder: 3 },
     loadComponent: () =>
       import('./pages/shopping-list/add-item-page/add-item-page.component').then(
         (m) => m.AddShoppingItemPageComponent,
@@ -207,6 +207,7 @@ export const routes: Routes = [
   {
     path: 'shopping-list/stores',
     canActivate: [authGuard],
+    data: { animation: 'StoresPage', depth: 1, tabOrder: 3 },
     loadComponent: () =>
       import('./pages/shopping-list/stores-page/stores-page.component').then(
         (m) => m.StoresPageComponent,
@@ -215,7 +216,7 @@ export const routes: Routes = [
   {
     path: 'shopping-list/:id/edit',
     canActivate: [authGuard],
-    data: { animation: 'EditShoppingItemPage' },
+    data: { animation: 'EditShoppingItemPage', depth: 1, tabOrder: 3 },
     loadComponent: () =>
       import('./pages/shopping-list/add-item-page/add-item-page.component').then(
         (m) => m.AddShoppingItemPageComponent,
@@ -225,7 +226,7 @@ export const routes: Routes = [
   {
     path: 'shopping-list/restock',
     canActivate: [authGuard],
-    data: { animation: 'RestockReviewPage' },
+    data: { animation: 'RestockReviewPage', depth: 1, tabOrder: 3 },
     loadComponent: () =>
       import('./pages/shopping-list/restock-review-page/restock-review-page.component').then(
         (m) => m.RestockReviewPageComponent,
@@ -236,14 +237,14 @@ export const routes: Routes = [
   {
     path: Tab.MealPlanner,
     canActivate: [authGuard],
-    data: { animation: 'MealPlannerPage' },
+    data: { animation: 'MealPlannerPage', depth: 0, tabOrder: 4 },
     loadComponent: () =>
       import('./pages/meal-planner/meal-planner.component').then((m) => m.MealPlannerComponent),
   },
   {
     path: 'meal-planner/new',
     canActivate: [authGuard],
-    data: { animation: 'PlanMealPage' },
+    data: { animation: 'PlanMealPage', depth: 1, tabOrder: 4 },
     loadComponent: () =>
       import('./pages/meal-planner/plan-meal-page/plan-meal-page.component').then(
         (m) => m.PlanMealPageComponent,
@@ -255,6 +256,7 @@ export const routes: Routes = [
   {
     path: 'design-system',
     canActivate: [devOnlyGuard],
+    data: { animation: 'DesignSystemPage', depth: 0, tabOrder: 6 },
     loadComponent: () =>
       import('./pages/design-system/design-system-page.component').then(
         (m) => m.DesignSystemPageComponent,

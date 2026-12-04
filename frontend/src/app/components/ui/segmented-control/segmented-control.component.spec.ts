@@ -36,7 +36,11 @@ describe('SegmentedControlComponent', () => {
   });
 
   it('should keep targets at least 42px and style selection with primary', () => {
+    const group = fixture.nativeElement.querySelector('[role="radiogroup"]') as HTMLElement;
+    expect(group.className).toContain('p-0');
+    expect(group.className).toContain('ring-1');
     expect(radios()[0].className).toContain('min-h-[42px]');
+    expect(radios()[0].className).toContain('whitespace-nowrap');
     expect(radios()[1].className).toContain('text-primary-800');
   });
 
@@ -66,5 +70,55 @@ describe('SegmentedControlComponent', () => {
     fixture.detectChanges();
     fixture.componentInstance.select('a');
     expect(fixture.componentInstance.value()).toBe('b');
+  });
+
+  it('should keep fallback active button styling when width is 0 and slide the pill when measured', async () => {
+    expect(fixture.nativeElement.querySelector('[data-testid="segmented-pill"]')).toBeNull();
+    expect(radios()[1].className).toContain('bg-primary-500/10');
+    expect(radios()[1].className).toContain('border-primary-500/20');
+
+    const rects = [
+      { left: 0, width: 72 },
+      { left: 74, width: 84 },
+      { left: 160, width: 96 },
+    ];
+    radios().forEach((btn, i) => {
+      Object.defineProperty(btn, 'offsetLeft', { configurable: true, value: rects[i].left });
+      Object.defineProperty(btn, 'offsetWidth', { configurable: true, value: rects[i].width });
+    });
+
+    // Trigger re-measurement via selection change
+    radios()[0].click();
+    fixture.detectChanges();
+
+    const pill = fixture.nativeElement.querySelector(
+      '[data-testid="segmented-pill"]',
+    ) as HTMLElement | null;
+    expect(pill).not.toBeNull();
+    expect(pill?.getAttribute('aria-hidden')).toBe('true');
+    expect(pill?.className).toContain('pointer-events-none');
+    expect(pill?.className).toContain('motion-reduce:transition-none');
+    expect(pill?.style.transform).toBe('translate3d(0px, 0, 0)');
+    expect(pill?.style.width).toBe('72px');
+    expect(radios()[0].className).toContain('relative');
+    expect(radios()[0].className).toContain('z-10');
+    expect(radios()[0].className).not.toContain('bg-primary-500/10');
+
+    // Wait a frame so pillAnimated transitions from false -> true after initial measurement
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.pillAnimated()).toBe(true);
+    expect(pill?.className).toContain('transition-[transform,width]');
+
+    // Select third option and verify pill slides to its coordinates
+    radios()[2].click();
+    fixture.detectChanges();
+    expect(pill?.style.transform).toBe('translate3d(160px, 0, 0)');
+    expect(pill?.style.width).toBe('96px');
+
+    // Clearing selection hides the pill
+    fixture.componentRef.setInput('value', undefined);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="segmented-pill"]')).toBeNull();
   });
 });

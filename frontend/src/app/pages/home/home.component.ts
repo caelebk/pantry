@@ -137,19 +137,6 @@ export class HomeComponent {
       });
   }
 
-  onReviewExpired(): void {
-    const el = document.getElementById('expired-items-section');
-    if (el) {
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-        block: 'start',
-      });
-    } else {
-      this.router.navigate(['/inventory/items']);
-    }
-  }
-
   onNavigateToAddItem(): void {
     this.router.navigate(['/inventory/items/new']);
   }

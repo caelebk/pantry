@@ -483,4 +483,40 @@ describe('SidebarComponent', () => {
     expect(sidebar.isCollapsed()).toBe(false);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
   });
+
+  it('keeps desktop nav labels mounted with smooth collapse classes and tactile press styling', () => {
+    const fixture = TestBed.createComponent(SidebarComponent);
+    const sidebar = fixture.componentInstance;
+    sidebar.isMobile.set(false);
+    sidebar.isCollapsed.set(false);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const homeDesktopLabel = element.querySelector<HTMLElement>(
+      'a[href="/home"] span.hidden.md\\:inline-block',
+    );
+    expect(homeDesktopLabel).not.toBeNull();
+    expect(homeDesktopLabel?.classList.contains('opacity-0')).toBe(false);
+    expect(homeDesktopLabel?.classList.contains('max-w-0')).toBe(false);
+    expect(homeDesktopLabel?.getAttribute('aria-hidden')).toBeNull();
+
+    const navItems = Array.from(element.querySelectorAll<HTMLElement>('.sidebar-nav-item'));
+    const subnavItems = Array.from(element.querySelectorAll<HTMLElement>('.sidebar-subnav-item'));
+    expect(navItems.length).toBeGreaterThan(0);
+    expect(subnavItems.length).toBeGreaterThan(0);
+    navItems.forEach((item) => expect(item.className).toContain('active:scale-[0.98]'));
+    subnavItems.forEach((item) => expect(item.className).toContain('active:scale-[0.98]'));
+
+    sidebar.isCollapsed.set(true);
+    fixture.detectChanges();
+
+    const collapsedLabel = element.querySelector<HTMLElement>(
+      'a[href="/home"] span.hidden.md\\:inline-block',
+    );
+    expect(collapsedLabel).not.toBeNull();
+    expect(collapsedLabel?.classList.contains('opacity-0')).toBe(true);
+    expect(collapsedLabel?.classList.contains('max-w-0')).toBe(true);
+    expect(collapsedLabel?.classList.contains('overflow-hidden')).toBe(true);
+    expect(collapsedLabel?.getAttribute('aria-hidden')).toBe('true');
+  });
 });

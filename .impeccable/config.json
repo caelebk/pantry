@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/trip.html"
+        ],
+        "createdAt": "2026-11-09T22:32:01.033Z",
+        "reason": "model decided: throwaway decision-round sketch, not shipped; the real pages are checked separately"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/index.html"
+        ],
+        "createdAt": "2026-11-09T22:32:01.057Z",
+        "reason": "model decided: throwaway decision-round sketch, not shipped; the real pages are checked separately"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/focus.html"
+        ],
+        "createdAt": "2026-11-09T22:32:01.082Z",
+        "reason": "model decided: throwaway decision-round sketch, not shipped; the real pages are checked separately"
+      }
+    ]
+  }
+}

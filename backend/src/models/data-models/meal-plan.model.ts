@@ -1,6 +1,7 @@
 export interface MealPlanDTO {
   id: string;
   day: string;
+  plannedDate: string;
   mealType: string;
   recipeId?: string;
   recipeName: string;
@@ -8,13 +9,15 @@ export interface MealPlanDTO {
   calories: number | null;
   servings: number | null;
   cooked: boolean;
+  cookedAt?: string | null;
   missingIngredients: string[];
   tags: string[];
   createdAt?: string;
 }
 
 export interface CreateMealPlanDTO {
-  day: string;
+  day?: string;
+  plannedDate?: string;
   mealType: string;
   recipeId?: string;
   recipeName: string;
@@ -22,12 +25,14 @@ export interface CreateMealPlanDTO {
   calories?: number | null;
   servings?: number | null;
   cooked?: boolean;
+  cookedAt?: string | null;
   missingIngredients?: string[];
   tags?: string[];
 }
 
 export interface UpdateMealPlanDTO {
   day?: string;
+  plannedDate?: string;
   mealType?: string;
   recipeId?: string;
   recipeName?: string;
@@ -35,6 +40,13 @@ export interface UpdateMealPlanDTO {
   calories?: number | null;
   servings?: number | null;
   cooked?: boolean;
+  cookedAt?: string | null;
   missingIngredients?: string[];
   tags?: string[];
+}
+
+export interface MealPlanQueryFilters {
+  startDate?: string;
+  endDate?: string;
+  cooked?: boolean;
 }

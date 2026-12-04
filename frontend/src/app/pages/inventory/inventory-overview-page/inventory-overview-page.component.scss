@@ -2,6 +2,25 @@
   transition: rotate 180ms ease;
 }
 
+details {
+  interpolate-size: allow-keywords;
+}
+
+details::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: clip;
+  transition:
+    block-size 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease,
+    content-visibility 220ms allow-discrete;
+}
+
+details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
 details[open] > .inventory-guide-toggle .inventory-guide-toggle__caret {
   rotate: 180deg;
 }
@@ -9,6 +28,10 @@ details[open] > .inventory-guide-toggle .inventory-guide-toggle__caret {
 @media (prefers-reduced-motion: reduce) {
   .inventory-guide-toggle__caret {
     transition: none;
+  }
+
+  details::details-content {
+    transition: opacity 100ms ease;
   }
 }
 

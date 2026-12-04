@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Trip</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;overflow:hidden;background:#e9eef4;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a;position:relative}
+.phone{position:absolute;left:40px;top:28px;width:390px;height:844px;border-radius:44px;border:1px solid #cbd5e1;background:#f8fafc;overflow:hidden}
+.desk{position:absolute;left:470px;top:28px;width:930px;height:844px;border-radius:16px;border:1px solid #cbd5e1;background:#f8fafc;overflow:hidden;padding:32px}
+h1{font-size:26px;font-weight:600;letter-spacing:-.025em;line-height:1.2}
+.meta{font-size:12px;color:#64748b}.label{font-size:13px;font-weight:500}
+.btn{height:42px;border-radius:12px;padding:0 18px;display:inline-flex;align-items:center;gap:8px;font:600 14px system-ui;border:1px solid #e2e8f0;background:transparent;color:#334155}
+.btn.p{background:#c2410c;border-color:#c2410c;color:#fff}
+.icon{width:42px;padding:0;justify-content:center;color:#64748b}
+.ph{padding:56px 16px 0}
+.row{display:flex;align-items:center;justify-content:space-between}
+.select{margin-top:16px;height:42px;border-radius:12px;background:#f1f5f9;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 14px}
+.select b{font-weight:500}.select span.k{color:#64748b;margin-right:6px}
+.grp{margin-top:20px}.gh{display:flex;justify-content:space-between;padding:0 4px 6px;font-size:13px;font-weight:600;color:#475569}
+.list{background:#fff;border:1px solid #e2e8f0;border-radius:16px}
+.it{display:flex;align-items:center;gap:12px;min-height:54px;padding:6px 14px 6px 12px;border-top:1px solid #f1f5f9}
+.it:first-child{border-top:0}
+.cb{width:20px;height:20px;border-radius:6px;border:1.5px solid #94a3b8;flex:none}
+.it .n{font-weight:500}.it .q{margin-left:auto;font-size:13px;color:#475569;font-variant-numeric:tabular-nums}
+.tray{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e2e8f0;padding:12px 16px 30px;display:flex;align-items:center;justify-content:space-between}
+.tray .c{display:flex;align-items:center;gap:10px}.chev{color:#64748b}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0;border-radius:16px;border-spacing:0;overflow:hidden;margin-top:24px;table-layout:fixed}
+.tw{border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;background:#fff;margin-top:24px}
+.tw table{border:0;margin:0}
+th{font-size:13px;font-weight:500;color:#64748b;text-align:left;padding:12px 14px;border-bottom:1px solid #e2e8f0}
+th:first-child{width:128px}
+td{padding:10px 14px;border-top:1px solid #f1f5f9;height:72px;vertical-align:top;border-left:1px solid #f1f5f9}
+td:first-child{border-left:0;font-weight:600;font-size:14px;padding-top:14px}
+tr:first-child td{border-top:0}
+.m{font-weight:500;line-height:1.35}
+.s{font-size:12px;color:#64748b;margin-top:3px;display:flex;align-items:center;gap:5px}
+.s .x{width:6px;height:6px;border-radius:50%;border:1.5px solid #64748b}
+.done .m{color:#64748b;text-decoration:line-through}
+.today td:first-child{color:#c2410c}
+.today td:first-child .meta{color:#c2410c}
+.add{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:rgba(249,115,22,.1);color:#c2410c;font-size:13px;font-weight:600;margin-top:2px}
+.foot{margin-top:16px;display:flex;align-items:center;justify-content:space-between;padding:0 4px}
+</style></head><body>
+<div class="phone">
+ <div class="ph">
+  <div class="row"><h1>Shopping list</h1><div style="display:flex;gap:8px"><span class="btn icon">⋯</span><span class="btn p">+ Add</span></div></div>
+  <div class="select"><span><span class="k">Shopping at</span><b>All stores</b></span><span class="chev">⌄</span></div>
+  <div class="grp"><div class="gh"><span>Trader Joe's</span><span>3</span></div>
+   <div class="list">
+    <div class="it"><span class="cb"></span><div><div class="n">Bananas</div><div class="meta">Produce</div></div><span class="q">1 bunch</span></div>
+    <div class="it"><span class="cb"></span><div><div class="n">Greek yogurt</div><div class="meta">Dairy</div></div><span class="q">32 oz</span></div>
+    <div class="it"><span class="cb"></span><div><div class="n">Feta cheese</div><div class="meta">For Greek salad</div></div><span class="q">8 oz</span></div>
+   </div></div>
+  <div class="grp"><div class="gh"><span>Safeway</span><span>2</span></div>
+   <div class="list">
+    <div class="it"><span class="cb"></span><div><div class="n">Spaghetti</div><div class="meta">For Spaghetti with marinara</div></div><span class="q">1 lb</span></div>
+    <div class="it"><span class="cb"></span><div><div class="n">Crushed tomatoes</div><div class="meta">Canned goods</div></div><span class="q">2 cans</span></div>
+   </div></div>
+  <div class="grp"><div class="gh"><span>Costco</span><span>2</span></div>
+   <div class="list">
+    <div class="it"><span class="cb"></span><div><div class="n">Chicken thighs</div><div class="meta">For Chicken curry</div></div><span class="q">3 lb</span></div>
+    <div class="it"><span class="cb"></span><div><div class="n">Basmati rice</div><div class="meta">Grains</div></div><span class="q">10 lb</span></div>
+   </div></div>
+ </div>
+ <div class="tray"><div class="c"><span class="chev">⌃</span><div><div class="label">4 in cart</div><div class="meta">Milk, eggs, garlic, olive oil</div></div></div><span class="btn p">Restock</span></div>
+</div>
+
+<div class="desk">
+ <div class="row"><div><h1>Meal planner</h1><div class="meta" style="font-size:13px;margin-top:4px">This week · 7 meals planned</div></div><span class="btn p">+ Plan a meal</span></div>
+ <div class="tw"><table>
+  <tr><th>Day</th><th>Breakfast</th><th>Lunch</th><th>Dinner</th><th>Snacks</th></tr>
+  <tr><td>Monday</td><td class="done"><div class="m">Classic pancakes</div><div class="s">✓ Cooked</div></td><td></td><td><div class="m">Spaghetti with marinara</div><div class="s"><span class="x"></span>3 missing</div></td><td></td></tr>
+  <tr><td>Tuesday</td><td></td><td><div class="m">Greek salad</div><div class="s"><span class="x"></span>1 missing</div></td><td></td><td></td></tr>
+  <tr class="today"><td>Wednesday<div class="meta">Today</div></td><td></td><td><div class="m">Simple egg fried rice</div><div class="s">In stock</div></td><td><span class="add">+ Add dinner</span></td><td></td></tr>
+  <tr><td>Thursday</td><td></td><td></td><td><div class="m">Chicken curry</div><div class="s"><span class="x"></span>2 missing</div></td><td></td></tr>
+  <tr><td>Friday</td><td></td><td></td><td></td><td><div class="m">Fresh fruit salad</div><div class="s">In stock</div></td></tr>
+  <tr><td>Saturday</td><td></td><td></td><td></td><td><div class="m">Banana bread</div><div class="s">In stock</div></td></tr>
+  <tr><td>Sunday</td><td></td><td></td><td></td><td></td></tr>
+ </table></div>
+ <div class="foot"><span class="label" style="color:#475569">6 ingredients missing across 3 meals</span><span class="btn">Add to shopping list</span></div>
+</div>
+</body></html>

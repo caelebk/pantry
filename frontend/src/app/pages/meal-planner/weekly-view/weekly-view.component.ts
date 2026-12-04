@@ -14,28 +14,28 @@ import { TranslocoModule } from '@jsverse/transloco';
 import { DayOfWeek, MealType, PlannedMeal } from '@models/meal-planner.model';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { CardComponent } from '@ui';
-
-const DAYS_BY_JS_INDEX: DayOfWeek[] = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
+import { listItemMotion } from '@utility/animationUtility/animations';
+import {
+  formatShortDate,
+  getMondayOfWeek,
+  getWeekDates,
+  toDateString,
+} from '@utility/meal-planner-dates';
 
 @Component({
   selector: 'pantry-weekly-view',
   standalone: true,
   imports: [NgTemplateOutlet, RouterLink, TranslocoModule, CardComponent],
   templateUrl: './weekly-view.component.html',
+  styleUrl: './weekly-view.component.scss',
+  animations: [listItemMotion],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WeeklyViewComponent {
   readonly mealPlannerService = inject(MealPlannerService);
 
   readonly mealsInput = signal<PlannedMeal[]>([]);
+  readonly weekStartInput = signal<string>(getMondayOfWeek(new Date()));
 
   @Input() set meals(val: PlannedMeal[]) {
     this.mealsInput.set(val || []);
@@ -44,18 +44,37 @@ export class WeeklyViewComponent {
     return this.mealsInput();
   }
 
-  @Output() addMealRequested = new EventEmitter<{ day: DayOfWeek; mealType?: MealType }>();
+  @Input() set weekStartDate(val: string) {
+    if (val) this.weekStartInput.set(val);
+  }
+  get weekStartDate(): string {
+    return this.weekStartInput();
+  }
 
-  readonly days = this.mealPlannerService.days;
+  @Output() addMealRequested = new EventEmitter<{
+    date: string;
+    day: DayOfWeek;
+    mealType?: MealType;
+  }>();
+
   readonly mealTypes: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
-  /** The current weekday. Set it to override the clock, for example in tests. */
-  readonly today = signal<DayOfWeek>(DAYS_BY_JS_INDEX[new Date().getDay()]);
+  /** The current local calendar date (YYYY-MM-DD). Override in tests as needed. */
+  readonly todayDate = signal<string>(toDateString(new Date()));
+
+  readonly weekColumns = computed(() => {
+    const today = this.todayDate();
+    return getWeekDates(this.weekStartInput()).map((entry) => ({
+      ...entry,
+      shortDate: formatShortDate(entry.dateStr),
+      isPast: entry.dateStr < today,
+    }));
+  });
 
   readonly mealsBySlotMap = computed(() => {
     const map = new Map<string, PlannedMeal[]>();
     for (const m of this.mealsInput()) {
-      const key = `${m.day}_${m.mealType}`;
+      const key = `${m.plannedDate}_${m.mealType}`;
       const list = map.get(key) || [];
       list.push(m);
       map.set(key, list);
@@ -63,26 +82,26 @@ export class WeeklyViewComponent {
     return map;
   });
 
-  readonly mealsByDayMap = computed(() => {
-    const map = new Map<DayOfWeek, PlannedMeal[]>();
+  readonly mealsByDateMap = computed(() => {
+    const map = new Map<string, PlannedMeal[]>();
     for (const m of this.mealsInput()) {
-      const list = map.get(m.day) || [];
+      const list = map.get(m.plannedDate) || [];
       list.push(m);
-      map.set(m.day, list);
+      map.set(m.plannedDate, list);
     }
     return map;
   });
 
-  getMealsForDay(day: DayOfWeek): PlannedMeal[] {
-    return this.mealsByDayMap().get(day) || [];
+  getMealsForDate(dateStr: string): PlannedMeal[] {
+    return this.mealsByDateMap().get(dateStr) || [];
   }
 
-  getMealsForSlot(day: DayOfWeek, mealType: MealType): PlannedMeal[] {
-    return this.mealsBySlotMap().get(`${day}_${mealType}`) || [];
+  getMealsForSlot(dateStr: string, mealType: MealType): PlannedMeal[] {
+    return this.mealsBySlotMap().get(`${dateStr}_${mealType}`) || [];
   }
 
-  onRequestAdd(day: DayOfWeek, mealType?: MealType): void {
-    this.addMealRequested.emit({ day, mealType });
+  onRequestAdd(date: string, day: DayOfWeek, mealType?: MealType): void {
+    this.addMealRequested.emit({ date, day, mealType });
   }
 
   toggleCooked(id: string): void {
@@ -95,5 +114,9 @@ export class WeeklyViewComponent {
 
   missingFor(meal: PlannedMeal): string[] | null {
     return this.mealPlannerService.missingFor(meal);
+  }
+
+  isPastMeal(meal: PlannedMeal): boolean {
+    return meal.plannedDate < this.todayDate();
   }
 }

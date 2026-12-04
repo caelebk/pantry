@@ -22,5 +22,5 @@ export function cardSurfaceClasses(
   hover: boolean,
 ): string {
   const hoverClass = hover ? 'sub-card-hover cursor-pointer' : '';
-  return `${VARIANT_CLASSES[variant]} ${PADDING_CLASSES[padding]} ${hoverClass} transition-all duration-200`;
+  return `${VARIANT_CLASSES[variant]} ${PADDING_CLASSES[padding]} ${hoverClass} transition-[background-color,border-color] duration-[180ms] ease-out motion-reduce:transition-none`;
 }

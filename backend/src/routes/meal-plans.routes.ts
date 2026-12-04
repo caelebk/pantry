@@ -2,6 +2,11 @@ import { Context, Hono } from 'hono';
 import { CreateMealPlanDTO, UpdateMealPlanDTO } from '../models/data-models/meal-plan.model.ts';
 import { mealPlanService } from '../services/meal-plan.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
+import {
+  isValidCreateMealPlanDTO,
+  isValidUpdateMealPlanDTO,
+  parseMealPlanQueryFilters,
+} from '../validators/meal-plan.validator.ts';
 
 import { authMiddleware } from '../middleware/auth.ts';
 import { requireEditorForMutations } from '../middleware/rbac.ts';
@@ -10,11 +15,28 @@ const mealPlans = new Hono();
 mealPlans.use('*', authMiddleware);
 mealPlans.use('*', requireEditorForMutations);
 
-// GET /api/meal-plans - Get all planned meals
+// GET /api/v1/meal-plans - Get planned meals (optionally filtered by date range / cooked)
 mealPlans.get('/', async (c: Context) => {
   try {
+    const filters = parseMealPlanQueryFilters({
+      startDate: c.req.query('startDate'),
+      endDate: c.req.query('endDate'),
+      cooked: c.req.query('cooked'),
+    });
+    if (!filters) {
+      return c.json(
+        errorResponse('Invalid meal plan query filters'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+
     const activeKitchenId = c.get('activeKitchenId') || '';
-    const data = await mealPlanService.getAllMealPlans(activeKitchenId);
+    const hasFilters = filters.startDate !== undefined ||
+      filters.endDate !== undefined ||
+      filters.cooked !== undefined;
+    const data = hasFilters
+      ? await mealPlanService.getAllMealPlans(activeKitchenId, filters)
+      : await mealPlanService.getAllMealPlans(activeKitchenId);
     return c.json(successResponse(data), HttpStatusCode.OK);
   } catch (error: unknown) {
     console.error('Error fetching meal plans:', error);
@@ -25,7 +47,7 @@ mealPlans.get('/', async (c: Context) => {
   }
 });
 
-// GET /api/meal-plans/:id - Get meal plan by ID
+// GET /api/v1/meal-plans/:id - Get meal plan by ID
 mealPlans.get('/:id', async (c: Context) => {
   try {
     const id = c.req.param('id')!;
@@ -41,13 +63,13 @@ mealPlans.get('/:id', async (c: Context) => {
   }
 });
 
-// POST /api/meal-plans - Add a new planned meal
+// POST /api/v1/meal-plans - Add a new planned meal
 mealPlans.post('/', async (c: Context) => {
   try {
     const body: CreateMealPlanDTO = await c.req.json();
-    if (!body || !body.day || !body.mealType || !body.recipeName) {
+    if (!isValidCreateMealPlanDTO(body)) {
       return c.json(
-        errorResponse('Day, mealType, and recipeName are required'),
+        errorResponse('Valid plannedDate (or day), mealType, and recipeName are required'),
         HttpStatusCode.BAD_REQUEST,
       );
     }
@@ -64,11 +86,17 @@ mealPlans.post('/', async (c: Context) => {
   }
 });
 
-// PUT /api/meal-plans/:id - Update planned meal
+// PUT /api/v1/meal-plans/:id - Update planned meal
 mealPlans.put('/:id', async (c: Context) => {
   try {
     const id = c.req.param('id')!;
     const body: UpdateMealPlanDTO = await c.req.json();
+    if (!isValidUpdateMealPlanDTO(body)) {
+      return c.json(
+        errorResponse('Invalid meal plan update payload'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
     const activeKitchenId = c.get('activeKitchenId') || '';
     const userId = c.get('user').userId;
     const updated = await mealPlanService.updateMealPlan(id, activeKitchenId, body, userId);
@@ -85,7 +113,7 @@ mealPlans.put('/:id', async (c: Context) => {
   }
 });
 
-// DELETE /api/meal-plans/:id - Delete planned meal
+// DELETE /api/v1/meal-plans/:id - Delete planned meal
 mealPlans.delete('/:id', async (c: Context) => {
   try {
     const id = c.req.param('id')!;

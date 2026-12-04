@@ -1,5 +1,5 @@
-<pantry-card>
-  <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+<div pantryCard class="h-full flex flex-col">
+  <div class="flex flex-wrap items-center justify-between gap-3 min-h-[42px] mb-3">
     <h3 class="type-section-title text-surface-900 dark:text-white">
       {{ 'home.cookSpotlight.title' | transloco }}
     </h3>
@@ -46,8 +46,9 @@
   } @else {
     <pantry-empty-state
       variant="plain"
+      class="my-auto"
       icon="pi pi-book"
       [title]="'home.recipe.emptyTitle' | transloco"
       [description]="'home.recipe.emptyDescription' | transloco" />
   }
-</pantry-card>
+</div>

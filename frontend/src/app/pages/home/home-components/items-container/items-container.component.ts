@@ -10,7 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { TranslocoModule } from '@jsverse/transloco';
 import { Item, ItemTimeStatus } from '@models/items.model';
-import { BadgeComponent, CardComponent, EmptyStateComponent } from '@ui';
+import { BadgeComponent, CardSurfaceDirective, EmptyStateComponent } from '@ui';
 import { getItemTimeStatus, sortItemsByExpirationDate } from '@utility/itemUtility/ItemUtility';
 
 @Component({
@@ -20,13 +20,13 @@ import { getItemTimeStatus, sortItemsByExpirationDate } from '@utility/itemUtili
     CommonModule,
     TranslocoModule,
     BadgeComponent,
-    CardComponent,
+    CardSurfaceDirective,
     EmptyStateComponent,
     RouterLink,
   ],
   templateUrl: './items-container.component.html',
   styleUrls: ['./items-container.component.scss'],
-  host: { class: 'block' },
+  host: { class: 'block flex-1' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ItemsContainerComponent {

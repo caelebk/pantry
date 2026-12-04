@@ -31,8 +31,11 @@ for (const theme of ['light', 'dark'] as const) {
       const guide = page.locator('section[aria-labelledby="inventory-guide"]');
       await expect(guide).toBeVisible();
       const details = guide.locator('details');
-      await expect(details).toBeVisible();
-      expect(await details.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+      await expect(details).toHaveCount(4);
+      for (const detail of await details.all()) {
+        await expect(detail).toBeVisible();
+        expect(await detail.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+      }
 
       const attention = page.locator('section[aria-labelledby="inventory-attention"]');
       await expect(attention).toBeVisible();
@@ -132,15 +135,15 @@ for (const theme of ['light', 'dark'] as const) {
     await installDesignBaseline(page, theme);
 
     await page.goto('/inventory');
-    const summary = page.locator('summary:has-text("Explain these terms")');
-    const details = page.locator('section[aria-labelledby="inventory-guide"] details');
+    const summary = page.locator('summary:has-text("Explain this term")').first();
+    const details = page.locator('section[aria-labelledby="inventory-guide"] details').first();
     await expect(details).toBeVisible();
     expect(await details.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
 
     // Toggle by click
     await summary.click();
     expect(await details.evaluate((el: HTMLDetailsElement) => el.open)).toBe(true);
-    await expect(details.locator('dl dt')).toHaveCount(4);
+    await expect(details.locator('p')).toContainText('A broad family of ingredient groups.');
     await page.screenshot({
       path: path.join(evidence, `overview-disclosure-open-${theme}.png`),
       fullPage: true,

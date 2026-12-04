@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { PlannedMeal } from '@models/meal-planner.model';
@@ -13,7 +15,24 @@ import { MealPlannerComponent } from './meal-planner.component';
 
 describe('MealPlannerComponent', () => {
   let component: MealPlannerComponent;
-  let mockMealPlannerService: unknown;
+  let mockMealPlannerService: {
+    days: string[];
+    todayDate: ReturnType<typeof signal<string>>;
+    meals: () => PlannedMeal[];
+    pastMeals: () => PlannedMeal[];
+    uniqueMissingIngredients: () => { ingredientId: string; name: string }[];
+    stockFailed: () => boolean;
+    isLoading: () => boolean;
+    missingByMealId: () => Map<string, { ingredientId: string; name: string }[]> | null;
+    missingFor: (meal: PlannedMeal) => string[] | null;
+    loadStock: ReturnType<typeof vi.fn>;
+    loadMealsFromBackend: ReturnType<typeof vi.fn>;
+    addMealPlan: ReturnType<typeof vi.fn>;
+    removeMealPlan: ReturnType<typeof vi.fn>;
+    toggleCooked: ReturnType<typeof vi.fn>;
+    addMissingToShoppingList: ReturnType<typeof vi.fn>;
+    addAllMissingToShoppingList: ReturnType<typeof vi.fn>;
+  };
   let mockRecipeService: unknown;
   let mockRouter: Router;
   let meals: PlannedMeal[];
@@ -22,6 +41,7 @@ describe('MealPlannerComponent', () => {
   const mockMeal: PlannedMeal = {
     id: 'mp-1',
     day: 'Monday',
+    plannedDate: '2026-11-30',
     mealType: 'Dinner',
     recipeId: 'rec-1',
     recipeName: 'Salad',
@@ -29,19 +49,35 @@ describe('MealPlannerComponent', () => {
     calories: 250,
     servings: 2,
     cooked: false,
+    cookedAt: null,
     missingIngredients: ['Lettuce'],
     tags: ['Fresh'],
   };
 
   beforeEach(() => {
-    meals = [mockMeal, { ...mockMeal, id: 'mp-2', day: 'Tuesday' }];
+    meals = [
+      mockMeal,
+      { ...mockMeal, id: 'mp-2', day: 'Tuesday', plannedDate: '2026-12-01' },
+      {
+        ...mockMeal,
+        id: 'mp-past',
+        day: 'Wednesday',
+        plannedDate: '2026-11-25',
+        recipeName: 'Roast Chicken',
+        cooked: true,
+        cookedAt: '2026-11-25T18:30:00.000Z',
+      },
+    ];
     stock = new Map([
       ['mp-1', [{ ingredientId: 'ing-lettuce', name: 'Lettuce' }]],
       ['mp-2', []],
+      ['mp-past', []],
     ]);
     mockMealPlannerService = {
       days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+      todayDate: signal('2026-11-30'),
       meals: () => meals,
+      pastMeals: () => meals.filter((m) => m.cooked || m.plannedDate < '2026-11-30'),
       uniqueMissingIngredients: () => [{ ingredientId: 'ing-lettuce', name: 'Lettuce' }],
       stockFailed: () => false,
       isLoading: () => false,
@@ -69,6 +105,7 @@ describe('MealPlannerComponent', () => {
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: MealPlannerService, useValue: mockMealPlannerService },
@@ -81,16 +118,27 @@ describe('MealPlannerComponent', () => {
     vi.spyOn(mockRouter, 'navigate').mockResolvedValue(true);
 
     component = TestBed.runInInjectionContext(() => new MealPlannerComponent());
+    component.selectedWeekStart.set('2026-11-30');
   });
 
-  it('should create meal planner component', () => {
+  it('should create meal planner component scoped to the selected week', () => {
     expect(component).toBeTruthy();
     expect(component.totalPlannedCount()).toBe(2);
     expect(component.missingItemsCount()).toBe(1);
   });
 
-  it('counts unique missing ingredients from the service, not per meal', () => {
-    expect(component.missingItemsCount()).toBe(1);
+  it('navigates across weeks and back to today', () => {
+    component.previousWeek();
+    expect(component.selectedWeekStart()).toBe('2026-11-23');
+    expect(component.totalPlannedCount()).toBe(1);
+
+    component.nextWeek();
+    expect(component.selectedWeekStart()).toBe('2026-11-30');
+
+    component.nextWeek();
+    expect(component.selectedWeekStart()).toBe('2026-12-07');
+    component.goToToday();
+    expect(component.selectedWeekStart()).toBe('2026-11-30');
   });
 
   it('refreshes stock when the page is entered', () => {
@@ -98,39 +146,82 @@ describe('MealPlannerComponent', () => {
     expect(mockMealPlannerService.loadStock).toHaveBeenCalledTimes(1);
   });
 
-  it('should navigate to plan meal page when opening add modal', () => {
-    component.openAddModal({ day: 'Tuesday', mealType: 'Lunch' });
+  it('should navigate to plan meal page with date and type query params', () => {
+    component.openAddModal({ date: '2026-12-01', day: 'Tuesday', mealType: 'Lunch' });
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/meal-planner/new'], {
-      queryParams: { day: 'Tuesday', type: 'Lunch' },
+      queryParams: { date: '2026-12-01', type: 'Lunch' },
     });
   });
 
   it('omits the type query param when no meal type is given', () => {
-    component.openAddModal({ day: 'Friday' });
+    component.openAddModal({ date: '2026-12-04', day: 'Friday' });
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/meal-planner/new'], {
-      queryParams: { day: 'Friday' },
+      queryParams: { date: '2026-12-04' },
     });
   });
 
-  it('counts non-cooked meals with missing ingredients', () => {
+  it('counts non-cooked upcoming meals in the week with missing ingredients', () => {
     expect(component.missingMealsCount()).toBe(1);
   });
 
   it('ignores cooked meals when counting meals with missing ingredients', () => {
     meals = [{ ...mockMeal, cooked: true }];
     const fresh = TestBed.runInInjectionContext(() => new MealPlannerComponent());
+    fresh.selectedWeekStart.set('2026-11-30');
     expect(fresh.missingMealsCount()).toBe(0);
   });
 
+  it('filters past meals by status and search query and supports planAgain', () => {
+    meals = [
+      {
+        ...mockMeal,
+        id: 'past-cooked',
+        plannedDate: '2026-11-25',
+        recipeName: 'Roast Chicken',
+        recipeId: 'rec-roast',
+        mealType: 'Dinner',
+        cooked: true,
+      },
+      {
+        ...mockMeal,
+        id: 'past-uncooked',
+        plannedDate: '2026-11-24',
+        recipeName: 'Berry Oatmeal',
+        recipeId: 'rec-oat',
+        mealType: 'Breakfast',
+        cooked: false,
+      },
+    ];
+    const fresh = TestBed.runInInjectionContext(() => new MealPlannerComponent());
+    fresh.viewMode.set('history');
+    expect(fresh.filteredPastMeals().length).toBe(2);
+
+    fresh.historyFilter.set('cooked');
+    expect(fresh.filteredPastMeals().map((m) => m.id)).toEqual(['past-cooked']);
+
+    fresh.historyFilter.set('uncooked');
+    expect(fresh.filteredPastMeals().map((m) => m.id)).toEqual(['past-uncooked']);
+
+    fresh.historyFilter.set('all');
+    fresh.historySearch.set('roast');
+    expect(fresh.filteredPastMeals().map((m) => m.id)).toEqual(['past-cooked']);
+
+    fresh.planAgain(meals[0]);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/meal-planner/new'], {
+      queryParams: { recipeId: 'rec-roast', type: 'Dinner' },
+    });
+  });
+
   describe('rendering', () => {
-    const render = () => {
+    const render = (weekStart = '2026-11-30') => {
       const fixture = TestBed.createComponent(MealPlannerComponent);
+      fixture.componentInstance.selectedWeekStart.set(weekStart);
       fixture.detectChanges();
-      return fixture.nativeElement as HTMLElement;
+      return { fixture, el: fixture.nativeElement as HTMLElement };
     };
 
     it('shows the meal count and the shopping list footer when ingredients are missing', () => {
-      const el = render();
+      const { el } = render();
       expect(el.querySelector('h1')?.textContent).toContain('Meal planner');
       expect(el.textContent).toContain('2 meals planned');
       expect(el.textContent).toContain('1 ingredient missing across 1 meal');
@@ -146,14 +237,14 @@ describe('MealPlannerComponent', () => {
         ['mp-1', []],
         ['mp-2', []],
       ]);
-      const el = render();
+      const { el } = render();
       expect(el.textContent).toContain('Everything planned is in stock');
       expect(el.textContent).not.toContain('Add to shopping list');
     });
 
     it('hides the footer when stock is unknown', () => {
       stock = null;
-      const el = render();
+      const { el } = render();
       expect(el.textContent).not.toContain('Add to shopping list');
       expect(el.textContent).not.toContain('Everything planned is in stock');
     });
@@ -161,9 +252,29 @@ describe('MealPlannerComponent', () => {
     it('describes an empty week', () => {
       meals = [];
       stock = new Map();
-      const el = render();
+      const { el } = render();
       expect(el.textContent).toContain('Nothing planned this week');
       expect(el.textContent).not.toContain('Everything planned is in stock');
+    });
+
+    it('renders the minimalist week switcher with arrows and week range label', () => {
+      const { el } = render('2026-11-30');
+      const prevBtn = el.querySelector('[aria-label="Previous week"]') as HTMLButtonElement;
+      const nextBtn = el.querySelector('[aria-label="Next week"]') as HTMLButtonElement;
+      const currentWeekBtn = el.querySelector(
+        '[aria-label="Jump to current week"]',
+      ) as HTMLButtonElement;
+      expect(prevBtn?.className).toBe('btn-icon-sm');
+      expect(nextBtn?.className).toBe('btn-icon-sm');
+      expect(currentWeekBtn?.textContent?.trim()).toBe('Nov 30 – Dec 6, 2026');
+    });
+
+    it('renders past meals history view when switched to Past meals', () => {
+      const { fixture, el } = render();
+      fixture.componentInstance.viewMode.set('history');
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Roast Chicken');
+      expect(el.textContent).toContain('Plan again');
     });
   });
 });

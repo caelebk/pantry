@@ -1,3 +1,5 @@
+import { ColorPaletteId } from '../themes/color-palettes';
+
 export interface User {
   id: string;
   email: string;
@@ -6,6 +8,7 @@ export interface User {
   globalRole: string;
   avatarUrl?: string;
   themePreference?: 'system' | 'light' | 'dark';
+  colorPalette?: ColorPaletteId;
   locale?: string;
   primaryKitchenId?: string;
   createdAt?: string;

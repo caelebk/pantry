@@ -246,7 +246,7 @@ import { ToastService } from '../../../services/toast.service';
                     <!-- Progress bar -->
                     <div class="progress-track h-1.5">
                       <div
-                        class="h-full transition-all duration-300 rounded-full"
+                        class="h-full transition-[width,background-color] duration-300 motion-reduce:transition-none rounded-full"
                         [style.width.%]="(passwordScore() / 5) * 100"
                         [ngClass]="{
                           'bg-rose-500': passwordScore() <= 2,

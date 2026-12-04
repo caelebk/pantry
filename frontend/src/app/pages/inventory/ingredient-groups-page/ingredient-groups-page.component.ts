@@ -1,3 +1,4 @@
+import { AnimationEvent } from '@angular/animations';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,6 +22,7 @@ import {
   SearchInputComponent,
   SkeletonComponent,
 } from '@ui';
+import { disclosureMotion } from '@utility/animationUtility/animations';
 import { PrimeIcons } from 'primeng/api';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
@@ -37,6 +39,7 @@ import { AuthService } from '../../../core/services/auth.service';
     SearchInputComponent,
     SkeletonComponent,
   ],
+  animations: [disclosureMotion],
   templateUrl: './ingredient-groups-page.component.html',
   styleUrl: './ingredient-groups-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,6 +59,7 @@ export class IngredientGroupsPageComponent {
   readonly searchQuery = signal('');
   private readonly expandedCategories = signal(new Set<number>());
   private readonly searchCollapsedCategories = signal(new Set<number>());
+  private readonly animatingCategories = signal(new Set<number>());
   readonly ingredientCounts = computed(() => {
     const counts = new Map<number, number>();
     for (const ingredient of this.ingredients()) {
@@ -112,6 +116,7 @@ export class IngredientGroupsPageComponent {
       this.authService.activeKitchen();
       this.expandedCategories.set(new Set());
       this.searchCollapsedCategories.set(new Set());
+      this.animatingCategories.set(new Set());
     });
     effect((onCleanup) => {
       const kitchenId = this.authService.activeKitchen()?.id;
@@ -147,7 +152,36 @@ export class IngredientGroupsPageComponent {
       : this.expandedCategories().has(id);
   }
 
+  isAnimating(id: number): boolean {
+    return this.animatingCategories().has(id);
+  }
+
+  onDisclosureStart(id: number): void {
+    this.animatingCategories.update((current) => {
+      if (current.has(id)) return current;
+      const next = new Set(current);
+      next.add(id);
+      return next;
+    });
+  }
+
+  onDisclosureDone(id: number, event: AnimationEvent): void {
+    if (event.toState !== 'void' && !this.isExpanded(id)) {
+      return;
+    }
+    this.animatingCategories.update((current) => {
+      if (!current.has(id)) return current;
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    });
+  }
+
   toggleCategory(id: number): void {
+    if (this.isExpanded(id)) {
+      // Keep panel visible before :leave starts so Angular measures full height.
+      this.onDisclosureStart(id);
+    }
     const state = this.searchQuery().trim()
       ? this.searchCollapsedCategories
       : this.expandedCategories;

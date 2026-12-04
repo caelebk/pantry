@@ -3,8 +3,12 @@
   class="relative h-dvh font-sans text-surface-900 dark:text-surface-100 overflow-hidden shell-atmosphere">
   <!-- Auth Layout Split: Full-screen Auth Pages vs Main App Shell -->
   @if (isAuthRoute()) {
-    <div class="relative z-10 h-full w-full overflow-y-auto">
-      <router-outlet></router-outlet>
+    <div @backdropFade class="absolute inset-0 z-10 h-full w-full overflow-y-auto">
+      <div [@routeTransition]="routeTransitionState()" class="relative min-h-full w-full">
+        <router-outlet
+          #authOutlet="outlet"
+          (activate)="onRouteActivate(authOutlet)"></router-outlet>
+      </div>
       <pantry-toast-container></pantry-toast-container>
     </div>
   } @else {
@@ -14,7 +18,7 @@
       class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-primary-700 focus:px-4 focus:py-2 focus:text-white focus:shadow-xl type-label">
       {{ 'a11y.skipToContent' | transloco }}
     </a>
-    <div class="relative z-10 flex flex-col md:flex-row h-full">
+    <div @backdropFade class="absolute inset-0 z-10 flex flex-col md:flex-row h-full">
       <pantry-sidebar
         [darkMode]="darkMode()"
         (themeToggled)="toggleTheme()"
@@ -24,6 +28,7 @@
         (mobileMenuChanged)="mobileNavigationOpen.set($event)"></pantry-sidebar>
 
       <div
+        #scrollContainer
         class="flex-1 min-w-0 flex flex-col overflow-y-auto"
         [attr.inert]="mobileNavigationOpen() ? '' : null">
         <main
@@ -32,8 +37,8 @@
           tabindex="-1"
           class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 focus:outline-none">
           <pantry-breadcrumbs></pantry-breadcrumbs>
-          <div [@routeTransition]="prepareRoute(outlet)" class="w-full">
-            <router-outlet #outlet="outlet"></router-outlet>
+          <div [@routeTransition]="routeTransitionState()" class="relative w-full">
+            <router-outlet #outlet="outlet" (activate)="onRouteActivate(outlet)"></router-outlet>
           </div>
         </main>
       </div>

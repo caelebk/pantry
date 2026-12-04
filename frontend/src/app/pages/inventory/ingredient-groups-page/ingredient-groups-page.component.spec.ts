@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { IngredientCategoryService } from '@services/inventory/ingredient-category.service';
@@ -63,6 +64,7 @@ describe('IngredientGroupsPageComponent', () => {
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideRouter([]),
         { provide: AuthService, useValue: { activeKitchen: kitchen } },
         { provide: IngredientGroupService, useValue: groupService },
@@ -108,7 +110,7 @@ describe('IngredientGroupsPageComponent', () => {
     ).toBeTruthy();
   });
 
-  it('starts collapsed and lets each category independently show and hide its groups', () => {
+  it('starts collapsed and lets each category independently show and hide its groups', async () => {
     const buttons: HTMLButtonElement[] = Array.from(
       fixture.nativeElement.querySelectorAll('section h2 button'),
     );
@@ -121,22 +123,35 @@ describe('IngredientGroupsPageComponent', () => {
     }
     expect(fixture.nativeElement.querySelectorAll('li')).toHaveLength(0);
     const protein = buttons.find((button) => button.textContent?.includes('Protein'))!;
+    const proteinChevron = protein.querySelector('i.pi-chevron-right');
+    expect(proteinChevron).toBeTruthy();
+    expect(proteinChevron?.classList.contains('rotate-90')).toBe(false);
     protein.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(protein.getAttribute('aria-expanded')).toBe('true');
+    expect(proteinChevron?.classList.contains('rotate-90')).toBe(true);
     expect(fixture.nativeElement.querySelectorAll('li')).toHaveLength(2);
     const panelId = protein.getAttribute('aria-controls')!;
-    expect(fixture.nativeElement.querySelector(`[id="${panelId}"]`)).toBeTruthy();
+    const panel = fixture.nativeElement.querySelector(`[id="${panelId}"]`);
+    expect(panel).toBeTruthy();
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.querySelector('ul')).toBeTruthy();
     expect(
       buttons.filter((button) => button.getAttribute('aria-expanded') === 'true'),
     ).toHaveLength(1);
     protein.click();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(protein.getAttribute('aria-expanded')).toBe('false');
+    expect(proteinChevron?.classList.contains('rotate-90')).toBe(false);
+    expect(panel?.hidden).toBe(true);
     expect(fixture.nativeElement.querySelectorAll('li')).toHaveLength(0);
   });
 
-  it('opens search matches, allows collapse during search, and restores prior expansion after clearing', () => {
+  it('opens search matches, allows collapse during search, and restores prior expansion after clearing', async () => {
     const protein: HTMLButtonElement = Array.from<HTMLButtonElement>(
       fixture.nativeElement.querySelectorAll('section h2 button'),
     ).find((button) => button.textContent?.includes('Protein'))!;
@@ -152,6 +167,8 @@ describe('IngredientGroupsPageComponent', () => {
     expect(unclassified.getAttribute('aria-expanded')).toBe('true');
     expect(fixture.nativeElement.textContent).toContain('Unsorted');
     unclassified.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     expect(unclassified.getAttribute('aria-expanded')).toBe('false');
     expect(fixture.nativeElement.querySelectorAll('li')).toHaveLength(0);

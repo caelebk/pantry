@@ -7,10 +7,13 @@ export type DayOfWeek =
   | 'Saturday'
   | 'Sunday';
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snacks';
+export type MealPlannerViewMode = 'week' | 'history';
+export type MealHistoryFilter = 'all' | 'cooked' | 'uncooked';
 
 export interface PlannedMeal {
   id: string;
   day: DayOfWeek;
+  plannedDate: string;
   mealType: MealType;
   recipeId: string;
   recipeName: string;
@@ -19,8 +22,10 @@ export interface PlannedMeal {
   calories?: number | null;
   servings?: number | null;
   cooked: boolean;
+  cookedAt?: string | null;
   missingIngredients: string[];
   tags?: string[];
+  createdAt?: string;
 }
 
 export interface MealPlanDay {

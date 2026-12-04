@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Index</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:900px;overflow:hidden;background:#e9eef4;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a;position:relative}
+.phone{position:absolute;left:40px;top:28px;width:390px;height:844px;border-radius:44px;border:1px solid #cbd5e1;background:#f8fafc;overflow:hidden}
+.desk{position:absolute;left:470px;top:28px;width:930px;height:844px;border-radius:16px;border:1px solid #cbd5e1;background:#f8fafc;overflow:hidden;padding:32px}
+h1{font-size:26px;font-weight:600;letter-spacing:-.025em;line-height:1.2}
+.meta{font-size:12px;color:#64748b}.label{font-size:13px;font-weight:500}
+.btn{height:42px;border-radius:12px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 14px system-ui;border:1px solid #e2e8f0;background:transparent;color:#334155;white-space:nowrap}
+.btn.p{background:#c2410c;border-color:#c2410c;color:#fff}
+.ph{padding:56px 16px 0}
+.row{display:flex;align-items:center;justify-content:space-between}
+.stores{margin-top:20px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden}
+.sh{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-top:1px solid #e2e8f0}
+.sh:first-child{border-top:0}
+.sh .n{font-weight:600;font-size:15px}.sh .c{margin-left:auto;font-size:13px;color:#475569;font-variant-numeric:tabular-nums}
+.sh .chev{color:#64748b;width:16px;text-align:center}
+.sh.open{background:#f8fafc}
+.it{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 16px 6px 44px;border-top:1px solid #f1f5f9}
+.cb{width:20px;height:20px;border-radius:6px;border:1.5px solid #94a3b8;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+.cb.on{background:#059669;border-color:#059669}
+.it .q{margin-left:auto;font-size:13px;color:#475569;font-variant-numeric:tabular-nums}
+.it.bought .n{text-decoration:line-through;color:#64748b}
+.sh.allin .n{color:#64748b;font-weight:500}
+.restock{margin-top:16px;width:100%}
+.week{margin-top:24px;display:grid;grid-template-columns:repeat(7,1fr);background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;height:640px}
+.col{border-left:1px solid #f1f5f9;display:flex;flex-direction:column}
+.col:first-child{border-left:0}
+.dh{padding:14px 12px 12px;border-bottom:1px solid #e2e8f0}
+.dh .d{font-weight:600;font-size:14px}.dh .meta{margin-top:1px}
+.col.today .dh{box-shadow:inset 0 3px 0 #ea580c}
+.col.today .d{color:#c2410c}
+.ml{padding:12px;border-bottom:1px solid #f1f5f9}
+.ml .t{font-size:12px;color:#64748b}
+.ml .r{font-weight:500;line-height:1.35;margin-top:2px}
+.ml .s{font-size:12px;color:#475569;margin-top:4px}
+.ml.done .r{text-decoration:line-through;color:#64748b}
+.plus{margin:auto 12px 12px;height:36px;border-radius:10px;border:1px dashed #cbd5e1;color:#64748b;font-size:13px;display:flex;align-items:center;justify-content:center}
+.hdr-actions{display:flex;gap:12px}
+</style></head><body>
+<div class="phone">
+ <div class="ph">
+  <div class="row"><h1>Shopping list</h1><span class="btn p">+ Add</span></div>
+  <div class="meta" style="font-size:13px;margin-top:4px">9 to buy at 4 stores</div>
+  <div class="stores">
+   <div class="sh"><span class="chev">›</span><span class="n">Trader Joe's</span><span class="c">3 left</span></div>
+   <div class="sh open"><span class="chev">⌄</span><span class="n">Safeway</span><span class="c">2 left</span></div>
+   <div class="it"><span class="cb"></span><div><div class="n">Spaghetti</div><div class="meta">For Spaghetti with marinara</div></div><span class="q">1 lb</span></div>
+   <div class="it"><span class="cb"></span><div><div class="n">Crushed tomatoes</div><div class="meta">Canned goods</div></div><span class="q">2 cans</span></div>
+   <div class="it bought"><span class="cb on">✓</span><div><div class="n">Garlic</div><div class="meta">Produce</div></div><span class="q">1 head</span></div>
+   <div class="it bought"><span class="cb on">✓</span><div><div class="n">Whole milk</div><div class="meta">Dairy</div></div><span class="q">1 gal</span></div>
+   <div class="sh"><span class="chev">›</span><span class="n">Costco</span><span class="c">2 left</span></div>
+   <div class="sh"><span class="chev">›</span><span class="n">Whole Foods</span><span class="c">2 left</span></div>
+   <div class="sh allin"><span class="chev">›</span><span class="n">Farmers market</span><span class="c">All bought</span></div>
+  </div>
+  <span class="btn restock">Restock 4 bought items</span>
+  <div style="margin-top:12px;text-align:center"><span class="label" style="color:#c2410c">Manage stores</span></div>
+ </div>
+</div>
+
+<div class="desk">
+ <div class="row"><div><h1>Meal planner</h1><div class="meta" style="font-size:13px;margin-top:4px">6 ingredients missing this week</div></div>
+  <div class="hdr-actions"><span class="btn">Add missing to list</span><span class="btn p">+ Plan a meal</span></div></div>
+ <div class="week">
+  <div class="col"><div class="dh"><div class="d">Mon</div><div class="meta">2 meals</div></div>
+   <div class="ml done"><div class="t">Breakfast</div><div class="r">Classic pancakes</div><div class="s">✓ Cooked</div></div>
+   <div class="ml"><div class="t">Dinner</div><div class="r">Spaghetti with marinara</div><div class="s">3 missing</div></div>
+   <div class="plus">+ Add</div></div>
+  <div class="col"><div class="dh"><div class="d">Tue</div><div class="meta">1 meal</div></div>
+   <div class="ml"><div class="t">Lunch</div><div class="r">Greek salad</div><div class="s">1 missing</div></div>
+   <div class="plus">+ Add</div></div>
+  <div class="col today"><div class="dh"><div class="d">Wed · Today</div><div class="meta">1 meal</div></div>
+   <div class="ml"><div class="t">Lunch</div><div class="r">Simple egg fried rice</div><div class="s">In stock</div></div>
+   <div class="plus">+ Add</div></div>
+  <div class="col"><div class="dh"><div class="d">Thu</div><div class="meta">1 meal</div></div>
+   <div class="ml"><div class="t">Dinner</div><div class="r">Chicken curry</div><div class="s">2 missing</div></div>
+   <div class="plus">+ Add</div></div>
+  <div class="col"><div class="dh"><div class="d">Fri</div><div class="meta">1 meal</div></div>
+   <div class="ml"><div class="t">Snacks</div><div class="r">Fresh fruit salad</div><div class="s">In stock</div></div>
+   <div class="plus">+ Add</div></div>
+  <div class="col"><div class="dh"><div class="d">Sat</div><div class="meta">1 meal</div></div>
+   <div class="ml"><div class="t">Snacks</div><div class="r">Banana bread</div><div class="s">In stock</div></div>
+   <div class="plus">+ Add</div></div>
+  <div class="col"><div class="dh"><div class="d">Sun</div><div class="meta">Nothing planned</div></div>
+   <div class="plus">+ Add</div></div>
+ </div>
+</div>
+</body></html>
