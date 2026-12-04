@@ -165,6 +165,36 @@ describe('InventoryComponent', () => {
     expect(component.filteredItems[0].name).toBe('Empty Eggs');
   });
 
+  it('should filter items by selectedIngredientId and reset cleanly', () => {
+    const milkA = { ...mockItem1, id: 'item-a', name: 'Whole Milk', ingredientId: 'ing-milk' };
+    const milkB = { ...mockItem1, id: 'item-b', name: 'Skim Milk', ingredientId: 'ing-milk' };
+    const cheese = { ...mockItem2, id: 'item-c', name: 'Cheddar', ingredientId: 'ing-cheese' };
+    component.items = [milkA, milkB, cheese];
+    ingredients$.next([
+      { id: 'ing-milk', name: 'Milk' } as Ingredient,
+      { id: 'ing-cheese', name: 'Cheese' } as Ingredient,
+    ]);
+    fixture.detectChanges();
+
+    expect(component.ingredientSelectOptions().map((o) => o.name)).toEqual(['Cheese', 'Milk']);
+
+    component.selectedIngredientId = 'ing-milk';
+    expect(component.filteredItems.map((i) => i.id)).toEqual(['item-a', 'item-b']);
+
+    component.resetFilters();
+    expect(component.selectedIngredientId).toBeNull();
+    expect(component.filteredItems.length).toBe(3);
+  });
+
+  it('renders a searchable ingredient filter select alongside the location filter', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const ingredientSelect = root.querySelector('[data-ingredient-filter]');
+    expect(ingredientSelect).not.toBeNull();
+    expect(ingredientSelect?.getAttribute('data-select-variant')).toBe('filter');
+    expect(ingredientSelect?.classList.contains('min-w-0')).toBe(true);
+    expect(ingredientSelect?.classList.contains('max-w-full')).toBe(true);
+  });
+
   it('should correctly identify out of stock items', () => {
     expect(component.isOutOfStockItem(mockItemEmpty)).toBeTrue();
     expect(component.isOutOfStockItem(mockItem1)).toBeFalse();
@@ -305,6 +335,33 @@ describe('InventoryComponent', () => {
     expect(fixture.nativeElement.querySelector('pantry-item-card')).toBeNull();
     expect(fixture.nativeElement.querySelector('[title="Grid Cards View"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[title="Table View"]')).toBeNull();
+  });
+
+  it('keeps header buttons single-line and uses consistent row padding', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const headers = Array.from(root.querySelectorAll('thead th'));
+    for (const th of headers) {
+      expect(th.getAttribute('scope')).toBe('col');
+      const sortBtn = th.querySelector('button');
+      if (sortBtn) {
+        expect(th.classList.contains('py-1')).toBe(true);
+        expect(sortBtn.classList.contains('whitespace-nowrap')).toBe(true);
+      }
+    }
+
+    const row = root.querySelector('tbody tr') as HTMLElement;
+    const cells = Array.from(row.querySelectorAll('td'));
+    for (const cell of cells.slice(1)) {
+      expect(cell.classList.contains('py-3')).toBe(true);
+    }
+  });
+
+  it('aligns filter bar select sizing and overlay styling with the ingredients catalog', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector('p-select[data-select-variant="filter"]');
+    expect(select?.classList.contains('min-w-0')).toBe(true);
+    expect(select?.classList.contains('max-w-full')).toBe(true);
+    expect(select?.parentElement?.classList.contains('min-w-0')).toBe(true);
   });
 
   it('should confirm destructively before bulk deleting selected items', async () => {

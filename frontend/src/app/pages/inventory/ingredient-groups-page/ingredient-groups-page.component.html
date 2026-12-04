@@ -101,104 +101,114 @@
                 }
               </span>
               <i
-                class="pi text-sm shrink-0"
-                [class.pi-chevron-down]="isExpanded(section.category.id)"
-                [class.pi-chevron-right]="!isExpanded(section.category.id)"
+                class="pi pi-chevron-right text-sm shrink-0 transition-transform duration-[180ms] motion-reduce:transition-none"
+                [class.rotate-90]="isExpanded(section.category.id)"
                 aria-hidden="true"></i>
             </button>
           </h2>
           <div
             [id]="'category-panel-' + section.category.id"
-            [hidden]="!isExpanded(section.category.id)">
+            [hidden]="!isExpanded(section.category.id) && !isAnimating(section.category.id)">
             @if (isExpanded(section.category.id)) {
-              @if (section.unclassified) {
-                <p
-                  class="border-t border-surface-200/60 dark:border-surface-800/80 px-4 sm:px-5 py-3 text-sm text-surface-600 dark:text-surface-300 break-words">
-                  {{ 'inventory.taxonomy.unclassifiedDescription' | transloco }}
-                </p>
-              }
-              @if (section.groups.length) {
-                <ul
-                  class="border-t border-surface-200/60 dark:border-surface-800/80 p-3 sm:p-4 space-y-2.5">
-                  @for (group of section.groups; track group.id) {
-                    <li class="group" (click)="navigateToIngredients(group.id, $event)">
-                      <pantry-card variant="sub" [hover]="true" padding="sm">
-                        <div class="flex items-center justify-between gap-3">
-                          <div
-                            class="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pr-1 sm:pr-2">
-                            <h3
-                              class="min-w-0 type-label text-surface-900 dark:text-white break-words">
-                              <a
-                                routerLink="/inventory/ingredients"
-                                [queryParams]="{ groupId: group.id, from: 'groups' }"
-                                (click)="$event.stopPropagation()"
-                                class="inline-block max-w-full group-hover:text-primary-600 dark:group-hover:text-primary-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 py-1 rounded-md transition-colors"
-                                [attr.aria-label]="
-                                  'inventory.taxonomy.viewIngredientsFor'
-                                    | transloco: { name: group.name }
-                                ">
-                                {{ group.name }}
-                              </a>
-                            </h3>
-                            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                              @if (group.expiredCount) {
-                                <pantry-badge variant="expired" size="sm" [dot]="true">
+              <div
+                @disclosureMotion
+                (@disclosureMotion.start)="onDisclosureStart(section.category.id)"
+                (@disclosureMotion.done)="onDisclosureDone(section.category.id, $event)">
+                @if (section.unclassified) {
+                  <p
+                    class="border-t border-surface-200/60 dark:border-surface-800/80 px-4 sm:px-5 py-3 text-sm text-surface-600 dark:text-surface-300 break-words">
+                    {{ 'inventory.taxonomy.unclassifiedDescription' | transloco }}
+                  </p>
+                }
+                @if (section.groups.length) {
+                  <ul
+                    class="border-t border-surface-200/60 dark:border-surface-800/80 p-3 sm:p-4 space-y-2.5">
+                    @for (group of section.groups; track group.id) {
+                      <li class="group" (click)="navigateToIngredients(group.id, $event)">
+                        <pantry-card
+                          variant="sub"
+                          [hover]="true"
+                          padding="sm"
+                          class="block active:scale-[0.985] transition-transform duration-[120ms] motion-reduce:transform-none">
+                          <div class="flex items-center justify-between gap-3">
+                            <div
+                              class="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pr-1 sm:pr-2">
+                              <h3
+                                class="min-w-0 type-label text-surface-900 dark:text-white break-words">
+                                <a
+                                  routerLink="/inventory/ingredients"
+                                  [queryParams]="{ groupId: group.id, from: 'groups' }"
+                                  (click)="$event.stopPropagation()"
+                                  class="inline-block max-w-full group-hover:text-primary-600 dark:group-hover:text-primary-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 py-1 rounded-md transition-colors"
+                                  [attr.aria-label]="
+                                    'inventory.taxonomy.viewIngredientsFor'
+                                      | transloco: { name: group.name }
+                                  ">
+                                  {{ group.name }}
+                                </a>
+                              </h3>
+                              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                                @if (group.expiredCount) {
+                                  <pantry-badge variant="expired" size="sm" [dot]="true">
+                                    {{
+                                      'inventory.taxonomy.expiredCount'
+                                        | transloco: { count: group.expiredCount }
+                                    }}
+                                  </pantry-badge>
+                                }
+                                @if (group.expiringCount) {
+                                  <pantry-badge variant="expiring" size="sm" [dot]="true">
+                                    {{
+                                      'inventory.taxonomy.expiringCount'
+                                        | transloco: { count: group.expiringCount }
+                                    }}
+                                  </pantry-badge>
+                                }
+                                @if (group.inStockCount) {
+                                  <pantry-badge variant="fresh" size="sm" [dot]="true">
+                                    {{
+                                      'inventory.taxonomy.inStockCount'
+                                        | transloco: { count: group.inStockCount }
+                                    }}
+                                  </pantry-badge>
+                                }
+                                <pantry-badge variant="neutral" size="sm">
                                   {{
-                                    'inventory.taxonomy.expiredCount'
-                                      | transloco: { count: group.expiredCount }
+                                    ((ingredientCounts().get(group.id) ?? 0) === 1
+                                      ? 'inventory.taxonomy.ingredientCountOne'
+                                      : 'inventory.taxonomy.ingredientCount'
+                                    ) | transloco: { count: ingredientCounts().get(group.id) ?? 0 }
                                   }}
                                 </pantry-badge>
-                              }
-                              @if (group.expiringCount) {
-                                <pantry-badge variant="expiring" size="sm" [dot]="true">
-                                  {{
-                                    'inventory.taxonomy.expiringCount'
-                                      | transloco: { count: group.expiringCount }
-                                  }}
-                                </pantry-badge>
-                              }
-                              @if (group.inStockCount) {
-                                <pantry-badge variant="fresh" size="sm" [dot]="true">
-                                  {{
-                                    'inventory.taxonomy.inStockCount'
-                                      | transloco: { count: group.inStockCount }
-                                  }}
-                                </pantry-badge>
-                              }
-                              <pantry-badge variant="neutral" size="sm">
-                                {{
-                                  ((ingredientCounts().get(group.id) ?? 0) === 1
-                                    ? 'inventory.taxonomy.ingredientCountOne'
-                                    : 'inventory.taxonomy.ingredientCount'
-                                  ) | transloco: { count: ingredientCounts().get(group.id) ?? 0 }
-                                }}
-                              </pantry-badge>
+                              </div>
                             </div>
+                            <a
+                              [routerLink]="['/inventory/groups', group.id, 'edit']"
+                              [queryParams]="{ from: 'groups' }"
+                              (click)="$event.stopPropagation()"
+                              class="btn-icon-sm shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                              [attr.aria-label]="
+                                'inventory.taxonomy.editGroupNamed'
+                                  | transloco: { name: group.name }
+                              "
+                              [attr.title]="
+                                'inventory.taxonomy.editGroupNamed'
+                                  | transloco: { name: group.name }
+                              ">
+                              <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
+                            </a>
                           </div>
-                          <a
-                            [routerLink]="['/inventory/groups', group.id, 'edit']"
-                            [queryParams]="{ from: 'groups' }"
-                            (click)="$event.stopPropagation()"
-                            class="btn-icon-sm shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-                            [attr.aria-label]="
-                              'inventory.taxonomy.editGroupNamed' | transloco: { name: group.name }
-                            "
-                            [attr.title]="
-                              'inventory.taxonomy.editGroupNamed' | transloco: { name: group.name }
-                            ">
-                            <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
-                          </a>
-                        </div>
-                      </pantry-card>
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <p
-                  class="border-t border-surface-200/60 dark:border-surface-800/80 px-4 sm:px-5 py-4 type-meta text-surface-500 dark:text-surface-400">
-                  {{ 'inventory.taxonomy.noGroupsInCategory' | transloco }}
-                </p>
-              }
+                        </pantry-card>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p
+                    class="border-t border-surface-200/60 dark:border-surface-800/80 px-4 sm:px-5 py-4 type-meta text-surface-500 dark:text-surface-400">
+                    {{ 'inventory.taxonomy.noGroupsInCategory' | transloco }}
+                  </p>
+                }
+              </div>
             }
           </div>
         </section>

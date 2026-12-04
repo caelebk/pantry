@@ -41,11 +41,13 @@
 
       <!-- Controls Group -->
       <div class="flex flex-wrap items-center gap-3">
-        <pantry-segmented-control
-          [options]="statusOptions()"
-          [value]="selectedStatusFilter()"
-          (valueChange)="onStatusChange($event)"
-          [ariaLabel]="'inventory.stockStatus' | transloco" />
+        <div class="max-w-full overflow-x-auto">
+          <pantry-segmented-control
+            [options]="statusOptions()"
+            [value]="selectedStatusFilter()"
+            (valueChange)="onStatusChange($event)"
+            [ariaLabel]="'inventory.stockStatus' | transloco" />
+        </div>
 
         <!-- Ingredient Group Dropdown Filter -->
         <div class="flex min-w-0 max-w-full items-center gap-1">
@@ -62,21 +64,45 @@
             [filterPlaceholder]="'ingredientsCatalog.searchGroups' | transloco"
             [showClear]="true"
             styleClass="pantry-filter-select"
-            panelStyleClass="p-dialog-glass text-xs pantry-filter-select-overlay"
+            panelStyleClass="pantry-filter-select-overlay"
             appendTo="body">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
                 <div
-                  class="text-sm flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
+                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
                   <span class="truncate">{{ selected.name }}</span>
                 </div>
               }
+            </ng-template>
+            <ng-template pTemplate="item" let-item>
+              <div class="text-sm font-medium flex items-center gap-2 py-0.5">
+                <span>{{ item.name }}</span>
+              </div>
             </ng-template>
           </p-select>
         </div>
       </div>
     </div>
   </div>
+
+  <!-- Sortable column header button -->
+  <ng-template #sortHeader let-field="field" let-label="label">
+    <button
+      type="button"
+      (click)="toggleSort(field)"
+      class="type-label inline-flex items-center gap-1.5 min-h-[42px] whitespace-nowrap rounded-lg cursor-pointer hover:text-primary-700 dark:hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+      <span>{{ label }}</span>
+      @if (sortBy() === field) {
+        <i
+          class="pi text-xs"
+          aria-hidden="true"
+          [class.pi-sort-up-fill]="sortDirection() === 'asc'"
+          [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
+      } @else {
+        <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
+      }
+    </button>
+  </ng-template>
 
   <!-- Content Loading / Empty State / Unified Data Table -->
   @if (isLoading()) {
@@ -110,87 +136,50 @@
         </div>
       </pantry-empty-state>
     } @else {
-      <!-- Native High-Density Interactive Data Table (Identical to Inventory Page) -->
+      <!-- Native High-Density Interactive Data Table (Aligned with Ingredient Items Page) -->
       <div
-        class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80 shadow-xs">
+        class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr
                 class="type-label bg-surface-200/60 dark:bg-surface-800/80 border-b border-surface-300/60 dark:border-surface-700/60 text-surface-600 dark:text-surface-400 select-none">
-                <th scope="col" class="type-label py-3.5 px-4" [attr.aria-sort]="ariaSort('name')">
-                  <button
-                    type="button"
-                    (click)="toggleSort('name')"
-                    class="type-label inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500">
-                    <span>{{ 'ingredientsCatalog.colName' | transloco }}</span>
-                    @if (sortBy() === 'name') {
-                      <i
-                        class="pi text-xs"
-                        aria-hidden="true"
-                        [class.pi-sort-up-fill]="sortDirection() === 'asc'"
-                        [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
-                    } @else {
-                      <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
-                    }
-                  </button>
+                <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('name')">
+                  <ng-container
+                    [ngTemplateOutlet]="sortHeader"
+                    [ngTemplateOutletContext]="{
+                      field: 'name',
+                      label: 'ingredientsCatalog.colName' | transloco,
+                    }"></ng-container>
                 </th>
-                <th scope="col" class="type-label py-3.5 px-4" [attr.aria-sort]="ariaSort('group')">
-                  <button
-                    type="button"
-                    (click)="toggleSort('group')"
-                    class="type-label inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500">
-                    <span>{{ 'ingredientsCatalog.colGroup' | transloco }}</span>
-                    @if (sortBy() === 'group') {
-                      <i
-                        class="pi text-xs"
-                        aria-hidden="true"
-                        [class.pi-sort-up-fill]="sortDirection() === 'asc'"
-                        [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
-                    } @else {
-                      <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
-                    }
-                  </button>
+                <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('group')">
+                  <ng-container
+                    [ngTemplateOutlet]="sortHeader"
+                    [ngTemplateOutletContext]="{
+                      field: 'group',
+                      label: 'ingredientsCatalog.colGroup' | transloco,
+                    }"></ng-container>
                 </th>
-                <th scope="col" class="type-label py-3.5 px-4" [attr.aria-sort]="ariaSort('unit')">
-                  <button
-                    type="button"
-                    (click)="toggleSort('unit')"
-                    class="type-label inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500">
-                    <span>{{ 'ingredientsCatalog.colDefaultUnit' | transloco }}</span>
-                    @if (sortBy() === 'unit') {
-                      <i
-                        class="pi text-xs"
-                        aria-hidden="true"
-                        [class.pi-sort-up-fill]="sortDirection() === 'asc'"
-                        [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
-                    } @else {
-                      <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
-                    }
-                  </button>
+                <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('unit')">
+                  <ng-container
+                    [ngTemplateOutlet]="sortHeader"
+                    [ngTemplateOutletContext]="{
+                      field: 'unit',
+                      label: 'ingredientsCatalog.colDefaultUnit' | transloco,
+                    }"></ng-container>
                 </th>
-                <th class="type-label py-3.5 px-4">{{ 'inventory.totalStock' | transloco }}</th>
-                <th
-                  scope="col"
-                  class="type-label py-3.5 px-4"
-                  [attr.aria-sort]="ariaSort('status')">
-                  <button
-                    type="button"
-                    (click)="toggleSort('status')"
-                    class="type-label inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-lg hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500">
-                    <span>{{ 'inventory.stockStatus' | transloco }}</span>
-                    @if (sortBy() === 'status') {
-                      <i
-                        class="pi text-xs"
-                        aria-hidden="true"
-                        [class.pi-sort-up-fill]="sortDirection() === 'asc'"
-                        [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
-                    } @else {
-                      <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
-                    }
-                  </button>
+                <th scope="col" class="type-label py-3.5 px-4 whitespace-nowrap">
+                  {{ 'inventory.totalStock' | transloco }}
                 </th>
-                <th class="type-label py-3.5 px-4 w-24 text-right">
+                <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('status')">
+                  <ng-container
+                    [ngTemplateOutlet]="sortHeader"
+                    [ngTemplateOutletContext]="{
+                      field: 'status',
+                      label: 'inventory.stockStatus' | transloco,
+                    }"></ng-container>
+                </th>
+                <th scope="col" class="type-label py-3.5 px-4 w-24 text-right whitespace-nowrap">
                   {{ 'ingredientsCatalog.colActions' | transloco }}
                 </th>
               </tr>
@@ -200,24 +189,24 @@
               @for (ing of displayedIngredients(); track ing.id) {
                 <tr
                   (click)="openIngredient($event, ing)"
-                  class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-surface-100/60 dark:hover:bg-surface-800/60 transition-colors group cursor-pointer">
+                  class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors group cursor-pointer">
                   <!-- Ingredient Name -->
-                  <td class="type-label py-3.5 px-4 align-middle text-surface-900 dark:text-white">
+                  <td class="type-label py-1 px-4 align-middle text-surface-900 dark:text-white">
                     <a
                       [routerLink]="['/inventory/ingredients', ing.id]"
                       (click)="$event.stopPropagation()"
-                      class="inline-flex min-h-[42px] items-center rounded-xl max-w-[200px] sm:max-w-xs group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500">
+                      class="type-label inline-flex min-h-[42px] items-center rounded-lg max-w-[200px] sm:max-w-xs hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                       {{ ing.name }}
                     </a>
                   </td>
 
                   <!-- Ingredient Group Badge Tag -->
-                  <td class="py-3.5 px-4 align-middle">
+                  <td class="py-1 px-4 align-middle">
                     @if (ing.ingredientGroup?.name) {
                       <a
                         routerLink="/inventory/ingredients"
                         [queryParams]="{ groupId: ing.ingredientGroup?.id }"
-                        class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-500">
+                        class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                         <pantry-badge variant="primary">
                           <span>{{ ing.ingredientGroup?.name }}</span>
                         </pantry-badge>
@@ -230,7 +219,7 @@
                   </td>
 
                   <!-- Default Unit -->
-                  <td class="py-3.5 px-4 align-middle">
+                  <td class="py-3 px-4 align-middle">
                     @if (ing.defaultUnit?.name) {
                       <pantry-badge variant="neutral" [borderless]="true">
                         {{ ing.defaultUnit?.name }}
@@ -244,30 +233,29 @@
                   </td>
 
                   <!-- Total Stock -->
-                  <td class="py-3.5 px-4 align-middle text-surface-500 dark:text-surface-400">
+                  <td
+                    class="py-3 px-4 align-middle tabular-nums text-surface-700 dark:text-surface-300">
                     {{ getTotalQuantityText(ing.id) }}
                   </td>
 
                   <!-- Physical Stock Status -->
-                  <td class="py-3.5 px-4 align-middle">
+                  <td class="py-3 px-4 align-middle">
                     @if (getConnectedItems(ing.id).length > 0) {
-                      <pantry-badge variant="fresh" [dot]="true">
+                      <pantry-badge variant="fresh" size="sm" [dot]="true" class="shrink-0">
                         {{
                           'ingredientsCatalog.inStock'
                             | transloco: { count: getConnectedItems(ing.id).length }
                         }}
                       </pantry-badge>
                     } @else {
-                      <pantry-badge variant="neutral" [dot]="true">
+                      <pantry-badge variant="neutral" size="sm" [dot]="true" class="shrink-0">
                         {{ 'ingredientsCatalog.outOfStock' | transloco }}
                       </pantry-badge>
                     }
                   </td>
 
                   <!-- Row Action Buttons -->
-                  <td
-                    class="py-3.5 px-4 text-right align-middle"
-                    (click)="$event.stopPropagation()">
+                  <td class="py-1 px-4 text-right align-middle" (click)="$event.stopPropagation()">
                     <div class="flex items-center justify-end gap-1">
                       <button
                         (click)="onEditIngredient(ing)"

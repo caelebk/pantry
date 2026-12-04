@@ -148,7 +148,7 @@ describe('InventoryOverviewPageComponent', () => {
     items.mockRestore();
   });
 
-  it('keeps examples above the closed definitions disclosure and destinations available with an empty catalog', () => {
+  it('puts a closed Explain this term disclosure inside each example card and keeps destinations available', () => {
     component.fetchInventoryData();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -156,17 +156,28 @@ describe('InventoryOverviewPageComponent', () => {
     const guide = root.querySelector('#inventory-guide')?.closest('section');
     expect(guide).toBeTruthy();
     expect(guide?.textContent).toContain('How inventory is organized');
+    expect(guide?.querySelector('dl')).toBeNull();
 
-    const details = guide?.querySelector('details');
-    expect(details).not.toBeNull();
-    expect(details?.open).toBe(false);
+    const cards = Array.from(guide?.querySelectorAll('.glass-card') ?? []);
+    expect(cards).toHaveLength(4);
 
-    const summary = details?.querySelector('summary');
-    expect(summary?.textContent?.trim()).toContain('Explain these terms');
+    for (const card of cards) {
+      const details = card.querySelector('details');
+      expect(details).not.toBeNull();
+      expect(details?.open).toBe(false);
+      expect(details?.classList.contains('border-t')).toBe(false);
 
-    expect(guide?.textContent).toContain('200 g in the fridge');
-    expect(details?.textContent).not.toContain('200 g in the fridge');
-    expect(details?.querySelectorAll('dl dt').length).toBe(4);
+      const summary = details?.querySelector('summary');
+      expect(summary?.textContent?.trim()).toContain('Explain this term');
+      expect(summary?.className).toContain('min-h-[42px]');
+    }
+
+    expect(cards[3].textContent).toContain('200 g in the fridge');
+    expect(cards[3].querySelector('details')?.textContent).not.toContain('200 g in the fridge');
+    expect(cards[0].querySelector('details')?.textContent).toContain(
+      en.inventoryOverview.categoryHelp,
+    );
+    expect(cards[3].querySelector('details')?.textContent).toContain(en.inventoryOverview.itemHelp);
 
     for (const href of ['/inventory/ingredients', '/inventory/items', '/inventory/groups']) {
       expect(root.querySelector(`nav a[href="${href}"]`)).toBeTruthy();
