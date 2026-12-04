@@ -20,7 +20,7 @@ let nextPaginationId = 0;
   host: { class: 'block' },
   template: `
     <footer
-      class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 px-4 py-3 border-t border-surface-200/70 dark:border-surface-700/70 text-surface-600 dark:text-surface-300">
+      class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 px-4 py-2 sm:py-1.5 border-t border-surface-200/70 dark:border-surface-700/70 text-surface-600 dark:text-surface-300">
       <div
         data-testid="pagination-summary"
         role="status"

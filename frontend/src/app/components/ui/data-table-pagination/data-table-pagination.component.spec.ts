@@ -169,4 +169,10 @@ describe('DataTablePaginationComponent', () => {
     );
     expect(root.querySelector('.animate-pulse')).toBeNull();
   });
+
+  it('uses compact vertical padding in the pagination footer', () => {
+    const footer = (fixture.nativeElement as HTMLElement).querySelector('footer');
+    expect(footer?.classList.contains('sm:py-1.5')).toBe(true);
+    expect(footer?.classList.contains('py-3')).toBe(false);
+  });
 });

@@ -17,6 +17,11 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { TranslocoModule } from '@jsverse/transloco';
+import {
+  backdropFade,
+  disclosureMotion,
+  popoverMotion,
+} from '@utility/animationUtility/animations';
 import { filter, map } from 'rxjs/operators';
 import { Tab } from '../../core/models/tab.model';
 
@@ -34,6 +39,7 @@ import { SkilletIconComponent } from '../skillet-icon/skillet-icon.component';
     RouterLink,
     SkilletIconComponent,
   ],
+  animations: [backdropFade, popoverMotion, disclosureMotion],
   styleUrl: './sidebar.component.scss',
   templateUrl: './sidebar.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

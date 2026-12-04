@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit } from '@angular/core';
 import { TranslocoModule } from '@jsverse/transloco';
+import { toastMotion } from '@utility/animationUtility/animations';
 import { Observable } from 'rxjs';
 import { Toast, ToastService } from '../../services/toast.service';
 
@@ -8,10 +9,12 @@ import { Toast, ToastService } from '../../services/toast.service';
   selector: 'pantry-toast-container',
   standalone: true,
   imports: [CommonModule, TranslocoModule],
+  animations: [toastMotion],
   template: `
     <div class="toast-stack fixed z-50 flex flex-col gap-3 pointer-events-none">
       @for (toast of toasts$ | async; track toast.id) {
         <div
+          @toastMotion
           [attr.role]="toast.type === 'error' ? 'alert' : 'status'"
           [attr.aria-live]="toast.type === 'error' ? 'assertive' : 'polite'"
           aria-atomic="true"

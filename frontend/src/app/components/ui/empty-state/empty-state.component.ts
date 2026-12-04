@@ -9,7 +9,7 @@ export type EmptyStateVariant = 'glass' | 'plain';
   imports: [CommonModule],
   template: `
     <div
-      class="flex flex-col items-center justify-center text-center p-8 transition-all"
+      class="flex flex-col items-center justify-center text-center p-8 transition-[background-color,border-color] duration-[180ms] ease-out"
       [class.glass-card]="variant() === 'glass'"
       [class.rounded-2xl]="variant() === 'glass'"
       [class.border]="variant() === 'glass'"
