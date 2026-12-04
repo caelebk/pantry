@@ -1,18 +1,26 @@
 <ng-template #mealStatus let-meal>
   @if (meal.cooked) {
-    <span class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1">
+    <span
+      class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1 whitespace-nowrap transition-[color,opacity] duration-[180ms] motion-reduce:transition-none">
       <i class="pi pi-check text-xs" aria-hidden="true"></i>
       {{ 'mealPlanner.weekly.cooked' | transloco }}
+    </span>
+  } @else if (isPastMeal(meal)) {
+    <span
+      class="type-meta text-surface-600 dark:text-surface-400 inline-flex items-center gap-1 whitespace-nowrap transition-[color,opacity] duration-[180ms] motion-reduce:transition-none">
+      <i class="pi pi-history text-xs" aria-hidden="true"></i>
+      {{ 'mealPlanner.weekly.past' | transloco }}
     </span>
   } @else {
     @let missing = missingFor(meal);
     @if (missing !== null && missing.length === 0) {
-      <span class="type-meta text-surface-600 dark:text-surface-300">
+      <span
+        class="type-meta text-surface-600 dark:text-surface-300 whitespace-nowrap transition-[color,opacity] duration-[180ms] motion-reduce:transition-none">
         {{ 'mealPlanner.weekly.inStock' | transloco }}
       </span>
     } @else if (missing !== null) {
       <span
-        class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1.5">
+        class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1.5 whitespace-nowrap transition-[color,opacity] duration-[180ms] motion-reduce:transition-none">
         <span
           class="inline-block size-2 shrink-0 rounded-full border border-surface-500 dark:border-surface-400"
           aria-hidden="true"></span>
@@ -31,21 +39,25 @@
   @if (meal.recipeId) {
     <a
       [routerLink]="['/recipes', meal.recipeId]"
-      class="font-medium break-words rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-primary-500"
+      class="font-medium break-words rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-primary-500 transition-[color,opacity] duration-[180ms] motion-reduce:transition-none"
       [class]="
         meal.cooked
           ? 'line-through text-surface-500 dark:text-surface-400'
-          : 'text-surface-900 dark:text-white'
+          : isPastMeal(meal)
+            ? 'text-surface-600 dark:text-surface-400'
+            : 'text-surface-900 dark:text-white'
       ">
       {{ meal.recipeName }}
     </a>
   } @else {
     <span
-      class="font-medium break-words"
+      class="font-medium break-words transition-[color,opacity] duration-[180ms] motion-reduce:transition-none"
       [class]="
         meal.cooked
           ? 'line-through text-surface-500 dark:text-surface-400'
-          : 'text-surface-900 dark:text-white'
+          : isPastMeal(meal)
+            ? 'text-surface-600 dark:text-surface-400'
+            : 'text-surface-900 dark:text-white'
       ">
       {{ meal.recipeName }}
     </span>
@@ -58,10 +70,11 @@
     [class]="
       large
         ? ''
-        : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity motion-reduce:transition-none'
+        : 'meal-calendar__actions opacity-0 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity motion-reduce:transition-none'
     ">
     <button
       type="button"
+      class="active:scale-95 motion-reduce:transform-none"
       [class]="large ? 'btn-icon' : 'btn-icon-sm'"
       [attr.aria-pressed]="meal.cooked"
       [attr.aria-label]="
@@ -73,6 +86,7 @@
     </button>
     <button
       type="button"
+      class="active:scale-95 motion-reduce:transform-none"
       [class]="large ? 'btn-icon' : 'btn-icon-sm'"
       [attr.aria-label]="'mealPlanner.weekly.removeMeal' | transloco: { recipe: meal.recipeName }"
       (click)="removeMeal(meal.id)">
@@ -83,7 +97,8 @@
 
 <pantry-card padding="none" class="hidden md:block">
   <div class="overflow-x-auto">
-    <table class="w-full table-fixed border-collapse text-left type-body min-w-[720px]">
+    <table
+      class="meal-calendar w-full table-fixed border-collapse text-left type-body min-w-[840px]">
       <caption class="sr-only">
         {{
           'mealPlanner.weekly.tableCaption' | transloco
@@ -93,51 +108,64 @@
         <tr>
           <th
             scope="col"
-            class="w-32 px-4 py-3 type-label text-surface-500 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700">
-            {{ 'mealPlanner.weekly.day' | transloco }}
+            class="w-28 px-4 py-3 align-top type-label text-surface-500 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700">
+            {{ 'mealPlanner.weekly.meal' | transloco }}
           </th>
-          @for (type of mealTypes; track type) {
+          @for (col of weekColumns(); track col.dateStr) {
             <th
               scope="col"
-              class="px-4 py-3 type-label text-surface-500 dark:text-surface-400 border-b border-surface-200 dark:border-surface-700">
-              {{ 'mealPlanner.mealTypes.' + type.toLowerCase() | transloco }}
+              class="px-3 py-3 align-top border-l border-b border-surface-200 dark:border-surface-700"
+              [class]="col.isPast ? 'bg-surface-50/80 dark:bg-surface-900/40' : ''"
+              [attr.data-past]="col.isPast ? 'true' : null"
+              [attr.aria-current]="col.dateStr === todayDate() ? 'date' : null">
+              <span
+                class="block text-sm font-semibold"
+                [class]="
+                  col.dateStr === todayDate()
+                    ? 'text-primary-700 dark:text-primary-400'
+                    : col.isPast
+                      ? 'text-surface-500 dark:text-surface-400'
+                      : 'text-surface-900 dark:text-white'
+                ">
+                {{ 'mealPlanner.days.' + col.day.toLowerCase() | transloco }}
+              </span>
+              <span
+                class="block type-meta"
+                [class]="
+                  col.dateStr === todayDate()
+                    ? 'text-primary-700 dark:text-primary-400'
+                    : 'text-surface-500 dark:text-surface-400'
+                ">
+                {{ col.shortDate }}
+                @if (col.dateStr === todayDate()) {
+                  · {{ 'mealPlanner.weekly.today' | transloco }}
+                }
+              </span>
             </th>
           }
         </tr>
       </thead>
       <tbody>
-        @for (day of days; track day; let rowIndex = $index) {
-          <tr class="group">
+        @for (type of mealTypes; track type; let rowIndex = $index) {
+          <tr>
             <th
               scope="row"
-              class="h-18 px-4 py-3 align-top text-left font-normal border-surface-100 dark:border-white/[0.08]"
-              [class.border-t]="rowIndex > 0"
-              [attr.aria-current]="day === today() ? 'date' : null">
-              <span
-                class="block text-sm font-semibold"
-                [class]="
-                  day === today()
-                    ? 'text-primary-700 dark:text-primary-400'
-                    : 'text-surface-900 dark:text-white'
-                ">
-                {{ 'mealPlanner.days.' + day.toLowerCase() | transloco }}
-              </span>
-              @if (day === today()) {
-                <span class="block type-meta text-primary-700 dark:text-primary-400">
-                  {{ 'mealPlanner.weekly.today' | transloco }}
-                </span>
-              }
+              class="h-24 px-4 py-3 align-top text-left type-label text-surface-600 dark:text-surface-300 border-surface-100 dark:border-white/[0.08]"
+              [class.border-t]="rowIndex > 0">
+              {{ 'mealPlanner.mealTypes.' + type.toLowerCase() | transloco }}
             </th>
-            @for (type of mealTypes; track type) {
+            @for (col of weekColumns(); track col.dateStr) {
               <td
-                class="h-18 px-4 py-3 align-top border-l border-surface-100 dark:border-white/[0.08]"
-                [class.border-t]="rowIndex > 0">
-                @for (meal of getMealsForSlot(day, type); track meal.id) {
-                  <div class="flex flex-col gap-1" [class.mt-3]="!$first">
+                class="h-24 px-3 py-3 align-top border-l border-surface-100 dark:border-white/[0.08]"
+                [class]="col.isPast ? 'bg-surface-50/80 dark:bg-surface-900/40' : ''"
+                [class.border-t]="rowIndex > 0"
+                [attr.data-past]="col.isPast ? 'true' : null">
+                @for (meal of getMealsForSlot(col.dateStr, type); track meal.id) {
+                  <div @listItemMotion class="flex flex-col gap-1" [class.mt-3]="!$first">
                     <ng-container
                       [ngTemplateOutlet]="mealName"
                       [ngTemplateOutletContext]="{ $implicit: meal }" />
-                    <div class="flex items-center justify-between gap-2 min-h-8">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 min-h-8">
                       <ng-container
                         [ngTemplateOutlet]="mealStatus"
                         [ngTemplateOutletContext]="{ $implicit: meal }" />
@@ -149,7 +177,7 @@
                 } @empty {
                   <button
                     type="button"
-                    class="inline-flex h-8 items-center gap-1 rounded-lg px-3 type-label font-semibold bg-primary-600/10 text-primary-700 dark:text-primary-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-2 focus-visible:outline-primary-500 transition-opacity motion-reduce:transition-none"
+                    class="meal-calendar__add inline-flex h-8 max-w-full cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2.5 type-meta font-semibold bg-primary-600/10 text-primary-700 dark:text-primary-400 opacity-0 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-2 focus-visible:outline-primary-500 transition-opacity motion-reduce:transition-none"
                     [attr.aria-label]="
                       'mealPlanner.weekly.addMealOn'
                         | transloco
@@ -157,10 +185,10 @@
                               mealType: (
                                 'mealPlanner.mealTypes.' + type.toLowerCase() | transloco
                               ).toLowerCase(),
-                              day: ('mealPlanner.days.' + day.toLowerCase() | transloco),
+                              day: ('mealPlanner.days.' + col.day.toLowerCase() | transloco),
                             }
                     "
-                    (click)="onRequestAdd(day, type)">
+                    (click)="onRequestAdd(col.dateStr, col.day, type)">
                     <i class="pi pi-plus text-xs" aria-hidden="true"></i>
                     {{
                       'mealPlanner.weekly.addMeal'
@@ -184,42 +212,53 @@
 
 <pantry-card padding="none" class="block md:hidden">
   <ul>
-    @for (day of days; track day) {
+    @for (col of weekColumns(); track col.dateStr) {
       <li
         class="border-surface-100 dark:border-white/[0.08]"
+        [class]="col.isPast ? 'bg-surface-50/80 dark:bg-surface-900/40' : ''"
         [class.border-t]="!$first"
-        [attr.aria-current]="day === today() ? 'date' : null">
+        [attr.data-past]="col.isPast ? 'true' : null"
+        [attr.aria-current]="col.dateStr === todayDate() ? 'date' : null">
         <div class="flex items-center justify-between gap-3 px-4 pt-2">
           <div class="min-w-0">
             <span
               class="block text-sm font-semibold"
               [class]="
-                day === today()
+                col.dateStr === todayDate()
                   ? 'text-primary-700 dark:text-primary-400'
-                  : 'text-surface-900 dark:text-white'
+                  : col.isPast
+                    ? 'text-surface-500 dark:text-surface-400'
+                    : 'text-surface-900 dark:text-white'
               ">
-              {{ 'mealPlanner.days.' + day.toLowerCase() | transloco }}
+              {{ 'mealPlanner.days.' + col.day.toLowerCase() | transloco }}
             </span>
-            @if (day === today()) {
-              <span class="block type-meta text-primary-700 dark:text-primary-400">
-                {{ 'mealPlanner.weekly.today' | transloco }}
-              </span>
-            }
+            <span
+              class="block type-meta"
+              [class]="
+                col.dateStr === todayDate()
+                  ? 'text-primary-700 dark:text-primary-400'
+                  : 'text-surface-500 dark:text-surface-400'
+              ">
+              {{ col.shortDate }}
+              @if (col.dateStr === todayDate()) {
+                · {{ 'mealPlanner.weekly.today' | transloco }}
+              }
+            </span>
           </div>
           <button
             type="button"
             class="btn-ghost"
             [attr.aria-label]="
               'mealPlanner.weekly.addMealFor'
-                | transloco: { day: ('mealPlanner.days.' + day.toLowerCase() | transloco) }
+                | transloco: { day: ('mealPlanner.days.' + col.day.toLowerCase() | transloco) }
             "
-            (click)="onRequestAdd(day)">
+            (click)="onRequestAdd(col.dateStr, col.day)">
             <i class="pi pi-plus text-xs" aria-hidden="true"></i>
             {{ 'mealPlanner.weekly.add' | transloco }}
           </button>
         </div>
-        @for (meal of getMealsForDay(day); track meal.id) {
-          <div class="flex items-center justify-between gap-3 px-4 py-2">
+        @for (meal of getMealsForDate(col.dateStr); track meal.id) {
+          <div @listItemMotion class="flex items-center justify-between gap-3 px-4 py-2">
             <div class="min-w-0">
               <span class="block type-meta text-surface-500 dark:text-surface-400">
                 {{ 'mealPlanner.mealTypes.' + meal.mealType.toLowerCase() | transloco }}

@@ -44,6 +44,7 @@ describe('MealPlannerService', () => {
   const mockMeal: PlannedMeal = {
     id: 'mp-1',
     day: 'Monday',
+    plannedDate: '2026-11-30',
     mealType: 'Dinner',
     recipeId: 'rec-1',
     recipeName: 'Tuscan Chicken',
@@ -51,6 +52,7 @@ describe('MealPlannerService', () => {
     calories: 500,
     servings: 2,
     cooked: false,
+    cookedAt: null,
     missingIngredients: ['Garlic', 'Cream'],
     tags: ['Easy'],
   };
@@ -119,6 +121,7 @@ describe('MealPlannerService', () => {
     });
 
     service = TestBed.inject(MealPlannerService);
+    service.todayDate.set('2026-11-30');
     httpMock = TestBed.inject(HttpTestingController);
 
     // Handle constructor GET request
@@ -146,12 +149,65 @@ describe('MealPlannerService', () => {
   });
 
   it('omits unknown recipe facts from the create request', () => {
-    service.addMealPlan('Tuesday', 'Lunch', { id: 'unknown', name: 'Unknown meal' });
+    service.addMealPlan('2026-12-01', 'Lunch', { id: 'unknown', name: 'Unknown meal' });
     const request = httpMock.expectOne('/api/v1/meal-plans');
+    expect(request.request.body.plannedDate).toBe('2026-12-01');
+    expect(request.request.body.day).toBe('Tuesday');
     expect(request.request.body).not.toHaveProperty('prepTimeMinutes');
     expect(request.request.body).not.toHaveProperty('calories');
     expect(request.request.body).not.toHaveProperty('servings');
     request.flush({ status: 'success', data: { ...mockMeal, id: 'new' } });
+  });
+
+  it('filters meals by exact week and ignores past uncooked meals for shopping list sync', () => {
+    service.todayDate.set('2026-12-03');
+    service['mealsSignal'].set([
+      {
+        ...mockMeal,
+        id: 'past-uncooked',
+        day: 'Monday',
+        plannedDate: '2026-11-23',
+        cooked: false,
+      },
+      {
+        ...mockMeal,
+        id: 'past-cooked',
+        day: 'Tuesday',
+        plannedDate: '2026-12-01',
+        cooked: true,
+        cookedAt: '2026-12-01T19:00:00.000Z',
+      },
+      {
+        ...mockMeal,
+        id: 'today-uncooked',
+        day: 'Thursday',
+        plannedDate: '2026-12-03',
+        cooked: false,
+      },
+    ]);
+
+    expect(service.getMealsForWeek('2026-11-30').map((m) => m.id)).toEqual([
+      'past-cooked',
+      'today-uncooked',
+    ]);
+    expect(service.getMealsForDate('2026-12-01').map((m) => m.id)).toEqual(['past-cooked']);
+    expect(service.pastMeals().map((m) => m.id)).toEqual(['past-cooked', 'past-uncooked']);
+    expect(service.uniqueMissingIngredients().map((i) => i.ingredientId)).toEqual([
+      'ing-cream',
+      'ing-salt',
+    ]);
+
+    // If only past uncooked meals exist, nothing is added to shopping list
+    service['mealsSignal'].set([
+      {
+        ...mockMeal,
+        id: 'past-uncooked',
+        day: 'Monday',
+        plannedDate: '2026-11-23',
+        cooked: false,
+      },
+    ]);
+    expect(service.uniqueMissingIngredients()).toEqual([]);
   });
 
   it.each([

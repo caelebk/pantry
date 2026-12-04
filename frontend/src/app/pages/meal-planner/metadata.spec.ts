@@ -44,11 +44,12 @@ describe('Planner metadata honesty', () => {
     const card = fixture.nativeElement.querySelector('h4').parentElement;
     expect(card.textContent).not.toContain('15m prep');
     expect(card.textContent).not.toContain('2 servings');
+    fixture.componentInstance.setDateFromString('2026-11-30');
     fixture.componentInstance.selectRecipe({ id: 'recipe', name: 'Unknown meal' });
     fixture.componentInstance.servings.set(3);
     fixture.componentInstance.saveMealPlan();
     expect(addMealPlan).toHaveBeenCalledWith(
-      'Monday',
+      '2026-11-30',
       'Dinner',
       { id: 'recipe', name: 'Unknown meal', servings: 3 },
       expect.any(Object),

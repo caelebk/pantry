@@ -1,0 +1,17 @@
+@for $col from 2 through 8 {
+  .meal-calendar:has(
+      thead th:nth-child(#{$col}):hover,
+      tbody td:nth-child(#{$col}):hover,
+      tbody td:nth-child(#{$col}):focus-within
+    )
+    tbody
+    td:nth-child(#{$col})
+    .meal-calendar__add {
+    opacity: 1;
+  }
+}
+
+.meal-calendar tbody td:hover .meal-calendar__actions,
+.meal-calendar tbody td:focus-within .meal-calendar__actions {
+  opacity: 1;
+}

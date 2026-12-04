@@ -474,8 +474,9 @@
     },
     "weekly": {
       "tableCaption": "Meals planned for each day of the week",
-      "day": "Day",
+      "meal": "Meal",
       "today": "Today",
+      "past": "Past",
       "cooked": "Cooked",
       "inStock": "In stock",
       "missingOne": "{{count}} missing",
@@ -493,8 +494,10 @@
     },
     "plan": {
       "back": "Back to meal planner",
-      "selectSlot": "Select day and meal time",
+      "selectSlot": "Select date and meal time",
+      "dateLabel": "Date",
       "mealTime": "Meal time",
+      "alreadyCooked": "Already cooked (log as past meal)",
       "selectRecipe": "Select recipe",
       "searchPlaceholder": "Search recipes...",
       "searchAria": "Search recipes",
@@ -503,13 +506,45 @@
       "prepMinutes": "{{count}}m prep",
       "noResults": "No recipes found matching \"{{query}}\"",
       "customServings": "Custom servings",
-      "servingsToPrepare": "Servings to prepare:",
+      "servingsToPrepare": "Servings to prepare",
       "cancel": "Cancel",
       "save": "Save to meal plan"
+    },
+    "viewMode": {
+      "ariaLabel": "Meal planner view",
+      "week": "Week",
+      "history": "Past meals"
+    },
+    "navigation": {
+      "previousWeek": "Previous week",
+      "nextWeek": "Next week",
+      "today": "Today",
+      "goToCurrentWeek": "Jump to current week"
+    },
+    "history": {
+      "countEmpty": "No past meals logged yet",
+      "countOne": "{{count}} past meal",
+      "countOther": "{{count}} past meals",
+      "searchPlaceholder": "Search past meals...",
+      "searchAria": "Search past meals",
+      "filterAria": "Filter past meals",
+      "filters": {
+        "all": "All",
+        "cooked": "Cooked",
+        "uncooked": "Not cooked"
+      },
+      "notCooked": "Not cooked",
+      "planAgain": "Plan again",
+      "emptyTitle": "No past meals yet",
+      "emptyDescription": "Meals you cook or plan on earlier dates appear here.",
+      "noResultsTitle": "No matching past meals",
+      "noResultsDescription": "Try adjusting your search or status filter.",
+      "clearFilters": "Clear filters"
     },
     "toast": {
       "title": "Meal planner",
       "planned": "Planned \"{{name}}\" for {{day}} {{mealType}}",
+      "logged": "Logged \"{{name}}\" for {{day}} {{mealType}}",
       "saveFailed": "Failed to save meal plan to server.",
       "removed": "Removed {{name}} from plan",
       "removeFailed": "Failed to remove meal plan from server.",
