@@ -46,9 +46,9 @@ for (const theme of ['light', 'dark'] as const) {
         expect(box?.height).toBeGreaterThanOrEqual(41.99);
         await expect(button).toHaveAttribute('aria-label', /Baby spinach/);
       }
-      await home.getByRole('button', { name: 'Review expired items', exact: true }).click();
-      await expect(home.locator('#expired-items-section')).toBeFocused();
-      await expect(home.locator('#expired-items-section')).toHaveCSS('outline-style', 'solid');
+      await expect(
+        home.getByRole('button', { name: 'Review expired items', exact: true }),
+      ).toHaveCount(0);
       await recipe.focus();
       await expect(recipe).toBeFocused();
       await mkdir(evidence, { recursive: true });

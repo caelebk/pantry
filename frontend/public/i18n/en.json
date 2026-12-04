@@ -96,7 +96,6 @@
     "overview": {
       "inventory": "{{ count }} ingredient items",
       "viewInventory": "View inventory",
-      "reviewExpired": "Review expired items",
       "attention": "Needs attention",
       "allClear": "Stock is up to date",
       "allClearDescription": "Nothing is expired or expiring within the next seven days.",

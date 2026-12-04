@@ -80,4 +80,15 @@ describe('Home stock rows', () => {
     expect(element.querySelector('a[href="/inventory/items"]')).not.toBeNull();
     expect(element.querySelector('a[href="/inventory/items"]')?.textContent).toContain('+1');
   });
+
+  it('aligns its header height and fills card height consistently with Recipes Available', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    const card = element.querySelector('.stock-panel');
+    expect(card?.classList.contains('glass-card')).toBe(true);
+    expect(card?.classList.contains('h-full')).toBe(true);
+    expect(card?.classList.contains('flex')).toBe(true);
+    const header = card?.firstElementChild;
+    expect(header?.classList.contains('min-h-[42px]')).toBe(true);
+  });
 });
