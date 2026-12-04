@@ -361,6 +361,24 @@ describe('AddRecipeFormComponent', () => {
     expect(fixture.nativeElement.querySelector('#recipe-tags')).toBeNull();
   });
 
+  it('uses a single-column flow without nested sub-cards and provides bottom save actions', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const form = el.querySelector('form');
+    expect(form).toBeTruthy();
+    expect(form?.classList.contains('flex')).toBeTrue();
+    expect(form?.classList.contains('flex-col')).toBeTrue();
+    expect(form?.classList.contains('gap-6')).toBeTrue();
+    expect(form?.querySelector('.lg\\:grid-cols-12')).toBeNull();
+    expect(form?.querySelectorAll('pantry-card[variant="sub"]').length).toBe(0);
+    expect(form?.querySelectorAll('.sub-card').length).toBe(0);
+    form?.querySelectorAll('pantry-card').forEach((card) => {
+      expect(card.classList.contains('block')).toBeTrue();
+    });
+
+    const footerSubmit = form?.querySelector('button[type="submit"]');
+    expect(footerSubmit).toBeTruthy();
+  });
+
   describe('edit mode', () => {
     const recipe$ = new Subject<Recipe>();
 

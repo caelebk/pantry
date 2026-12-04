@@ -184,6 +184,7 @@
       <div class="recipe-grid">
         @for (recipe of filteredRecipes; track recipe.id) {
           <pantry-recipe-card
+            @listItemMotion
             [recipe]="recipe"
             [ingredientMap]="ingredientMap"
             [unitMap]="unitMap"

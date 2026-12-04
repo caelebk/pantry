@@ -37,6 +37,7 @@ import {
   SegmentedControlComponent,
   SkeletonComponent,
 } from '@ui';
+import { listItemMotion } from '@utility/animationUtility/animations';
 
 @Component({
   selector: 'pantry-recipes',
@@ -54,6 +55,7 @@ import {
   ],
   templateUrl: './recipes.component.html',
   styleUrl: './recipes.component.scss',
+  animations: [listItemMotion],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RecipesComponent {

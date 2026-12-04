@@ -1,11 +1,34 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
-import { Recipe } from '@models/recipe.model';
+import { SubstitutionSuggestion } from '@models/inventory.models';
+import { Item } from '@models/items.model';
+import { Recipe, RecipeIngredientDTO } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
+import {
+  BadgeComponent,
+  CardComponent,
+  CardSurfaceDirective,
+  ConfirmDialogService,
+  EmptyStateComponent,
+  SkeletonComponent,
+  SpinnerComponent,
+} from '@ui';
+import { buildAvailableBaseMap, isIngredientAvailable } from '@utility/recipe-stock';
+import { CheckboxModule } from 'primeng/checkbox';
+import { DialogModule } from 'primeng/dialog';
 import { forkJoin } from 'rxjs';
 import { IngredientService } from '../../../services/inventory/ingredient.service';
 import { ItemService } from '../../../services/inventory/item.service';
@@ -13,35 +36,25 @@ import { UnitService } from '../../../services/inventory/unit.service';
 import { RecipeService } from '../../../services/recipe.service';
 import { ToastService } from '../../../services/toast.service';
 
-import { SubstitutionSuggestion } from '@models/inventory.models';
-import { Item } from '@models/items.model';
-import { buildAvailableBaseMap, isIngredientAvailable } from '@utility/recipe-stock';
-
-import { ChangeDetectionStrategy } from '@angular/core';
-import {
-  BadgeComponent,
-  CardComponent,
-  ConfirmDialogService,
-  EmptyStateComponent,
-  SkeletonComponent,
-  SpinnerComponent,
-} from '@ui';
-import { DialogModule } from 'primeng/dialog';
-
 @Component({
   selector: 'pantry-recipe-detail',
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
+    RouterLink,
     TranslocoModule,
+    CheckboxModule,
     DialogModule,
     SpinnerComponent,
     EmptyStateComponent,
     BadgeComponent,
     CardComponent,
+    CardSurfaceDirective,
     SkeletonComponent,
   ],
   templateUrl: './recipe-detail.component.html',
+  styleUrl: './recipe-detail.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RecipeDetailComponent implements OnInit {
@@ -54,7 +67,6 @@ export class RecipeDetailComponent implements OnInit {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
-
   private readonly cdr = inject(ChangeDetectorRef);
 
   recipe: Recipe | null = null;
@@ -69,6 +81,12 @@ export class RecipeDetailComponent implements OnInit {
   activeSubstitutionIngredient: { ingredientId: string; name: string } | null = null;
   activeSubstitutionSuggestions: SubstitutionSuggestion[] = [];
   isLoadingSubstitutions = false;
+
+  readonly checkedIngredients = signal<Set<string>>(new Set());
+  readonly checkedSteps = signal<Set<number>>(new Set());
+  readonly hasCookProgress = computed(
+    () => this.checkedIngredients().size > 0 || this.checkedSteps().size > 0,
+  );
 
   openSubstitutionModal(event: Event, ing: { ingredientId: string }): void {
     event.stopPropagation();
@@ -118,6 +136,9 @@ export class RecipeDetailComponent implements OnInit {
     this.isLoading = true;
     this.loadFailed = false;
     this.recipe = null;
+    this.checkedIngredients.set(new Set());
+    this.checkedSteps.set(new Set());
+
     forkJoin({
       recipe: this.recipeService.getRecipeById(id),
       ingredients: this.ingredientService.getIngredients(),
@@ -151,6 +172,83 @@ export class RecipeDetailComponent implements OnInit {
     this.router.navigate(['/inventory/ingredients', ing.ingredientId]);
   }
 
+  ingredientRowKey(ing: RecipeIngredientDTO, index: number): string {
+    return `${ing.ingredientOrder ?? index}:${ing.ingredientId}`;
+  }
+
+  isIngredientChecked(key: string): boolean {
+    return this.checkedIngredients().has(key);
+  }
+
+  toggleIngredientChecked(key: string): void {
+    this.checkedIngredients.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  isStepChecked(index: number): boolean {
+    return this.checkedSteps().has(index);
+  }
+
+  toggleStepChecked(index: number): void {
+    this.checkedSteps.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  }
+
+  resetCookProgress(): void {
+    this.checkedIngredients.set(new Set());
+    this.checkedSteps.set(new Set());
+  }
+
+  private isKnownTime(value: number | undefined): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  }
+
+  get timeSummaryText(): string | null {
+    if (!this.recipe) return null;
+    const { prepTime, cookTime } = this.recipe;
+    const hasPrep = this.isKnownTime(prepTime);
+    const hasCook = this.isKnownTime(cookTime);
+
+    if (hasPrep && hasCook) {
+      const total = prepTime + cookTime;
+      if (prepTime > 0 || cookTime > 0) {
+        return this.transloco.translate('recipeDetail.timeBreakdown', {
+          total,
+          prep: prepTime,
+          cook: cookTime,
+        });
+      }
+      return this.transloco.translate('recipeDetail.minutes', { count: 0 });
+    }
+    if (hasPrep) {
+      return this.transloco.translate('recipeDetail.prepMinutes', { count: prepTime });
+    }
+    if (hasCook) {
+      return this.transloco.translate('recipeDetail.cookMinutes', { count: cookTime });
+    }
+    return null;
+  }
+
+  get difficultyLabel(): string | null {
+    const key = this.difficultyKey;
+    if (key) return this.transloco.translate(key);
+    return this.recipe?.difficulty?.trim() || null;
+  }
+
   get difficultyKey(): string | null {
     if (!this.recipe) return null;
     const labelKeys: Record<string, string> = {
@@ -173,16 +271,23 @@ export class RecipeDetailComponent implements OnInit {
     }
   }
 
+  getIngredientName(ing: { ingredientId: string }): string {
+    return this.ingredientMap.get(ing.ingredientId)?.name || ing.ingredientId;
+  }
+
+  getIngredientAmount(ing: { quantity: number; unitId?: number | null }): string {
+    const unitName = ing.unitId
+      ? this.unitMap.get(ing.unitId)?.shortName || this.unitMap.get(ing.unitId)?.name || ''
+      : '';
+    return unitName ? `${ing.quantity} ${unitName}` : `${ing.quantity}`;
+  }
+
   getIngredientDisplay(ing: {
     ingredientId: string;
     quantity: number;
     unitId?: number | null;
   }): string {
-    const ingredientName = this.ingredientMap.get(ing.ingredientId)?.name || ing.ingredientId;
-    const unitName = ing.unitId
-      ? this.unitMap.get(ing.unitId)?.shortName || this.unitMap.get(ing.unitId)?.name || ''
-      : '';
-    return `${ing.quantity} ${unitName} ${ingredientName}`.trim();
+    return `${this.getIngredientAmount(ing)} ${this.getIngredientName(ing)}`.trim();
   }
 
   getIngredientAvailability(ing: {
@@ -197,13 +302,18 @@ export class RecipeDetailComponent implements OnInit {
     };
   }
 
-  get sortedIngredients(): { ingredientId: string; quantity: number; unitId?: number | null }[] {
+  get sortedIngredients(): RecipeIngredientDTO[] {
     if (!this.recipe || !this.recipe.ingredients) return [];
     return [...this.recipe.ingredients].sort((a, b) => {
       const availA = this.getIngredientAvailability(a).isAvailable ? 1 : 0;
       const availB = this.getIngredientAvailability(b).isAvailable ? 1 : 0;
       return availA - availB; // Missing comes FIRST
     });
+  }
+
+  get inStockIngredientCount(): number {
+    return this.sortedIngredients.filter((ing) => this.getIngredientAvailability(ing).isAvailable)
+      .length;
   }
 
   get totalTime(): number {

@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslocoService } from '@jsverse/transloco';
+import { provideRouter } from '@angular/router';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
 import { Item } from '@models/items.model';
 import { Unit } from '@models/unit.model';
 import { vi } from 'vitest';
+import en from '../../../../../../public/i18n/en.json';
 import { RecipeCardComponent } from './recipe-card.component';
 
 describe('RecipeCardComponent browse summaries', () => {
@@ -128,5 +130,47 @@ describe('RecipeCardComponent browse summaries', () => {
       percentage: 100,
       isFullyMakeable: true,
     });
+  });
+});
+
+describe('RecipeCardComponent layout', () => {
+  it('places time, servings, and difficulty in the header and omits the needed badge above the stock row', async () => {
+    await TestBed.configureTestingModule({
+      imports: [
+        RecipeCardComponent,
+        TranslocoTestingModule.forRoot({
+          langs: { en },
+          translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+        }),
+      ],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RecipeCardComponent);
+    const card = fixture.componentInstance;
+    card.recipe = {
+      id: 'r1',
+      name: 'Spinach Salad',
+      description: 'Fresh salad.',
+      prepTime: 10,
+      cookTime: 15,
+      servings: 2,
+      difficulty: 'Easy',
+      ingredients: [{ ingredientId: 'spinach', quantity: 100 }],
+    };
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const header = root.querySelector('.recipe-card__header')!;
+    const meta = header.querySelector('.recipe-card__meta');
+    expect(meta).not.toBeNull();
+    expect(meta?.textContent).toContain('25 min total');
+    expect(meta?.textContent).toContain('2 servings');
+    expect(meta?.textContent).toContain('Easy');
+    expect(header.querySelector('pantry-badge')).toBeNull();
+
+    expect(root.querySelector('pantry-badge')).toBeNull();
+    const stock = root.querySelector('.recipe-card__stock')!;
+    expect(stock.textContent).toContain('0 of 1 in stock');
   });
 });
