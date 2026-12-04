@@ -193,6 +193,7 @@ function createFullSchema(db: Database) {
     CREATE TABLE IF NOT EXISTS meal_plans (
       id TEXT PRIMARY KEY,
       day TEXT NOT NULL,
+      planned_date TEXT,
       meal_type TEXT NOT NULL,
       recipe_id TEXT REFERENCES recipes(id) ON DELETE SET NULL,
       recipe_name TEXT NOT NULL,
@@ -200,6 +201,7 @@ function createFullSchema(db: Database) {
       calories INTEGER NOT NULL DEFAULT 400,
       servings INTEGER NOT NULL DEFAULT 2,
       cooked INTEGER NOT NULL DEFAULT 0,
+      cooked_at TEXT,
       missing_ingredients TEXT,
       tags TEXT,
       created_at TEXT DEFAULT (datetime('now')),

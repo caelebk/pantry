@@ -2,6 +2,7 @@ import { closeDB, getDB, initDB } from '../src/db/client.ts';
 import { runMigrations } from './migrate_db.ts';
 import { seedData } from './seed_data.ts';
 import { hashPassword } from '../src/utils/crypto.ts';
+import { getDateForDayInCurrentWeek } from '../src/services/meal-plan.service.ts';
 
 const DEFAULT_KITCHEN_ID = 'ktc_00000000-0000-4000-8000-000000000000';
 
@@ -307,16 +308,20 @@ export async function seedDatabase(
       // 6. Seed Meal Plans (linked to recipe_id)
       console.log('📅 Seeding meal plans...');
       const insertMealPlan = db.prepare(
-        `INSERT INTO meal_plans (id, day, meal_type, recipe_id, recipe_name, prep_time_minutes, calories, servings, cooked, missing_ingredients, tags, kitchen_id, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, prep_time_minutes, calories, servings, cooked, cooked_at, missing_ingredients, tags, kitchen_id, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       if (seedData.meal_plans) {
+        const seededNow = new Date().toISOString();
         for (const mp of seedData.meal_plans) {
           const mpId = crypto.randomUUID();
           const recipeId = recipeIds.get(mp.recipe_name) || null;
+          const plannedDate = getDateForDayInCurrentWeek(mp.day);
+          const cookedAt = mp.cooked ? seededNow : null;
           insertMealPlan.run(
             mpId,
             mp.day,
+            plannedDate,
             mp.meal_type,
             recipeId,
             mp.recipe_name,
@@ -324,6 +329,7 @@ export async function seedDatabase(
             mp.calories,
             mp.servings,
             mp.cooked,
+            cookedAt,
             JSON.stringify(mp.missing_ingredients || []),
             JSON.stringify(mp.tags || []),
             DEFAULT_KITCHEN_ID,
