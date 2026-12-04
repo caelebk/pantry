@@ -1,10 +1,14 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Router, provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { ShoppingItem } from '@models/shopping-list.model';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { ShoppingListService } from '@services/shopping-list.service';
+import { ConfirmDialogService } from '@ui';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, vi } from 'vitest';
 
 import translations from '../../../../public/i18n/en.json';
@@ -24,27 +28,20 @@ const item = (
 describe('ShoppingListComponent', () => {
   let items: ReturnType<typeof signal<ShoppingItem[]>>;
   let toggleItem: ReturnType<typeof vi.fn>;
+  let clearChecked: ReturnType<typeof vi.fn>;
+  let clearCartItems: ReturnType<typeof vi.fn>;
+  let confirm: ReturnType<typeof vi.fn>;
   let navigate: ReturnType<typeof vi.fn>;
   let fixture: ComponentFixture<ShoppingListComponent>;
   let component: ShoppingListComponent;
 
-  const setup = (initial: ShoppingItem[], isLoading = false, wide = false) => {
+  const setup = (initial: ShoppingItem[], isLoading = false, confirmResult = true) => {
     items = signal(initial);
     toggleItem = vi.fn();
+    clearChecked = vi.fn();
+    clearCartItems = vi.fn();
+    confirm = vi.fn().mockResolvedValue(confirmResult);
     navigate = vi.fn();
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((query: string) => ({
-        matches: wide,
-        media: query,
-        onchange: null,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    );
     TestBed.configureTestingModule({
       imports: [
         ShoppingListComponent,
@@ -55,12 +52,20 @@ describe('ShoppingListComponent', () => {
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideRouter([]),
         {
           provide: ShoppingListService,
-          useValue: { items, isLoading: signal(isLoading), toggleItem },
+          useValue: {
+            items,
+            isLoading: signal(isLoading),
+            toggleItem,
+            clearChecked,
+            clearCartItems,
+          },
         },
         { provide: MealPlannerService, useValue: { addAllMissingToShoppingList: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: { confirm } },
       ],
     });
     fixture = TestBed.createComponent(ShoppingListComponent);
@@ -78,7 +83,7 @@ describe('ShoppingListComponent', () => {
     item({ id: '6', name: 'Eggs', storeName: 'Trader Joes', checked: true }),
   ];
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => vi.restoreAllMocks());
 
   it('groups unchecked items by store A-Z with no-store last and items A-Z', () => {
     setup(stocked);
@@ -117,7 +122,44 @@ describe('ShoppingListComponent', () => {
     expect(component.storeFilter()).toBe('all');
   });
 
-  it('keeps checked items out of the groups and in the cart tray', () => {
+  it('uses the full workspace layout without a 720px cap or side rail', () => {
+    setup(stocked);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('aside.shopping-rail')).toBeNull();
+    const scss = readFileSync(resolve(__dirname, 'shopping-list.component.scss'), 'utf8');
+    expect(scss).not.toContain('max-width: 720px');
+    expect(scss).not.toContain('shopping-rail');
+  });
+
+  it('shows a compact store filter toolbar with the remaining to-buy count', () => {
+    setup(stocked);
+    const el: HTMLElement = fixture.nativeElement;
+    const toolbar = el.querySelector('[data-testid="shopping-toolbar"]');
+    expect(toolbar).not.toBeNull();
+    expect(toolbar?.textContent).toContain('4 items left to buy');
+
+    component.storeFilter.set('Costco');
+    fixture.detectChanges();
+    expect(toolbar?.textContent).toContain('1 item left to buy');
+  });
+
+  it('arranges multiple store groups in a 2-column desktop grid and spans a single group full width', () => {
+    setup(stocked);
+    const el: HTMLElement = fixture.nativeElement;
+    const grid = el.querySelector('[data-testid="shopping-store-grid"]');
+    expect(grid?.classList.contains('lg:grid-cols-2')).toBe(true);
+    const sections = grid?.querySelectorAll('section[aria-labelledby]');
+    expect(sections?.length).toBe(3);
+    expect(sections?.[0].classList.contains('lg:col-span-2')).toBe(false);
+
+    component.storeFilter.set('Costco');
+    fixture.detectChanges();
+    const filteredSections = grid?.querySelectorAll('section[aria-labelledby]');
+    expect(filteredSections?.length).toBe(1);
+    expect(filteredSections?.[0].classList.contains('lg:col-span-2')).toBe(true);
+  });
+
+  it('keeps checked items out of store groups and lists them in the inline cart section', () => {
     setup(stocked);
     const el: HTMLElement = fixture.nativeElement;
     expect(
@@ -126,52 +168,138 @@ describe('ShoppingListComponent', () => {
         .flatMap((g) => g.items)
         .some((i) => i.checked),
     ).toBe(false);
-    expect(el.textContent).toContain('2 in cart');
-    expect(el.textContent).toContain('Eggs, Milk');
-    expect(el.querySelectorAll('section[aria-labelledby]').length).toBe(3);
+
+    const cartSection = el.querySelector('#shopping-cart-section');
+    expect(cartSection).not.toBeNull();
+    expect(cartSection?.textContent).toContain('In cart');
+    expect(cartSection?.textContent).toContain('Eggs');
+    expect(cartSection?.textContent).toContain('Milk');
+    expect(cartSection?.textContent).toContain('Trader Joes');
+    expect(cartSection?.textContent).toContain('Costco');
+    expect(el.querySelectorAll('section[aria-labelledby]').length).toBe(4);
   });
 
-  it('expands the cart tray to show checked rows that can be unchecked', () => {
+  it('omits redundant store name from cart row meta when filtered to a single store', () => {
+    setup(stocked);
+    component.storeFilter.set('Costco');
+    fixture.detectChanges();
+    const cartList = fixture.nativeElement.querySelector('#shopping-cart-items');
+    expect(cartList?.textContent).toContain('Milk');
+    expect(cartList?.textContent).not.toContain('Costco');
+  });
+
+  it('collapses and expands the inline cart section and unchecks items directly', async () => {
     setup(stocked);
     const el: HTMLElement = fixture.nativeElement;
-    const toggle = el.querySelector(
-      'button[aria-controls="shopping-cart-items"]',
-    ) as HTMLButtonElement;
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(el.querySelector<HTMLElement>('#shopping-cart-items')?.hidden).toBe(true);
-    toggle.click();
-    fixture.detectChanges();
+    const toggle = el.querySelector('#shopping-cart-toggle') as HTMLButtonElement;
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('#shopping-cart-items')).not.toBeNull();
+
     const box = el.querySelector(
       '#shopping-cart-items input[aria-label="Move Milk back to the list"]',
     ) as HTMLInputElement;
     box.click();
     expect(toggleItem).toHaveBeenCalledWith('5');
+
+    toggle.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#shopping-cart-items')).toBeNull();
   });
 
-  it('hides the tray when nothing is in the cart', () => {
-    setup([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })]);
-    expect(fixture.nativeElement.querySelector('button[aria-controls]')).toBeNull();
-  });
+  it('renders a pinned Restock action bar that jumps to the inline cart on click', () => {
+    setup(stocked);
+    component.cartExpanded.set(false);
+    fixture.detectChanges();
 
-  it('moves the cart into a sticky rail beside the list on wide screens', () => {
-    setup(stocked, false, true);
     const el: HTMLElement = fixture.nativeElement;
-    const rail = el.querySelector('aside.shopping-rail');
-    expect(rail).not.toBeNull();
-    expect(rail?.textContent).toContain('2 in cart');
-    expect(rail?.textContent).toContain('Eggs');
-    expect(rail?.textContent).toContain('Milk');
-    expect(rail?.querySelector('button')?.textContent).toContain('Restock');
-    expect(el.querySelector('button[aria-controls="shopping-cart-items"]')).toBeNull();
+    const dock = el.querySelector('[data-testid="shopping-cart-dock"]');
+    expect(dock).not.toBeNull();
+    expect(dock?.textContent).toContain('2 in cart');
+    expect(dock?.textContent).toContain('Ready for pantry');
+    expect(dock?.textContent).toContain('Restock');
+
+    const cartSection = el.querySelector('#shopping-cart-section') as HTMLElement;
+    const scrollIntoView = vi.fn();
+    cartSection.scrollIntoView = scrollIntoView;
+
+    const jumpBtn = dock?.querySelector(
+      'button[data-testid="shopping-cart-jump"]',
+    ) as HTMLButtonElement;
+    jumpBtn.click();
+    fixture.detectChanges();
+
+    expect(component.cartExpanded()).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalled();
   });
 
-  it('shows a quiet rail before anything is checked on wide screens', () => {
-    setup([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })], false, true);
-    const rail = fixture.nativeElement.querySelector('aside.shopping-rail') as HTMLElement | null;
-    expect(rail?.textContent).toContain('Nothing in the cart yet');
-    expect(rail?.textContent).toContain('Tick items off as you pick them up.');
-    expect(rail?.querySelector('button')).toBeNull();
+  it('shows the active store in the pinned Restock bar when filtered to one store', () => {
+    setup(stocked);
+    component.storeFilter.set('Costco');
+    fixture.detectChanges();
+
+    const dock = fixture.nativeElement.querySelector('[data-testid="shopping-cart-dock"]');
+    expect(dock?.textContent).toContain('1 in cart');
+    expect(dock?.textContent).toContain('From Costco · Ready for pantry');
+  });
+
+  it('clears all checked items after destructive confirmation when viewing all stores', async () => {
+    setup(stocked, false, true);
+    const clearBtn = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-cart-clear"]',
+    ) as HTMLButtonElement;
+    clearBtn.click();
+    await Promise.resolve();
+
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destructive: true,
+        title: 'Clear 2 in-cart items?',
+      }),
+    );
+    expect(clearChecked).toHaveBeenCalledOnce();
+    expect(clearCartItems).not.toHaveBeenCalled();
+  });
+
+  it('clears only the filtered store cart items when a store filter is active', async () => {
+    setup(stocked, false, true);
+    component.storeFilter.set('Trader Joes');
+    fixture.detectChanges();
+
+    const clearBtn = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-cart-clear"]',
+    ) as HTMLButtonElement;
+    clearBtn.click();
+    await Promise.resolve();
+
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destructive: true,
+        title: 'Clear 1 in-cart item?',
+      }),
+    );
+    expect(clearCartItems).toHaveBeenCalledWith(['6']);
+    expect(clearChecked).not.toHaveBeenCalled();
+  });
+
+  it('does not clear items when the confirmation dialog is dismissed', async () => {
+    setup(stocked, false, false);
+    const clearBtn = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-cart-clear"]',
+    ) as HTMLButtonElement;
+    clearBtn.click();
+    await Promise.resolve();
+
+    expect(clearChecked).not.toHaveBeenCalled();
+    expect(clearCartItems).not.toHaveBeenCalled();
+  });
+
+  it('hides the inline cart section and Restock bar when nothing is in the cart', () => {
+    setup([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })]);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('#shopping-cart-section')).toBeNull();
+    expect(el.querySelector('[data-testid="shopping-cart-dock"]')).toBeNull();
   });
 
   it('restocks everything without ids when all stores are shown', () => {
@@ -226,5 +354,23 @@ describe('ShoppingListComponent', () => {
   it('shows a busy skeleton while loading', () => {
     setup(stocked, true);
     expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('uses Angular motion triggers and reduced-motion fallbacks for rows, cart, and dock', () => {
+    setup(stocked);
+    const el: HTMLElement = fixture.nativeElement;
+    const rows = el.querySelectorAll('li.shopping-row');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0].classList.contains('active:scale-[0.985]')).toBe(true);
+    expect(rows[0].classList.contains('motion-reduce:transform-none')).toBe(true);
+
+    const dock = el.querySelector('[data-testid="shopping-cart-dock"]');
+    expect(dock?.classList.contains('transition-[box-shadow,background-color]')).toBe(true);
+    expect(dock?.classList.contains('motion-reduce:transition-none')).toBe(true);
+
+    const scss = readFileSync(resolve(__dirname, 'shopping-list.component.scss'), 'utf8');
+    expect(scss).not.toContain('@keyframes shoppingCartEnter');
+    expect(scss).not.toContain('@keyframes shoppingDockEnter');
+    expect(scss).not.toContain('@keyframes shoppingRowEnter');
   });
 });

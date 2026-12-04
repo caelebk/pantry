@@ -11,14 +11,14 @@
   "state": "populated list with checked and unchecked items",
   "fixture": "synthetic-kitchen-v1",
   "fixtureNow": "2026-10-03T12:00:00.000Z",
-  "revision": "cd6074abc0107030ae3b485e5d909774c8a2f9f2",
+  "revision": "a894b93861eb6a77d9292a47a6b63187ba1fbca8",
   "workingTreeDirty": true,
-  "trackedDiffSha256": "bb4fa7bba58ccce790a9d9b8e34e54067964aea80286bf870cb5087db8530b01",
-  "sourceTreeSha256": "550d1092e106d5406d8856cadace01b7fead8ba1bde64e5f7e8e150d4a928cd2",
+  "trackedDiffSha256": "3db173769f5c9d656ce34a191d26ddab0909690235c8b9f29af517a8697890cd",
+  "sourceTreeSha256": "481f051461b148c77d0caf2bf27080c3cfc028cabc8030ebc21c5b5cd9858025",
   "project": "chromium",
   "browserVersion": "143.0.7499.4",
   "platform": "darwin",
-  "capturedAt": "2026-10-04T01:29:31.837Z",
+  "capturedAt": "2026-12-02T10:44:22.255Z",
   "reducedMotion": true,
   "capture": "shopping-desktop-dark.png",
   "typography": {
@@ -28,6 +28,8 @@
     "lineHeight": "36px",
     "letterSpacing": "-0.75px"
   },
+  "innerScrollContainers": [],
+  "captureLimit": "The application scrolls inside a fixed-height shell. Full-page browser capture can omit content below the inner scroll viewport; inspect scroll-container metadata and exercise lower sections separately.",
   "horizontalOverflow": false,
   "observations": {
     "unexpectedRequests": [],
@@ -35,7 +37,13 @@
       "POST /api/v1/auth/refresh",
       "GET /api/v1/me/profile",
       "GET /api/v1/shopping-list",
-      "GET /api/v1/meal-plans"
+      "GET /api/v1/meal-plans",
+      "GET /api/v1/recipes",
+      "GET /api/v1/ingredient-items",
+      "GET /api/v1/units",
+      "GET /api/v1/locations",
+      "GET /api/v1/ingredients",
+      "GET /api/v1/ingredient-groups"
     ],
     "consoleErrors": [],
     "pageErrors": [],

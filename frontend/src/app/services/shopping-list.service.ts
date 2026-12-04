@@ -227,6 +227,23 @@ export class ShoppingListService {
       });
   }
 
+  clearCartItems(ids: string[]): void {
+    if (ids.length === 0) return;
+
+    const idSet = new Set(ids);
+    this.deleteItems(ids).subscribe({
+      next: () => {
+        this.itemsSignal.update((curr) => curr.filter((item) => !idSet.has(item.id)));
+        this.toastService.showInfo(
+          this.transloco.translate('shoppingList.toast.cleared', { count: ids.length }),
+        );
+      },
+      error: (err) => {
+        console.error('Failed to clear selected cart items:', err);
+      },
+    });
+  }
+
   restockCheckedItems(): void {
     const checkedItems = this.itemsSignal().filter((i) => i.checked);
     if (checkedItems.length === 0) {

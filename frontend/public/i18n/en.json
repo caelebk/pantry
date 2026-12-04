@@ -1200,7 +1200,9 @@
     "store": {
       "label": "Shopping at",
       "all": "All stores",
-      "none": "No store"
+      "none": "No store",
+      "remainingOne": "1 item left to buy",
+      "remainingMany": "{{count}} items left to buy"
     },
     "row": {
       "markBought": "Mark {{name}} as bought",
@@ -1208,9 +1210,19 @@
       "forRecipe": "For {{name}}"
     },
     "cart": {
+      "title": "In cart",
       "count": "{{count}} in cart",
-      "emptyTitle": "Nothing in the cart yet",
-      "emptyDescription": "Tick items off as you pick them up."
+      "ariaCount": "{{count}} items in cart",
+      "readyHint": "Ready for pantry",
+      "readyStoreHint": "From {{store}} · Ready for pantry",
+      "jumpToCart": "View items in cart",
+      "clear": "Clear",
+      "clearAria": "Clear checked items from cart",
+      "clearTitle": "Clear {{count}} in-cart items?",
+      "clearTitleOne": "Clear 1 in-cart item?",
+      "clearMessage": "They will be removed from your shopping list without adding them to your pantry.",
+      "clearConfirm": "Clear items",
+      "clearCancel": "Keep"
     }
   },
   "stores": {
