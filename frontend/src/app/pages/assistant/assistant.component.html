@@ -1,0 +1,292 @@
+<div class="page-layout assistant-page">
+  <!-- Page Header -->
+  <header class="page-header">
+    <div>
+      <h1 class="type-page-title text-surface-900 dark:text-white">
+        {{ 'assistant.title' | transloco }}
+      </h1>
+      <p class="type-body text-surface-600 dark:text-surface-400 mt-1">
+        {{ 'assistant.subtitle' | transloco }}
+      </p>
+    </div>
+
+    <div class="page-header__actions flex flex-wrap items-center gap-2.5">
+      @if (providers().length > 0) {
+        <p-select
+          [ngModel]="selectedProviderId()"
+          (ngModelChange)="selectedProviderId.set($event)"
+          [options]="providerOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'assistant.modelSelectPlaceholder' | transloco"
+          [ariaLabel]="'assistant.modelSelectAria' | transloco"
+          appendTo="body"
+          styleClass="w-full sm:w-56" />
+      }
+
+      <button
+        type="button"
+        (click)="showProviderDialog.set(true)"
+        class="btn-secondary inline-flex items-center gap-2">
+        <i class="pi pi-sliders-h text-sm" aria-hidden="true"></i>
+        <span>{{ 'assistant.endpointsBtn' | transloco }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="showMcpDialog.set(true)"
+        class="btn-secondary inline-flex items-center gap-2">
+        <i class="pi pi-key text-sm" aria-hidden="true"></i>
+        <span>{{ 'assistant.mcpBtn' | transloco }}</span>
+      </button>
+    </div>
+  </header>
+
+  @if (warningBanner()) {
+    <pantry-alert variant="warning">{{ warningBanner() }}</pantry-alert>
+  }
+
+  @if (!canWriteKitchen()) {
+    <pantry-alert variant="info">{{ 'assistant.viewerNote' | transloco }}</pantry-alert>
+  }
+
+  <!-- Main Ledger Workspace (Single cohesive surface, no nested cards) -->
+  <section
+    class="glass-card rounded-2xl border border-surface-200/80 dark:border-surface-800/80 overflow-hidden flex flex-col lg:flex-row assistant-shell">
+    <!-- Conversation History Rail -->
+    <aside
+      class="lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-surface-200 dark:border-surface-800 bg-surface-50/60 dark:bg-surface-900/40 flex flex-col">
+      <div
+        class="p-3 flex items-center justify-between gap-2 border-b border-surface-200/70 dark:border-surface-800/70">
+        <button
+          type="button"
+          (click)="startNewChat()"
+          class="btn-primary flex-1 inline-flex items-center justify-center gap-2">
+          <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+          <span>{{ 'assistant.newChat' | transloco }}</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="mobileHistoryOpen.set(!mobileHistoryOpen())"
+          [attr.aria-expanded]="mobileHistoryOpen()"
+          [attr.aria-label]="'assistant.historyBtn' | transloco"
+          class="btn-icon lg:hidden">
+          <i class="pi pi-history" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div
+        [class.hidden]="!mobileHistoryOpen()"
+        class="lg:block flex-1 overflow-y-auto p-2 space-y-1 max-h-56 lg:max-h-none">
+        <p class="px-2.5 py-1.5 type-meta text-surface-500 dark:text-surface-400">
+          {{ 'assistant.conversationsTitle' | transloco }}
+        </p>
+
+        @if (conversations().length === 0) {
+          <p class="px-2.5 py-3 type-meta text-surface-500 dark:text-surface-400">
+            {{ 'assistant.noConversations' | transloco }}
+          </p>
+        } @else {
+          @for (conv of conversations(); track conv.id) {
+            <div
+              class="group flex items-center gap-1 rounded-xl transition-colors"
+              [class.bg-primary-500/10]="activeConversationId() === conv.id"
+              [class.hover:bg-surface-200/60]="activeConversationId() !== conv.id"
+              [class.dark:hover:bg-surface-800/60]="activeConversationId() !== conv.id">
+              <button
+                type="button"
+                (click)="selectConversation(conv)"
+                class="min-h-[42px] flex-1 min-w-0 px-2.5 py-2 text-left type-label truncate cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-xl"
+                [class.text-primary-700]="activeConversationId() === conv.id"
+                [class.dark:text-primary-300]="activeConversationId() === conv.id"
+                [class.text-surface-700]="activeConversationId() !== conv.id"
+                [class.dark:text-surface-300]="activeConversationId() !== conv.id">
+                {{ conv.title }}
+              </button>
+              <button
+                type="button"
+                (click)="deleteConversation($event, conv)"
+                [attr.aria-label]="'assistant.deleteConversationAria' | transloco"
+                class="btn-icon opacity-70 hover:opacity-100 shrink-0">
+                <i class="pi pi-trash text-xs" aria-hidden="true"></i>
+              </button>
+            </div>
+          }
+        }
+      </div>
+    </aside>
+
+    <!-- Chat Ledger & Composer -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Message Stream -->
+      <div #messageScroll class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 assistant-messages">
+        @if (loadingWorkspace() || loadingConversation()) {
+          <div class="py-12 flex justify-center">
+            <pantry-spinner size="md" />
+          </div>
+        } @else if (providers().length === 0) {
+          <pantry-empty-state
+            variant="plain"
+            icon="pi pi-sliders-h"
+            [title]="'assistant.emptyNoProviderTitle' | transloco"
+            [description]="'assistant.emptyNoProviderDesc' | transloco"
+            [actionText]="
+              isKitchenOwner() ? ('assistant.emptyNoProviderAction' | transloco) : undefined
+            "
+            actionIcon="pi pi-plus"
+            (actionClick)="showProviderDialog.set(true)" />
+        } @else if (turns().length === 0) {
+          <div class="py-6 sm:py-10 flex flex-col items-center text-center space-y-6">
+            <pantry-empty-state
+              variant="plain"
+              icon="pi pi-sparkles"
+              [title]="'assistant.emptyReadyTitle' | transloco"
+              [description]="'assistant.emptyReadyDesc' | transloco" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-2xl">
+              @for (promptKey of quickPromptKeys; track promptKey) {
+                <button
+                  type="button"
+                  (click)="sendQuickPrompt(promptKey)"
+                  class="min-h-[42px] px-4 py-3 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900/70 hover:border-primary-500/50 hover:bg-surface-50 dark:hover:bg-surface-800/80 text-left type-body text-surface-700 dark:text-surface-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                  {{ promptKey | transloco }}
+                </button>
+              }
+            </div>
+          </div>
+        } @else {
+          @for (turn of turns(); track turn.id) {
+            <article
+              class="flex flex-col gap-2"
+              [class.items-end]="turn.role === 'user'"
+              [class.items-start]="turn.role === 'assistant'">
+              <span class="type-meta text-surface-500 dark:text-surface-400 px-1">
+                {{
+                  (turn.role === 'user' ? 'assistant.youLabel' : 'assistant.assistantLabel')
+                    | transloco
+                }}
+              </span>
+
+              @if (turn.role === 'user') {
+                <div
+                  class="px-4 py-3 rounded-2xl bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-sm text-surface-900 dark:text-surface-100 max-w-[min(85%,62ch)] whitespace-pre-wrap break-words">
+                  {{ turn.content }}
+                </div>
+              } @else {
+                <div class="w-full space-y-2.5">
+                  @if (turn.tools.length > 0) {
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (tool of turn.tools; track tool.toolCallId) {
+                        <pantry-badge
+                          [variant]="
+                            tool.status === 'error'
+                              ? 'expired'
+                              : tool.status === 'done'
+                                ? 'fresh'
+                                : 'neutral'
+                          ">
+                          {{ tool.summary }}
+                        </pantry-badge>
+                      }
+                    </div>
+                  }
+
+                  @if (turn.content) {
+                    <div
+                      class="px-4 py-3.5 rounded-2xl bg-white dark:bg-surface-900/80 border border-surface-200/90 dark:border-surface-800">
+                      <pantry-safe-markdown [content]="turn.content" />
+                    </div>
+                  } @else if (streaming()) {
+                    <div
+                      class="flex items-center gap-2.5 px-1 py-2 text-surface-500 dark:text-surface-400">
+                      <pantry-spinner size="sm" />
+                      <span class="type-meta">{{ 'assistant.thinking' | transloco }}</span>
+                    </div>
+                  }
+                </div>
+              }
+            </article>
+          }
+
+          <!-- Pending Destructive Tool Approval Bar -->
+          @for (pending of pendingApprovals(); track pending.id) {
+            <div
+              class="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <p class="type-label text-amber-800 dark:text-amber-300">
+                  {{ 'assistant.approvalTitle' | transloco }}: {{ pending.summary }}
+                </p>
+                <p class="type-meta text-surface-600 dark:text-surface-300">
+                  {{ 'assistant.approvalDesc' | transloco }}
+                </p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  (click)="decidePendingTool(pending, 'deny')"
+                  [disabled]="streaming()"
+                  class="btn-secondary">
+                  {{ 'assistant.denyBtn' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  (click)="decidePendingTool(pending, 'approve')"
+                  [disabled]="streaming()"
+                  class="btn-primary">
+                  {{ 'assistant.approveBtn' | transloco }}
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- Sticky Composer Bar -->
+      <div
+        class="p-3 sm:p-4 border-t border-surface-200 dark:border-surface-800 bg-surface-50/70 dark:bg-surface-900/60">
+        <div class="flex items-end gap-2.5">
+          <textarea
+            rows="1"
+            [ngModel]="draftMessage()"
+            (ngModelChange)="draftMessage.set($event)"
+            (keydown)="onComposerKeydown($event)"
+            [disabled]="streaming()"
+            [placeholder]="'assistant.composerPlaceholder' | transloco"
+            [attr.aria-label]="'assistant.composerAria' | transloco"
+            class="flex-1 min-h-[42px] max-h-36 px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-950 border border-surface-200 dark:border-surface-700 text-sm text-surface-900 dark:text-surface-100 placeholder:text-surface-500 dark:placeholder:text-surface-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 focus-visible:border-primary-500 resize-y"></textarea>
+
+          @if (streaming()) {
+            <button
+              type="button"
+              (click)="stopStreaming()"
+              class="btn-danger shrink-0 inline-flex items-center gap-2">
+              <i class="pi pi-stop-circle text-sm" aria-hidden="true"></i>
+              <span>{{ 'assistant.stopBtn' | transloco }}</span>
+            </button>
+          } @else {
+            <button
+              type="button"
+              (click)="sendMessage()"
+              [disabled]="!draftMessage().trim()"
+              class="btn-primary shrink-0 inline-flex items-center gap-2">
+              <i class="pi pi-send text-sm" aria-hidden="true"></i>
+              <span>{{ 'assistant.sendBtn' | transloco }}</span>
+            </button>
+          }
+        </div>
+        <p class="mt-1.5 type-meta text-surface-500 dark:text-surface-400">
+          {{ 'assistant.composerHint' | transloco }}
+        </p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<pantry-provider-settings-dialog
+  [(visible)]="showProviderDialog"
+  [providers]="providers()"
+  [canManage]="isKitchenOwner()"
+  (changed)="reloadProviders()" />
+
+<pantry-mcp-tokens-dialog [(visible)]="showMcpDialog" [canWrite]="canWriteKitchen()" />

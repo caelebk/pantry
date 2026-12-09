@@ -103,6 +103,8 @@ export class BreadcrumbsComponent implements OnInit {
       else if (collection === 'stores') add('breadcrumbs.stores');
       else if (collection === 'restock') add('breadcrumbs.restock');
       else if (entity === 'edit') add('breadcrumbs.editShoppingItem');
+    } else if (section === 'assistant') {
+      add('nav.assistant');
     } else if (section === 'design-system') {
       add('breadcrumbs.designSystem');
     }

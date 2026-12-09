@@ -51,6 +51,10 @@ export class RecipeService {
       .pipe(mapResponseData<Recipe>());
   }
 
+  invalidateCache(): void {
+    this.clearCache();
+  }
+
   private clearCache(): void {
     this.recipesCache$ = undefined;
     this.availableRecipesCache$ = undefined;

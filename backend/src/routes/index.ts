@@ -19,6 +19,9 @@ import stores from './stores.routes.ts';
 import units from './units.routes.ts';
 import { authRoutes } from './auth.routes.ts';
 import { kitchenRoutes } from './kitchen.routes.ts';
+import { apiTokenRoutes } from './api-tokens.routes.ts';
+import { mcpRoutes } from './mcp.routes.ts';
+import { aiRoutes } from './ai.routes.ts';
 
 const api = new Hono();
 const v1 = new Hono();
@@ -26,6 +29,9 @@ const v1 = new Hono();
 // Auth & Kitchen routes
 v1.route('/auth', authRoutes);
 v1.route('/kitchens', kitchenRoutes);
+v1.route('/tokens', apiTokenRoutes);
+v1.route('/mcp', mcpRoutes);
+v1.route('/ai', aiRoutes);
 v1.route('/', authRoutes); // Exposes /me/profile, /me/password, /me/sessions under /v1/me/*
 
 // Domain route modules

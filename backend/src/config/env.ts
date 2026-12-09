@@ -35,4 +35,9 @@ export const config = {
     expiresIn: Deno.env.get('JWT_EXPIRES_IN') || '15m',
     expiresInSeconds: Number(Deno.env.get('JWT_EXPIRES_IN_SECONDS')) || 900,
   },
+  ai: {
+    // Independent from JWT_SECRET so rotating JWT_SECRET never corrupts encrypted API keys.
+    encryptionKey: Deno.env.get('AI_ENCRYPTION_KEY') ||
+      (env === 'production' ? '' : 'pantry-dev-ai-encryption-key-local-only-32b'),
+  },
 } as const;

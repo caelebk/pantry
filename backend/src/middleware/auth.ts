@@ -3,12 +3,16 @@ import { JWTPayload, verifyAccessToken } from '../utils/crypto.ts';
 import { errorResponse } from '../utils/response.ts';
 import { config } from '../config/env.ts';
 import { getDB } from '../db/client.ts';
+import { ApiTokenScope } from '../models/data-models/ai.model.ts';
+import { apiTokenService, PAT_PREFIX } from '../services/api-token.service.ts';
 import { applyTestAuthIdentity, isAuthExemptPath, TEST_AUTH_ENABLED } from './test-auth.ts';
 
 export type AuthContextVars = {
   user: JWTPayload;
   activeKitchenId?: string;
   kitchenRole?: 'owner' | 'editor' | 'viewer';
+  authType?: 'jwt' | 'pat';
+  tokenScope?: ApiTokenScope;
 };
 
 export async function authMiddleware(c: Context<{ Variables: AuthContextVars }>, next: Next) {
@@ -28,9 +32,50 @@ export async function authMiddleware(c: Context<{ Variables: AuthContextVars }>,
   }
 
   const token = authHeader.substring(7).trim();
+
+  // Scoped Kitchen Personal Access Token (PAT) path — restricted strictly to /api/v1/mcp
+  if (token.startsWith(PAT_PREFIX)) {
+    const isMcpPath = c.req.path === '/api/v1/mcp' || c.req.path.startsWith('/api/v1/mcp/');
+    if (!isMcpPath) {
+      return c.json(
+        errorResponse('Access Denied: Personal Access Tokens are only valid on /api/v1/mcp.'),
+        403,
+      );
+    }
+
+    const identity = await apiTokenService.verifyToken(token);
+    if (!identity) {
+      return c.json(errorResponse('Invalid, expired, or revoked API token.'), 401);
+    }
+
+    const requestedKitchenHeader = c.req.header('X-Kitchen-Id');
+    if (requestedKitchenHeader && requestedKitchenHeader !== identity.kitchenId) {
+      return c.json(
+        errorResponse('Access Denied: This API token is pinned to a different kitchen workspace.'),
+        403,
+      );
+    }
+
+    c.set('user', {
+      userId: identity.userId,
+      email: identity.email,
+      // Never elevate a PAT via globalRole='admin'; kitchenRole + tokenScope govern access
+      globalRole: 'user',
+      primaryKitchenId: identity.kitchenId,
+    });
+    c.set('activeKitchenId', identity.kitchenId);
+    c.set('kitchenRole', identity.kitchenRole);
+    c.set('authType', 'pat');
+    c.set('tokenScope', identity.scope);
+
+    await next();
+    return;
+  }
+
   try {
     const payload = await verifyAccessToken(token, config.jwt.secret);
     c.set('user', payload);
+    c.set('authType', 'jwt');
 
     // Extract requested active kitchen header or fallback to user's primary kitchen
     const requestedKitchenId = c.req.header('X-Kitchen-Id') || payload.primaryKitchenId;

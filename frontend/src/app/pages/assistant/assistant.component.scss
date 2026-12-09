@@ -1,0 +1,8 @@
+.assistant-shell {
+  min-height: clamp(460px, 68dvh, 760px);
+}
+
+.assistant-messages {
+  max-height: clamp(360px, 58dvh, 640px);
+  scrollbar-width: thin;
+}
