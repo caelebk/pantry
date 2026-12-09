@@ -268,6 +268,7 @@ export class SidebarComponent implements OnDestroy {
   readonly isRecipesActive = computed(() => this.activeUrl().startsWith('/recipes'));
   readonly isShoppingListActive = computed(() => this.activeUrl().startsWith('/shopping-list'));
   readonly isMealPlannerActive = computed(() => this.activeUrl().startsWith('/meal-planner'));
+  readonly isAssistantActive = computed(() => this.activeUrl().startsWith('/assistant'));
   readonly isProfileActive = computed(() => this.activeUrl().startsWith('/profile'));
 
   toggleCollapse(): void {

@@ -5,4 +5,5 @@ export enum Tab {
   Recipes = 'recipes',
   ShoppingList = 'shopping-list',
   MealPlanner = 'meal-planner',
+  Assistant = 'assistant',
 }

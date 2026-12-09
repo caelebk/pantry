@@ -39,6 +39,11 @@ const ALLOWED_LITERALS = {
   'src/app/components/skillet-icon/skillet-icon.component.ts': ['skillet'],
 };
 
+/** Files that render only caller-supplied dynamic content with zero static UI copy. */
+const DYNAMIC_CONTENT_COMPONENTS = new Set([
+  'src/app/pages/assistant/components/safe-markdown.component.ts',
+]);
+
 /**
  * file -> reason (known i18n debt; do NOT add new entries without a migration plan)
  */
@@ -198,7 +203,12 @@ for (const root of ROOTS) {
       templatesOf(file, content).some(
         ({ html }) => /\{\{/.test(html) || findFileLiterals(file, content).length > 0,
       );
-    if (hasText && !content.includes('transloco') && !I18N_DEBT[rel]) {
+    if (
+      hasText &&
+      !content.includes('transloco') &&
+      !I18N_DEBT[rel] &&
+      !DYNAMIC_CONTENT_COMPONENTS.has(rel)
+    ) {
       violations.push(
         `${rel} — no Transloco usage found. Add translation keys from public/i18n/en.json.`,
       );

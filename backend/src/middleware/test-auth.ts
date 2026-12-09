@@ -29,4 +29,5 @@ export function applyTestAuthIdentity(
   });
   c.set('activeKitchenId', c.req.header('X-Kitchen-Id') || 'test-kitchen-id');
   c.set('kitchenRole', 'owner');
+  c.set('authType', 'jwt');
 }

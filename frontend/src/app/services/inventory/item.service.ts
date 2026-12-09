@@ -159,6 +159,10 @@ export class ItemService {
       );
   }
 
+  invalidateCache(): void {
+    this.clearIngredientItemsCache();
+  }
+
   private clearIngredientItemsCache(): void {
     this.ingredientItemsCache$ = undefined;
   }

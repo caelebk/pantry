@@ -23,7 +23,7 @@ export const routes: Routes = [
   {
     path: 'profile',
     canActivate: [authGuard],
-    data: { animation: 'ProfilePage', depth: 0, tabOrder: 5 },
+    data: { animation: 'ProfilePage', depth: 0, tabOrder: 6 },
     loadComponent: () =>
       import('./pages/profile/profile.component').then((m) => m.ProfileComponent),
   },
@@ -252,11 +252,20 @@ export const routes: Routes = [
   },
   { path: 'meal-planner/add', redirectTo: 'meal-planner/new', pathMatch: 'full' },
 
+  // AI Assistant Route (Protected)
+  {
+    path: Tab.Assistant,
+    canActivate: [authGuard],
+    data: { animation: 'AssistantPage', depth: 0, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/assistant/assistant.component').then((m) => m.AssistantComponent),
+  },
+
   // Dev-only component gallery (living documentation of the design system)
   {
     path: 'design-system',
     canActivate: [devOnlyGuard],
-    data: { animation: 'DesignSystemPage', depth: 0, tabOrder: 6 },
+    data: { animation: 'DesignSystemPage', depth: 0, tabOrder: 7 },
     loadComponent: () =>
       import('./pages/design-system/design-system-page.component').then(
         (m) => m.DesignSystemPageComponent,

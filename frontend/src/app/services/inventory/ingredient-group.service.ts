@@ -66,6 +66,10 @@ export class IngredientGroupService {
     );
   }
 
+  invalidateCache(): void {
+    this.groupsCache$ = undefined;
+  }
+
   deleteIngredientGroup(id: number): Observable<boolean> {
     return this.http.delete<ApiResponse<boolean>>(`${this.apiUrl}/${id}`).pipe(
       mapResponseData<boolean>(),
