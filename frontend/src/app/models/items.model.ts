@@ -13,6 +13,8 @@ export interface IngredientItem {
   expirationDate?: Date;
   location: Location;
   notes: string;
+  photoId?: string | null;
+  photoUrl?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
   createdBy?: UserAudit;
@@ -30,6 +32,8 @@ export interface IngredientItemDTO {
   expirationDate?: string | null;
   locationId: number;
   notes?: string;
+  photoId?: string | null;
+  photoUrl?: string | null;
   createdAt?: string;
   updatedAt?: string;
   createdBy?: UserAudit;
@@ -46,6 +50,7 @@ export interface UpdateIngredientItemDTO {
   expirationDate?: string | null;
   locationId?: number;
   notes?: string;
+  photoId?: string | null;
 }
 
 // Legacy Aliases

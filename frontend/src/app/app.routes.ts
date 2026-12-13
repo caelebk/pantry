@@ -18,6 +18,23 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/auth/signup/signup.component').then((m) => m.SignupComponent),
   },
+  {
+    path: 'auth/forgot-password',
+    canActivate: [guestGuard],
+    data: { animation: 'ForgotPasswordPage', depth: 1, tabOrder: 0 },
+    loadComponent: () =>
+      import('./pages/auth/forgot-password/forgot-password.component').then(
+        (m) => m.ForgotPasswordComponent,
+      ),
+  },
+  {
+    path: 'auth/reset-password',
+    data: { animation: 'ResetPasswordPage', depth: 2, tabOrder: 0 },
+    loadComponent: () =>
+      import('./pages/auth/reset-password/reset-password.component').then(
+        (m) => m.ResetPasswordComponent,
+      ),
+  },
 
   // Protected App Routes (Require authentication via authGuard)
   {
@@ -175,6 +192,15 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/recipes/recipe-detail/recipe-detail.component').then(
         (m) => m.RecipeDetailComponent,
+      ),
+  },
+  {
+    path: 'recipes/:id/cook',
+    canActivate: [authGuard],
+    data: { animation: 'CookingModePage', depth: 2, tabOrder: 2 },
+    loadComponent: () =>
+      import('./pages/recipes/cooking-mode/cooking-mode.component').then(
+        (m) => m.CookingModeComponent,
       ),
   },
   {

@@ -1,5 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
@@ -15,10 +22,13 @@ import { IngredientService } from '../../services/inventory/ingredient.service';
 import { ItemService } from '../../services/inventory/item.service';
 import { UnitService } from '../../services/inventory/unit.service';
 import { RecipeService } from '../../services/recipe.service';
+import { ImportRecipeDialogComponent } from './recipe-components/import-recipe-dialog/import-recipe-dialog.component';
 import { RecipeCardComponent } from './recipe-components/recipe-card/recipe-card.component';
+import { resolveRecipeRanking } from './recipe-ranking';
 
 export type RecipeSortOption =
   | 'availability'
+  | 'use_it_up'
   | 'priority'
   | 'time-asc'
   | 'time-desc'
@@ -28,8 +38,6 @@ export type RecipeSortOption =
 
 export type AvailabilityFilterOption = 'all' | 'makeable' | 'partial';
 export type DifficultyFilterOption = 'all' | 'easy' | 'medium' | 'hard';
-
-import { ChangeDetectionStrategy } from '@angular/core';
 
 import {
   EmptyStateComponent,
@@ -47,6 +55,7 @@ import { listItemMotion } from '@utility/animationUtility/animations';
     TranslocoModule,
     FormsModule,
     RecipeCardComponent,
+    ImportRecipeDialogComponent,
     SelectModule,
     SkeletonComponent,
     SearchInputComponent,
@@ -96,6 +105,7 @@ export class RecipesComponent {
   private filteredRecipesCache: Recipe[] | null = null;
   private filteredRecipesCacheKey = '';
   private filteredRecipesCacheSource: Recipe[] | null = null;
+  private filteredRecipesCacheItems: Item[] | null = null;
 
   // Filter & Sort Controls
   searchQuery = '';
@@ -112,7 +122,7 @@ export class RecipesComponent {
 
   sortOptions: { label: string; value: RecipeSortOption }[] = [
     { label: 'recipes.browse.mostAvailable', value: 'availability' },
-    { label: 'recipes.browse.useSoon', value: 'priority' },
+    { label: 'recipes.browse.useItUp', value: 'use_it_up' },
     { label: 'recipes.browse.quickest', value: 'time-asc' },
     { label: 'recipes.browse.longest', value: 'time-desc' },
     { label: 'recipes.browse.easyFirst', value: 'difficulty-asc' },
@@ -182,45 +192,13 @@ export class RecipesComponent {
     minDays: number;
     expiringCount: number;
   } {
-    if (!recipe.ingredients || recipe.ingredients.length === 0) {
-      return { score: 0, minDays: 999, expiringCount: 0 };
-    }
-
-    const now = new Date();
-    let minDays = 999;
-    let expiringCount = 0;
-    let scoreSum = 0;
-
-    for (const ing of recipe.ingredients) {
-      const matchingItems = this.pantryItems.filter(
-        (item) => item.ingredientId === ing.ingredientId && item.expirationDate,
-      );
-
-      for (const item of matchingItems) {
-        if (!item.expirationDate) continue;
-        const exp = new Date(item.expirationDate);
-        const diffMs = exp.getTime() - now.getTime();
-        const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-
-        if (days <= 7) {
-          expiringCount++;
-          if (days < minDays) {
-            minDays = days;
-          }
-          const itemScore = Math.max(10, 100 - Math.max(0, days) * 10);
-          scoreSum += itemScore;
-        }
-      }
-    }
-
-    if (expiringCount === 0) {
-      return { score: 0, minDays: 999, expiringCount: 0 };
-    }
-
-    const urgencyWeight = Math.max(0, 14 - Math.max(0, minDays)) * 100;
-    const totalScore = urgencyWeight + scoreSum;
-
-    return { score: totalScore, minDays, expiringCount };
+    const percentage = this.getRecipeAvailability(recipe).percentage;
+    const metrics = resolveRecipeRanking(recipe, this.pantryItems, percentage);
+    return {
+      score: metrics.useItUpScore,
+      minDays: metrics.soonestExpiringDays ?? 999,
+      expiringCount: metrics.expiringMatchCount,
+    };
   }
 
   getDifficultyValue(recipe: Recipe): number {
@@ -246,6 +224,7 @@ export class RecipesComponent {
     ].join('|');
     if (
       this.filteredRecipesCacheSource === this.recipes &&
+      this.filteredRecipesCacheItems === this.pantryItems &&
       this.filteredRecipesCacheKey === cacheKey
     ) {
       return this.filteredRecipesCache || [];
@@ -293,10 +272,15 @@ export class RecipesComponent {
     // 5. Sorting
     const sorted = list.sort((a, b) => {
       switch (this.sortBy) {
+        case 'use_it_up':
         case 'priority': {
-          const scoreA = this.getRecipePriorityScore(a).score;
-          const scoreB = this.getRecipePriorityScore(b).score;
-          if (scoreB !== scoreA) return scoreB - scoreA;
+          const rankA = this.getRecipePriorityScore(a);
+          const rankB = this.getRecipePriorityScore(b);
+          if (rankB.score !== rankA.score) return rankB.score - rankA.score;
+          if (rankB.expiringCount !== rankA.expiringCount) {
+            return rankB.expiringCount - rankA.expiringCount;
+          }
+          if (rankA.minDays !== rankB.minDays) return rankA.minDays - rankB.minDays;
           const availA = this.getRecipeAvailability(a).isFullyMakeable ? 1 : 0;
           const availB = this.getRecipeAvailability(b).isFullyMakeable ? 1 : 0;
           if (availB !== availA) return availB - availA;
@@ -343,9 +327,14 @@ export class RecipesComponent {
       }
     });
     this.filteredRecipesCacheSource = this.recipes;
+    this.filteredRecipesCacheItems = this.pantryItems;
     this.filteredRecipesCacheKey = cacheKey;
     this.filteredRecipesCache = sorted;
     return sorted;
+  }
+
+  toggleUseItUpSort(): void {
+    this.sortBy = this.sortBy === 'use_it_up' ? 'availability' : 'use_it_up';
   }
 
   get hasActiveFilters(): boolean {
@@ -370,7 +359,13 @@ export class RecipesComponent {
     this.availabilityFilter = mode;
   }
 
+  readonly displayImportDialog = signal<boolean>(false);
+
   goToCreateRecipe(): void {
     this.router.navigate(['/recipes/new']);
+  }
+
+  openImportDialog(): void {
+    this.displayImportDialog.set(true);
   }
 }

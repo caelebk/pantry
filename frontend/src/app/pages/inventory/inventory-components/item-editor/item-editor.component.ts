@@ -3,8 +3,15 @@ import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
 import { Location } from '@models/location.model';
+import { PhotoSelectionChange } from '@models/media.model';
 import { Unit } from '@models/unit.model';
-import { AlertComponent, CardComponent, FormFieldComponent, SpinnerComponent } from '@ui';
+import {
+  AlertComponent,
+  CardComponent,
+  FormFieldComponent,
+  PhotoPickerComponent,
+  SpinnerComponent,
+} from '@ui';
 import { ItemFormControls } from '@utility/itemUtility/ItemFormUtility';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -21,6 +28,7 @@ import { TextareaModule } from 'primeng/textarea';
     AlertComponent,
     CardComponent,
     FormFieldComponent,
+    PhotoPickerComponent,
     SpinnerComponent,
     DatePickerModule,
     InputNumberModule,
@@ -57,6 +65,14 @@ export class ItemEditorComponent {
     control.setValue(date);
     control.markAsDirty();
     control.markAsTouched();
+  }
+
+  onPhotoChange(change: PhotoSelectionChange): void {
+    this.form().patchValue({
+      photoId: change.photoId,
+      photoUrl: change.photoUrl,
+    });
+    this.form().markAsDirty();
   }
 
   onSubmit(): void {

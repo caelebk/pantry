@@ -14,14 +14,20 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { ShoppingItem } from '@models/shopping-list.model';
+import { Store } from '@models/store.model';
 import { MealPlannerService } from '@services/meal-planner.service';
+import { ShoppingListOfflineService } from '@services/shopping-list-offline.service';
 import { ShoppingListService } from '@services/shopping-list.service';
+import { StoreService } from '@services/store.service';
 import { MenuItem } from 'primeng/api';
 import { CheckboxModule } from 'primeng/checkbox';
 import { MenuModule } from 'primeng/menu';
 import { SelectModule } from 'primeng/select';
+import { catchError, of } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 
 import {
+  AlertComponent,
   BadgeComponent,
   CardSurfaceDirective,
   ConfirmDialogService,
@@ -37,16 +43,26 @@ import {
 
 const ALL_STORES = 'all';
 const NO_STORE = '__no_store__';
+const UNGROUPED = '__ungrouped__';
 
 interface StoreOption {
   value: string;
   label: string;
 }
 
-interface StoreGroup {
+export interface AisleSection {
   key: string;
+  groupId: string | null;
   name: string | null;
   items: ShoppingItem[];
+}
+
+export interface StoreGroup {
+  key: string;
+  storeId: string | null;
+  name: string | null;
+  items: ShoppingItem[];
+  aisleSections: AisleSection[];
 }
 
 const storeKey = (item: ShoppingItem): string => item.storeName?.trim() || NO_STORE;
@@ -64,6 +80,7 @@ const compareByName = (a: ShoppingItem, b: ShoppingItem): number => a.name.local
     CheckboxModule,
     MenuModule,
     SelectModule,
+    AlertComponent,
     BadgeComponent,
     CardSurfaceDirective,
     EmptyStateComponent,
@@ -79,6 +96,9 @@ export class ShoppingListComponent {
   private readonly router = inject(Router);
   readonly shoppingListService = inject(ShoppingListService);
   readonly mealPlannerService = inject(MealPlannerService);
+  readonly offlineService = inject(ShoppingListOfflineService);
+  private readonly storeService = inject(StoreService);
+  private readonly authService = inject(AuthService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
   private readonly lang = toSignal(this.transloco.langChanges$);
@@ -87,6 +107,10 @@ export class ShoppingListComponent {
   readonly cartExpanded = signal(true);
   readonly cartDockPinned = signal(false);
   readonly menuOpen = signal(false);
+
+  private readonly storesList = signal<Store[]>([]);
+  private readonly storeGroupOrders = signal<Record<string, string[]>>({});
+  private readonly requestedOrderStoreIds = new Set<string>();
 
   private readonly cartSection = viewChild<ElementRef<HTMLElement>>('cartSection');
   private readonly cartToggle = viewChild<ElementRef<HTMLButtonElement>>('cartToggle');
@@ -138,19 +162,51 @@ export class ShoppingListComponent {
   });
 
   readonly toBuyGroups = computed<StoreGroup[]>(() => {
+    const storesByName = new Map(
+      this.storesList().map((store) => [store.name.trim().toLocaleLowerCase(), store.id]),
+    );
+    const orders = this.storeGroupOrders();
     const groups = new Map<string, StoreGroup>();
+
     for (const item of this.itemsInFilter().filter((i) => !i.checked)) {
       const key = storeKey(item);
-      const group = groups.get(key) ?? {
-        key,
-        name: key === NO_STORE ? null : key,
-        items: [],
-      };
+      let group = groups.get(key);
+      if (!group) {
+        const resolvedStoreId =
+          key === NO_STORE
+            ? null
+            : (item.storeId ?? storesByName.get(key.toLocaleLowerCase()) ?? null);
+        group = {
+          key,
+          storeId: resolvedStoreId,
+          name: key === NO_STORE ? null : key,
+          items: [],
+          aisleSections: [],
+        };
+        groups.set(key, group);
+      } else if (!group.storeId && item.storeId) {
+        group.storeId = item.storeId;
+      }
       group.items.push(item);
-      groups.set(key, group);
     }
+
     return [...groups.values()]
-      .map((group) => ({ ...group, items: [...group.items].sort(compareByName) }))
+      .map((group) => {
+        const savedOrder = group.storeId ? (orders[group.storeId] ?? []) : [];
+        if (savedOrder.length > 0) {
+          const aisleSections = this.buildAisleSections(group.items, savedOrder);
+          return {
+            ...group,
+            aisleSections,
+            items: aisleSections.flatMap((section) => section.items),
+          };
+        }
+        return {
+          ...group,
+          aisleSections: [],
+          items: [...group.items].sort(compareByName),
+        };
+      })
       .sort((a, b) => {
         if (a.name === null) return 1;
         if (b.name === null) return -1;
@@ -187,6 +243,110 @@ export class ShoppingListComponent {
       observer.observe(sentinel);
       onCleanup(() => observer.disconnect());
     });
+
+    // Reset cached store metadata when kitchen changes and load active kitchen stores
+    effect(() => {
+      this.authService.activeKitchen();
+      this.requestedOrderStoreIds.clear();
+      this.storeGroupOrders.set({});
+      this.loadStores();
+    });
+
+    // Fetch saved aisle order lazily for stores present on the shopping list
+    effect(() => {
+      const storeIds = new Set<string>();
+      const storesByName = new Map(
+        this.storesList().map((store) => [store.name.trim().toLocaleLowerCase(), store.id]),
+      );
+      for (const item of this.shoppingListService.items()) {
+        if (item.storeId) {
+          storeIds.add(item.storeId);
+        } else if (item.storeName?.trim()) {
+          const matchedId = storesByName.get(item.storeName.trim().toLocaleLowerCase());
+          if (matchedId) storeIds.add(matchedId);
+        }
+      }
+      for (const storeId of storeIds) {
+        this.ensureStoreGroupOrderLoaded(storeId);
+      }
+    });
+
+    // Live household sync via authenticated SSE while page is mounted and online
+    effect((onCleanup) => {
+      const kitchen = this.authService.activeKitchen();
+      const online = this.offlineService.isOnline();
+      if (!kitchen || !online) return;
+      const disconnect = this.shoppingListService.connectStream?.();
+      onCleanup(() => disconnect?.());
+    });
+  }
+
+  private loadStores(): void {
+    if (typeof this.storeService?.getStores !== 'function') return;
+    this.storeService
+      .getStores()
+      .pipe(catchError(() => of([] as Store[])))
+      .subscribe((stores) => {
+        this.storesList.set(stores);
+      });
+  }
+
+  private ensureStoreGroupOrderLoaded(storeId: string): void {
+    if (
+      !storeId ||
+      this.requestedOrderStoreIds.has(storeId) ||
+      typeof this.storeService?.getGroupOrder !== 'function'
+    ) {
+      return;
+    }
+    this.requestedOrderStoreIds.add(storeId);
+    this.storeService
+      .getGroupOrder(storeId)
+      .pipe(catchError(() => of([] as string[])))
+      .subscribe((order) => {
+        this.storeGroupOrders.update((curr) => ({ ...curr, [storeId]: order }));
+      });
+  }
+
+  private buildAisleSections(items: ShoppingItem[], savedOrder: string[]): AisleSection[] {
+    const sections = new Map<string, AisleSection>();
+
+    for (const item of items) {
+      const groupId = item.ingredientGroupId ? String(item.ingredientGroupId) : null;
+      const groupName = item.ingredientGroupName?.trim() || null;
+      const key = groupId ? `id:${groupId}` : groupName ? `name:${groupName}` : UNGROUPED;
+
+      let section = sections.get(key);
+      if (!section) {
+        section = { key, groupId, name: groupName, items: [] };
+        sections.set(key, section);
+      }
+      section.items.push(item);
+    }
+
+    const orderIndex = new Map<string, number>();
+    savedOrder.forEach((id, index) => {
+      orderIndex.set(String(id), index);
+    });
+
+    return [...sections.values()]
+      .map((section) => ({
+        ...section,
+        items: [...section.items].sort(compareByName),
+      }))
+      .sort((a, b) => {
+        const aIdx = a.groupId !== null ? orderIndex.get(a.groupId) : undefined;
+        const bIdx = b.groupId !== null ? orderIndex.get(b.groupId) : undefined;
+
+        if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
+        if (aIdx !== undefined) return -1;
+        if (bIdx !== undefined) return 1;
+
+        if (a.name === null && b.name === null) return 0;
+        if (a.name === null) return 1;
+        if (b.name === null) return -1;
+        return a.name.localeCompare(b.name);
+      });
   }
 
   goToAddItemPage(): void {

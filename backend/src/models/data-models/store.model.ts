@@ -11,3 +11,7 @@ export interface UpdateStoreDTO {
   name?: string;
   archived?: boolean;
 }
+
+export interface UpdateStoreGroupOrderDTO {
+  groupIds: string[];
+}

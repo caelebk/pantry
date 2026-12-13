@@ -23,4 +23,16 @@ export class StoreService {
       .put<ApiResponse<Store>>(`${this.apiUrl}/${id}`, patch)
       .pipe(mapResponseData<Store>());
   }
+
+  getGroupOrder(storeId: string): Observable<string[]> {
+    return this.http
+      .get<ApiResponse<string[]>>(`${this.apiUrl}/${storeId}/group-order`)
+      .pipe(mapResponseData<string[]>());
+  }
+
+  updateGroupOrder(storeId: string, groupIds: string[]): Observable<string[]> {
+    return this.http
+      .put<ApiResponse<string[]>>(`${this.apiUrl}/${storeId}/group-order`, { groupIds })
+      .pipe(mapResponseData<string[]>());
+  }
 }

@@ -4,6 +4,7 @@
 
 import { getDB } from '../db/client.ts';
 import { ItemMessages } from '../messages/item.messages.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateIngredientItemDTO,
   IngredientItemDTO,
@@ -11,6 +12,7 @@ import {
   UpdateIngredientItemDTO,
 } from '../models/data-models/ingredient-item.model.ts';
 import { IngredientItemRow } from '../models/schema-models/ingredient-item.model.ts';
+import { mediaService } from './media.service.ts';
 import { toDate } from '../utils/dates.ts';
 import { calculateStringSimilarity } from '../utils/similarity.ts';
 import { isValidUUID } from '../utils/validators.ts';
@@ -92,6 +94,10 @@ export class IngredientItemService {
     userId: string,
   ): Promise<IngredientItemDTO> {
     try {
+      if (typeof data.photoId === 'string') {
+        mediaService.assertAssetExistsInKitchen(data.photoId, kitchenId);
+      }
+
       const db = getDB();
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
@@ -110,7 +116,7 @@ export class IngredientItemService {
       }
 
       db.prepare(
-        'INSERT INTO ingredient_items (id, ingredient_id, label, quantity, unit_id, location_id, expiration_date, opened_date, purchase_date, notes, kitchen_id, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO ingredient_items (id, ingredient_id, label, quantity, unit_id, location_id, expiration_date, opened_date, purchase_date, notes, photo_id, kitchen_id, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).run(
         id,
         data.ingredientId ?? null,
@@ -122,6 +128,7 @@ export class IngredientItemService {
         data.openedDate ? toDate(data.openedDate).toISOString() : null,
         toDate(data.purchaseDate).toISOString(),
         data.notes ?? null,
+        data.photoId ?? null,
         kitchenId,
         now,
         now,
@@ -135,6 +142,7 @@ export class IngredientItemService {
       ) as IngredientItemRow;
       return Promise.resolve(this.mapItemRowToItem(row));
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error creating ingredient item:', error);
       throw new Error(ItemMessages.DB_CREATE_ERROR);
     }
@@ -153,6 +161,10 @@ export class IngredientItemService {
       throw new Error(ItemMessages.INVALID_ID_FORMAT_LOG(id));
     }
     try {
+      if (typeof data.photoId === 'string') {
+        mediaService.assertAssetExistsInKitchen(data.photoId, kitchenId);
+      }
+
       const db = getDB();
 
       db.prepare(
@@ -166,6 +178,7 @@ export class IngredientItemService {
           purchase_date = COALESCE(?, purchase_date), 
           notes = COALESCE(?, notes),
           ingredient_id = CASE WHEN ? = 1 THEN ? ELSE ingredient_id END,
+          photo_id = CASE WHEN ? = 1 THEN ? ELSE photo_id END,
           updated_at = ?,
           updated_by = ?
         WHERE id = ? AND kitchen_id = ?`,
@@ -182,6 +195,8 @@ export class IngredientItemService {
         data.notes ?? null,
         data.ingredientId !== undefined ? 1 : 0,
         data.ingredientId ?? null,
+        data.photoId !== undefined ? 1 : 0,
+        data.photoId ?? null,
         new Date().toISOString(),
         userId,
         id,
@@ -196,6 +211,7 @@ export class IngredientItemService {
         | undefined;
       return Promise.resolve(row ? this.mapItemRowToItem(row) : null);
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error updating ingredient item:', error);
       throw new Error(ItemMessages.DB_UPDATE_ERROR);
     }
@@ -354,6 +370,8 @@ export class IngredientItemService {
       openedDate: row.opened_date ? new Date(row.opened_date) : undefined,
       purchaseDate: new Date(row.purchase_date),
       notes: row.notes ? row.notes : undefined,
+      photoId: row.photo_id ?? null,
+      photoUrl: row.photo_id ? `/api/v1/media/${row.photo_id}` : null,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),
       createdBy: row.created_by

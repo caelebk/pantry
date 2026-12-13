@@ -1,5 +1,6 @@
 export * from './alert/alert.component';
 export * from './badge/badge.component';
+export * from './barcode-scanner/barcode-scanner.component';
 export * from './card/card-surface.directive';
 export * from './card/card.component';
 export * from './confirm-dialog/confirm-dialog.component';
@@ -7,6 +8,8 @@ export * from './confirm-dialog/confirm-dialog.service';
 export * from './data-table-pagination/data-table-pagination.component';
 export * from './empty-state/empty-state.component';
 export * from './form-field/form-field.component';
+export * from './photo-picker/auth-image.component';
+export * from './photo-picker/photo-picker.component';
 export * from './search-input/search-input.component';
 export * from './segmented-control/segmented-control.component';
 export * from './skeleton/skeleton.component';

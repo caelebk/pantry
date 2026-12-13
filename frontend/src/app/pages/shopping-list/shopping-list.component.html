@@ -31,6 +31,37 @@
     </div>
   </header>
 
+  @if (
+    !offlineService.isOnline() || offlineService.isSyncing() || offlineService.pendingCount() > 0
+  ) {
+    <pantry-alert
+      data-testid="shopping-sync-alert"
+      variant="info"
+      [title]="
+        (!offlineService.isOnline() ? 'SHOPPING_SYNC.OFFLINE_TITLE' : 'SHOPPING_SYNC.SYNCING_TITLE')
+          | transloco
+      ">
+      @if (!offlineService.isOnline()) {
+        @if (offlineService.pendingCount() === 0) {
+          {{ 'SHOPPING_SYNC.OFFLINE_MESSAGE' | transloco }}
+        } @else if (offlineService.pendingCount() === 1) {
+          {{ 'SHOPPING_SYNC.OFFLINE_PENDING_ONE' | transloco }}
+        } @else {
+          {{
+            'SHOPPING_SYNC.OFFLINE_PENDING_MANY'
+              | transloco: { count: offlineService.pendingCount() }
+          }}
+        }
+      } @else {
+        @if (offlineService.pendingCount() === 1) {
+          {{ 'SHOPPING_SYNC.SYNCING_ONE' | transloco }}
+        } @else {
+          {{ 'SHOPPING_SYNC.SYNCING_MANY' | transloco: { count: offlineService.pendingCount() } }}
+        }
+      }
+    </pantry-alert>
+  }
+
   @if (shoppingListService.isLoading()) {
     <div
       class="flex w-full flex-col gap-4"
@@ -105,15 +136,41 @@
                   {{ 'shoppingList.aria.remaining' | transloco: { count: group.items.length } }}
                 </span>
               </div>
-              <ul
-                pantryCard
-                padding="none"
-                class="divide-y divide-surface-100 dark:divide-surface-700/60">
-                @for (item of group.items; track item.id) {
-                  <ng-container
-                    *ngTemplateOutlet="row; context: { $implicit: item, inCart: false }" />
-                }
-              </ul>
+              @if (group.aisleSections.length > 0) {
+                <div
+                  pantryCard
+                  padding="none"
+                  class="divide-y divide-surface-100 dark:divide-surface-700/60">
+                  @for (aisle of group.aisleSections; track aisle.key) {
+                    <div>
+                      <div
+                        class="bg-surface-50/90 px-3.5 py-2 border-b border-surface-100 dark:bg-surface-900/40 dark:border-surface-700/60">
+                        <h3
+                          data-testid="shopping-aisle-heading"
+                          class="type-meta font-semibold text-surface-600 dark:text-surface-300">
+                          {{ aisle.name ?? ('SHOPPING_SYNC.UNGROUPED' | transloco) }}
+                        </h3>
+                      </div>
+                      <ul class="divide-y divide-surface-100 dark:divide-surface-700/60">
+                        @for (item of aisle.items; track item.id) {
+                          <ng-container
+                            *ngTemplateOutlet="row; context: { $implicit: item, inCart: false }" />
+                        }
+                      </ul>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <ul
+                  pantryCard
+                  padding="none"
+                  class="divide-y divide-surface-100 dark:divide-surface-700/60">
+                  @for (item of group.items; track item.id) {
+                    <ng-container
+                      *ngTemplateOutlet="row; context: { $implicit: item, inCart: false }" />
+                  }
+                </ul>
+              }
             </section>
           }
         </div>

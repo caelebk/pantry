@@ -20,6 +20,11 @@ export function isValidCreateItemDTO(data: Partial<CreateItemDTO>): boolean {
     data.ingredientId !== undefined && data.ingredientId !== null && !isValidUUID(data.ingredientId)
   ) return false;
   if (data.openedDate && !isValidDate(data.openedDate)) return false;
+  if (
+    data.photoId !== undefined &&
+    data.photoId !== null &&
+    (typeof data.photoId !== 'string' || !isValidUUID(data.photoId))
+  ) return false;
 
   return true;
 }
@@ -43,6 +48,13 @@ export function isValidUpdateItemDTO(data: UpdateItemDTO): boolean {
     data.ingredientId !== undefined && data.ingredientId !== null && !isValidUUID(data.ingredientId)
   ) return false;
   if (data.openedDate !== undefined && data.openedDate !== null && !isValidDate(data.openedDate)) {
+    return false;
+  }
+  if (
+    data.photoId !== undefined &&
+    data.photoId !== null &&
+    (typeof data.photoId !== 'string' || !isValidUUID(data.photoId))
+  ) {
     return false;
   }
 

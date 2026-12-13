@@ -57,6 +57,8 @@ export class WeeklyViewComponent {
     mealType?: MealType;
   }>();
 
+  @Output() cookMealRequested = new EventEmitter<PlannedMeal>();
+
   readonly mealTypes: MealType[] = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
 
   /** The current local calendar date (YYYY-MM-DD). Override in tests as needed. */
@@ -106,6 +108,14 @@ export class WeeklyViewComponent {
 
   toggleCooked(id: string): void {
     this.mealPlannerService.toggleCooked(id);
+  }
+
+  onCookButtonClick(meal: PlannedMeal): void {
+    if (!meal.cooked && meal.recipeId) {
+      this.cookMealRequested.emit(meal);
+      return;
+    }
+    this.mealPlannerService.toggleCooked(meal.id);
   }
 
   removeMeal(id: string): void {

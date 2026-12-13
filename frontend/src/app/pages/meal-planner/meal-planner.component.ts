@@ -32,6 +32,8 @@ import {
   getMondayOfWeek,
 } from '@utility/meal-planner-dates';
 import { switchMap } from 'rxjs';
+import { CookRecipeDialogComponent } from '../recipes/recipe-components/cook-recipe-dialog/cook-recipe-dialog.component';
+import { MealPlanSyncDialogComponent } from './meal-plan-sync-dialog/meal-plan-sync-dialog.component';
 import { WeeklyViewComponent } from './weekly-view/weekly-view.component';
 
 @Component({
@@ -41,6 +43,8 @@ import { WeeklyViewComponent } from './weekly-view/weekly-view.component';
     RouterLink,
     TranslocoModule,
     WeeklyViewComponent,
+    CookRecipeDialogComponent,
+    MealPlanSyncDialogComponent,
     CardComponent,
     SearchInputComponent,
     SegmentedControlComponent,
@@ -63,6 +67,9 @@ export class MealPlannerComponent implements OnInit {
   readonly selectedWeekStart = signal<string>(getMondayOfWeek(this.mealPlannerService.todayDate()));
   readonly historyFilter = signal<MealHistoryFilter>('all');
   readonly historySearch = signal<string>('');
+  readonly cookDialogVisible = signal<boolean>(false);
+  readonly cookingMeal = signal<PlannedMeal | null>(null);
+  readonly syncDialogVisible = signal<boolean>(false);
 
   readonly viewModeOptions = computed<SegmentedOption<MealPlannerViewMode>[]>(() => {
     this.translationsReady();
@@ -93,6 +100,7 @@ export class MealPlannerComponent implements OnInit {
   });
 
   readonly totalPlannedCount = computed(() => this.plannedMeals().length);
+  readonly selectedWeekEnd = computed(() => addDays(this.selectedWeekStart(), 6));
   readonly weekRangeLabel = computed(() => formatWeekRange(this.selectedWeekStart()));
   readonly isCurrentWeek = computed(
     () => this.selectedWeekStart() === getMondayOfWeek(this.mealPlannerService.todayDate()),
@@ -184,6 +192,35 @@ export class MealPlannerComponent implements OnInit {
     this.mealPlannerService.toggleCooked(id);
   }
 
+  onCookButtonClick(meal: PlannedMeal): void {
+    if (!meal.cooked && meal.recipeId) {
+      this.openCookDialog(meal);
+      return;
+    }
+    this.mealPlannerService.toggleCooked(meal.id);
+  }
+
+  openCookDialog(meal: PlannedMeal): void {
+    if (!meal.recipeId) {
+      this.mealPlannerService.toggleCooked(meal.id);
+      return;
+    }
+    this.cookingMeal.set(meal);
+    this.cookDialogVisible.set(true);
+  }
+
+  onCookDialogVisibleChange(visible: boolean): void {
+    this.cookDialogVisible.set(visible);
+    if (!visible) {
+      this.cookingMeal.set(null);
+    }
+  }
+
+  onMealCooked(): void {
+    this.mealPlannerService.loadMealsFromBackend();
+    this.mealPlannerService.loadStock();
+  }
+
   removeMeal(id: string): void {
     this.mealPlannerService.removeMealPlan(id);
   }
@@ -194,5 +231,17 @@ export class MealPlannerComponent implements OnInit {
 
   syncAllMissingToShoppingList(): void {
     this.mealPlannerService.addAllMissingToShoppingList();
+  }
+
+  openSyncDialog(): void {
+    this.syncDialogVisible.set(true);
+  }
+
+  onSyncDialogVisibleChange(visible: boolean): void {
+    this.syncDialogVisible.set(visible);
+  }
+
+  onShoppingListSynced(): void {
+    this.mealPlannerService.loadStock();
   }
 }

@@ -35,7 +35,7 @@ import { ToastService } from '../../../services/toast.service';
   ],
   template: `
     <div
-      class="relative min-h-full w-full flex text-surface-900 dark:text-surface-50 font-sans transition-colors duration-300 overflow-hidden">
+      class="relative min-h-dvh w-full flex text-surface-900 dark:text-surface-50 font-sans transition-colors duration-300 overflow-hidden">
       <!-- Top-Right Floating Theme Toggle -->
       <div class="absolute top-5 right-5 z-30">
         <button

@@ -120,4 +120,60 @@ describe('RecipeService', () => {
     const result = await promise;
     expect(result).toBeTrue();
   });
+
+  it('should request cook preview for a recipe', async () => {
+    const mockPreview = {
+      recipeId: 'rec-1',
+      recipeName: 'Pasta Carbonara',
+      baseServings: 2,
+      servingsMultiplier: 1.5,
+      deductions: [],
+      missingIngredients: [],
+    };
+    const promise = firstValueFrom(service.previewCook('rec-1', 1.5));
+
+    const req = httpMock.expectOne('/api/v1/recipes/rec-1/cook-preview');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ servingsMultiplier: 1.5 });
+    req.flush({ status: 'success', data: mockPreview });
+
+    expect(await promise).toEqual(mockPreview);
+  });
+
+  it('should submit cook recipe payload and invalidate available recipes cache', async () => {
+    const firstAvail = firstValueFrom(service.getAvailableRecipes());
+    httpMock
+      .expectOne('/api/v1/recipes/available')
+      .flush({ status: 'success', data: [mockRecipe] });
+    expect((await firstAvail).length).toBe(1);
+
+    const payload = {
+      servingsMultiplier: 1,
+      deductions: [{ itemId: 'item-1', quantity: 200 }],
+      mealPlanId: 'mp-1',
+    };
+    const mockCookRes = {
+      logId: 'log-1',
+      recipeId: 'rec-1',
+      mealPlanId: 'mp-1',
+      servingsMultiplier: 1,
+      cookedAt: '2026-12-12T12:00:00.000Z',
+      deductions: [],
+      leftoverItem: null,
+      lowStockIngredients: [],
+    };
+    const cookPromise = firstValueFrom(service.cookRecipe('rec-1', payload));
+
+    const req = httpMock.expectOne('/api/v1/recipes/rec-1/cook');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(payload);
+    req.flush({ status: 'success', data: mockCookRes });
+
+    expect(await cookPromise).toEqual(mockCookRes);
+
+    // Available recipes cache was invalidated so next call issues a fresh GET
+    const secondAvail = firstValueFrom(service.getAvailableRecipes());
+    httpMock.expectOne('/api/v1/recipes/available').flush({ status: 'success', data: [] });
+    expect(await secondAvail).toEqual([]);
+  });
 });

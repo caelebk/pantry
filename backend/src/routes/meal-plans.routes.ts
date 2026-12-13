@@ -1,9 +1,18 @@
 import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
+import { AppError } from '../middleware/errorHandler.ts';
 import { CreateMealPlanDTO, UpdateMealPlanDTO } from '../models/data-models/meal-plan.model.ts';
+import {
+  MealPlanShoppingDiffRequestDTO,
+  MealPlanSyncShoppingListRequestDTO,
+} from '../models/data-models/meal-plan-sync.model.ts';
+import { mealPlanSyncService } from '../services/meal-plan-sync.service.ts';
 import { mealPlanService } from '../services/meal-plan.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
 import {
   isValidCreateMealPlanDTO,
+  isValidShoppingDiffRequestDTO,
+  isValidSyncShoppingListRequestDTO,
   isValidUpdateMealPlanDTO,
   parseMealPlanQueryFilters,
 } from '../validators/meal-plan.validator.ts';
@@ -42,6 +51,90 @@ mealPlans.get('/', async (c: Context) => {
     console.error('Error fetching meal plans:', error);
     return c.json(
       errorResponse('Failed to fetch meal plans'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+// POST /api/v1/meal-plans/shopping-diff - Compute net missing ingredients for planned meals
+mealPlans.post('/shopping-diff', async (c: Context) => {
+  try {
+    let body: MealPlanShoppingDiffRequestDTO;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(errorResponse('Invalid JSON payload'), HttpStatusCode.BAD_REQUEST);
+    }
+
+    if (!isValidShoppingDiffRequestDTO(body)) {
+      return c.json(
+        errorResponse(
+          'Valid startDate and endDate (YYYY-MM-DD, startDate <= endDate) are required',
+        ),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    if (!activeKitchenId) {
+      return c.json(errorResponse('Active kitchen is required'), HttpStatusCode.BAD_REQUEST);
+    }
+
+    const diff = await mealPlanSyncService.computeShoppingDiff(
+      activeKitchenId,
+      body.startDate,
+      body.endDate,
+      body.includeCooked ?? false,
+    );
+    return c.json(successResponse(diff), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    console.error('Error computing meal plan shopping diff:', error);
+    return c.json(
+      errorResponse('Failed to compute meal plan shopping diff'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+// POST /api/v1/meal-plans/sync-shopping-list - Commit approved missing ingredients to shopping list
+mealPlans.post('/sync-shopping-list', async (c: Context) => {
+  try {
+    let body: MealPlanSyncShoppingListRequestDTO;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(errorResponse('Invalid JSON payload'), HttpStatusCode.BAD_REQUEST);
+    }
+
+    if (!isValidSyncShoppingListRequestDTO(body)) {
+      return c.json(
+        errorResponse('Valid non-empty items array with name and positive quantity is required'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    if (!activeKitchenId) {
+      return c.json(errorResponse('Active kitchen is required'), HttpStatusCode.BAD_REQUEST);
+    }
+    const userId = c.get('user').userId;
+
+    const synced = await mealPlanSyncService.syncShoppingDiffToList(
+      activeKitchenId,
+      userId,
+      body.items,
+    );
+    return c.json(successResponse(synced), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    console.error('Error syncing meal plan items to shopping list:', error);
+    return c.json(
+      errorResponse('Failed to sync meal plan items to shopping list'),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
     );
   }

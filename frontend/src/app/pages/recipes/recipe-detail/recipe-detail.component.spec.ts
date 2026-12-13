@@ -1,12 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Recipe } from '@models/recipe.model';
 import { UnitType } from '@models/unit.model';
 import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
+import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { MediaService } from '@services/media.service';
 import { RecipeService } from '@services/recipe.service';
+import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import { ConfirmDialogService } from '@ui';
 import { readFileSync } from 'node:fs';
@@ -40,8 +44,13 @@ describe('RecipeDetailComponent deleteRecipe', () => {
         { provide: Router, useValue: { navigate } },
         { provide: RecipeService, useValue: { deleteRecipe } },
         { provide: IngredientService, useValue: {} },
-        { provide: UnitService, useValue: {} },
-        { provide: ItemService, useValue: {} },
+        { provide: UnitService, useValue: { getUnits: vi.fn(() => of([])) } },
+        { provide: ItemService, useValue: { invalidateCache: vi.fn() } },
+        { provide: LocationService, useValue: { getLocations: vi.fn(() => of([])) } },
+        {
+          provide: ShoppingListService,
+          useValue: { createItem: vi.fn(), loadItemsFromBackend: vi.fn() },
+        },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: ToastService, useValue: { showError } },
       ],
@@ -87,6 +96,16 @@ describe('RecipeDetailComponent deleteRecipe', () => {
 describe('RecipeDetailComponent simplified view and cook checklist', () => {
   let fixture: ComponentFixture<RecipeDetailComponent>;
   let component: RecipeDetailComponent;
+  let mockRecipeService: {
+    getRecipeById: ReturnType<typeof vi.fn>;
+    deleteRecipe: ReturnType<typeof vi.fn>;
+    previewCook: ReturnType<typeof vi.fn>;
+    cookRecipe: ReturnType<typeof vi.fn>;
+  };
+  let mockItemService: {
+    getItems: ReturnType<typeof vi.fn>;
+    invalidateCache: ReturnType<typeof vi.fn>;
+  };
 
   const sampleRecipe: Recipe = {
     id: 'r1',
@@ -109,6 +128,42 @@ describe('RecipeDetailComponent simplified view and cook checklist', () => {
   };
 
   beforeEach(() => {
+    mockRecipeService = {
+      getRecipeById: vi.fn(() => of(sampleRecipe)),
+      deleteRecipe: vi.fn(() => of(undefined)),
+      previewCook: vi.fn(() =>
+        of({
+          recipeId: 'r1',
+          recipeName: 'Garlic Herb Pasta',
+          baseServings: 4,
+          servingsMultiplier: 1,
+          deductions: [],
+          missingIngredients: [],
+        }),
+      ),
+      cookRecipe: vi.fn(),
+    };
+    mockItemService = {
+      getItems: vi.fn(() =>
+        of([
+          {
+            id: 'item-1',
+            ingredientId: 'ing-1',
+            name: 'Spaghetti',
+            quantity: 500,
+            unit: {
+              id: 1,
+              name: 'Grams',
+              shortName: 'g',
+              type: UnitType.Weight,
+              toBaseFactor: 1,
+            },
+          },
+        ]),
+      ),
+      invalidateCache: vi.fn(),
+    };
+
     TestBed.configureTestingModule({
       imports: [
         RecipeDetailComponent,
@@ -118,17 +173,20 @@ describe('RecipeDetailComponent simplified view and cook checklist', () => {
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideRouter([]),
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'r1' }) } },
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: 'r1' }),
+              queryParamMap: convertToParamMap({}),
+            },
+          },
         },
         {
           provide: RecipeService,
-          useValue: {
-            getRecipeById: vi.fn(() => of(sampleRecipe)),
-            deleteRecipe: vi.fn(() => of(undefined)),
-          },
+          useValue: mockRecipeService,
         },
         {
           provide: IngredientService,
@@ -161,28 +219,22 @@ describe('RecipeDetailComponent simplified view and cook checklist', () => {
         },
         {
           provide: ItemService,
-          useValue: {
-            getItems: vi.fn(() =>
-              of([
-                {
-                  id: 'item-1',
-                  ingredientId: 'ing-1',
-                  name: 'Spaghetti',
-                  quantity: 500,
-                  unit: {
-                    id: 1,
-                    name: 'Grams',
-                    shortName: 'g',
-                    type: UnitType.Weight,
-                    toBaseFactor: 1,
-                  },
-                },
-              ]),
-            ),
-          },
+          useValue: mockItemService,
+        },
+        {
+          provide: LocationService,
+          useValue: { getLocations: vi.fn(() => of([{ id: 1, name: 'Pantry' }])) },
+        },
+        {
+          provide: ShoppingListService,
+          useValue: { createItem: vi.fn(), loadItemsFromBackend: vi.fn() },
         },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
-        { provide: ToastService, useValue: { showError: vi.fn() } },
+        { provide: ToastService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+        {
+          provide: MediaService,
+          useValue: { getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)) },
+        },
       ],
     });
 
@@ -247,5 +299,54 @@ describe('RecipeDetailComponent simplified view and cook checklist', () => {
     expect(scss).toContain('scale(0.72)');
     expect(scss).toContain('180ms cubic-bezier(0.16, 1, 0.3, 1)');
     expect(scss).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+
+  it('renders a hero photo when photoUrl or photoId is present and omits it otherwise', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('pantry-auth-image')).toBeNull();
+
+    component.recipe = {
+      ...sampleRecipe,
+      photoId: 'hero-1',
+      photoUrl: '/api/v1/media/hero-1',
+    };
+    component['cdr'].markForCheck();
+    fixture.detectChanges();
+
+    const heroImg = el.querySelector('pantry-auth-image img') as HTMLImageElement;
+    expect(heroImg).not.toBeNull();
+    expect(heroImg.getAttribute('src')).toBe('blob:mock:/api/v1/media/hero-1');
+  });
+
+  it('opens the cook dialog when Mark as cooked is clicked and refreshes stock after cook', () => {
+    const cookBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((b) => b.textContent?.includes('Mark as cooked'));
+    expect(cookBtn).toBeTruthy();
+
+    cookBtn!.click();
+    fixture.detectChanges();
+
+    expect(component.cookDialogVisible()).toBe(true);
+    expect(mockRecipeService.previewCook).toHaveBeenCalledWith('r1', 1);
+
+    mockItemService.getItems.mockReturnValue(of([]));
+    component.onRecipeCooked();
+    expect(component.inStockIngredientCount).toBe(0);
+    component.cookDialogVisible.set(false);
+    fixture.detectChanges();
+  });
+
+  it('auto-opens the cook dialog when openCook=true query param is present', () => {
+    const route = TestBed.inject(ActivatedRoute);
+    route.snapshot.queryParamMap = convertToParamMap({ openCook: 'true' });
+
+    const newFixture = TestBed.createComponent(RecipeDetailComponent);
+    newFixture.detectChanges();
+
+    expect(newFixture.componentInstance.cookDialogVisible()).toBe(true);
+    expect(mockRecipeService.previewCook).toHaveBeenCalledWith('r1', 1);
+    newFixture.componentInstance.cookDialogVisible.set(false);
+    newFixture.detectChanges();
   });
 });

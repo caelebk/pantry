@@ -4,6 +4,7 @@
 
 import { getDB } from '../db/client.ts';
 import { RecipeMessages } from '../messages/recipe.messages.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import type {
   CreateRecipeDTO,
   RecipeDTO,
@@ -16,6 +17,14 @@ import type {
   RecipeRow,
   RecipeStepRow,
 } from '../models/schema-models/recipe.model.ts';
+import { mediaService } from './media.service.ts';
+import {
+  type AvailableRecipeDTO,
+  computeRecipeRanking,
+  type RankablePantryItem,
+  type RecipeSortMode,
+  sortRankedRecipes,
+} from './recipe-ranking.service.ts';
 import { isValidUUID } from '../utils/validators.ts';
 
 export class RecipeService {
@@ -170,6 +179,10 @@ export class RecipeService {
   }
 
   async create(data: CreateRecipeDTO, kitchenId: string, userId: string): Promise<RecipeDTO> {
+    if (typeof data.photoId === 'string') {
+      mediaService.assertAssetExistsInKitchen(data.photoId, kitchenId);
+    }
+
     const db = getDB();
     const recipeId = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -178,8 +191,8 @@ export class RecipeService {
       db.exec('BEGIN');
 
       db.prepare(`
-        INSERT INTO recipes (id, name, description, difficulty_id, servings, prep_time, cook_time, image_url, kitchen_id, created_at, updated_at, created_by, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO recipes (id, name, description, difficulty_id, servings, prep_time, cook_time, image_url, photo_id, kitchen_id, created_at, updated_at, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         recipeId,
         data.name,
@@ -189,6 +202,7 @@ export class RecipeService {
         data.prepTime ?? null,
         data.cookTime ?? null,
         data.imageUrl ?? null,
+        data.photoId ?? null,
         kitchenId,
         now,
         now,
@@ -243,6 +257,7 @@ export class RecipeService {
       return (await this.findById(recipeId, kitchenId))!;
     } catch (error: unknown) {
       db.exec('ROLLBACK');
+      if (error instanceof AppError) throw error;
       console.error('Error creating recipe:', error);
       throw new Error(RecipeMessages.DB_CREATE_ERROR);
     }
@@ -273,6 +288,10 @@ export class RecipeService {
     const existing = await this.findById(id, kitchenId);
     if (!existing) return null;
 
+    if (typeof data.photoId === 'string') {
+      mediaService.assertAssetExistsInKitchen(data.photoId, kitchenId);
+    }
+
     try {
       db.exec('BEGIN');
 
@@ -285,6 +304,7 @@ export class RecipeService {
             prep_time = COALESCE(?, prep_time),
             cook_time = COALESCE(?, cook_time),
             image_url = COALESCE(?, image_url),
+            photo_id = CASE WHEN ? = 1 THEN ? ELSE photo_id END,
             updated_by = ?
         WHERE id = ? AND kitchen_id = ?
       `).run(
@@ -295,6 +315,8 @@ export class RecipeService {
         data.prepTime ?? null,
         data.cookTime ?? null,
         data.imageUrl ?? null,
+        data.photoId !== undefined ? 1 : 0,
+        data.photoId ?? null,
         userId,
         id,
         kitchenId,
@@ -350,6 +372,7 @@ export class RecipeService {
       return await this.findById(id, kitchenId);
     } catch (error: unknown) {
       db.exec('ROLLBACK');
+      if (error instanceof AppError) throw error;
       console.error('Error updating recipe:', error);
       throw new Error(RecipeMessages.DB_UPDATE_ERROR);
     }
@@ -382,26 +405,42 @@ export class RecipeService {
    * 1. Sum available pantry quantity by ingredient_id (converting to base units using unit factor).
    * 2. Calculate required recipe quantity by ingredient_id (converting to base units using unit factor).
    * 3. Filter recipes where pantry_base_qty >= recipe_base_qty for ALL required ingredients.
+   * 4. Attach expiry-weighted ranking metrics and optionally sort by `sort`.
    */
-  async getAvailableRecipes(kitchenId: string): Promise<RecipeDTO[]> {
+  async getAvailableRecipes(
+    kitchenId: string,
+    sort?: RecipeSortMode,
+  ): Promise<AvailableRecipeDTO[]> {
     try {
       const db = getDB();
 
       // 1. Calculate available base quantities per ingredient in pantry
       // items joined with units to get to_base_factor (excluding expired items)
       const pantryRows = db.prepare(`
-        SELECT i.ingredient_id, i.quantity, COALESCE(u.to_base_factor, 1.0) as to_base_factor
+        SELECT i.ingredient_id, i.quantity, i.expiration_date,
+               COALESCE(u.to_base_factor, 1.0) as to_base_factor
         FROM ingredient_items i
         LEFT JOIN units u ON i.unit_id = u.id
         WHERE i.ingredient_id IS NOT NULL
           AND i.kitchen_id = ?
           AND (i.expiration_date IS NULL OR datetime(i.expiration_date) >= datetime('now'))
-      `).all(kitchenId) as { ingredient_id: string; quantity: number; to_base_factor: number }[];
+      `).all(kitchenId) as {
+        ingredient_id: string;
+        quantity: number;
+        expiration_date: string | null;
+        to_base_factor: number;
+      }[];
 
       const availableMap = new Map<string, number>();
+      const rankableItems: RankablePantryItem[] = [];
       for (const row of pantryRows) {
         const baseQty = row.quantity * row.to_base_factor;
         availableMap.set(row.ingredient_id, (availableMap.get(row.ingredient_id) || 0) + baseQty);
+        rankableItems.push({
+          ingredientId: row.ingredient_id,
+          quantity: row.quantity,
+          expirationDate: row.expiration_date,
+        });
       }
 
       // 2. Fetch all recipes & unit factors
@@ -433,14 +472,32 @@ export class RecipeService {
         return true;
       });
 
-      return makeableRecipes;
+      // 4. Attach expiry-weighted ranking metrics and apply requested sort
+      const now = new Date();
+      const rankedRecipes: AvailableRecipeDTO[] = makeableRecipes.map((recipe) => {
+        const metrics = computeRecipeRanking(
+          recipe.ingredients ?? [],
+          rankableItems,
+          100,
+          now,
+        );
+        return {
+          ...recipe,
+          ...metrics,
+        };
+      });
+
+      return sortRankedRecipes(rankedRecipes, sort);
     } catch (error: unknown) {
       console.error('Error finding available recipes:', error);
       throw new Error(RecipeMessages.DB_FIND_AVAILABLE_ERROR);
     }
   }
 
-  async findMakeable(_availableItemIds: string[], kitchenId: string): Promise<RecipeDTO[]> {
+  async findMakeable(
+    _availableItemIds: string[],
+    kitchenId: string,
+  ): Promise<AvailableRecipeDTO[]> {
     return await this.getAvailableRecipes(kitchenId);
   }
 
@@ -499,6 +556,8 @@ export class RecipeService {
       prepTime: row.prep_time ? row.prep_time : undefined,
       cookTime: row.cook_time ? row.cook_time : undefined,
       imageUrl: row.image_url ? row.image_url : undefined,
+      photoId: row.photo_id ?? null,
+      photoUrl: row.photo_id ? `/api/v1/media/${row.photo_id}` : null,
       ingredients,
       steps,
       createdAt: new Date(row.created_at),

@@ -1,14 +1,38 @@
 import { getDB } from '../db/client.ts';
 import { IngredientMessages } from '../messages/ingredient.messages.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateIngredientDTO,
   IngredientDTO,
+  IngredientShelfLifeDTO,
   UpdateIngredientDTO,
 } from '../models/data-models/ingredient.model.ts';
 import { IngredientRow } from '../models/schema-models/ingredient.model.ts';
 import { IngredientItemRow } from '../models/schema-models/ingredient-item.model.ts';
+import { shelfLifeService } from './shelf-life.service.ts';
+
+type IngredientRowWithAudit = IngredientRow & {
+  par_level_unit_name?: string | null;
+  created_by_username?: string | null;
+  created_by_full_name?: string | null;
+  updated_by_username?: string | null;
+  updated_by_full_name?: string | null;
+};
 
 export class IngredientsService {
+  private hasParLevelColumns(): boolean {
+    const cols = getDB().prepare('PRAGMA table_info(ingredients)').all() as { name: string }[];
+    return cols.some((c) => c.name === 'par_level_quantity') &&
+      cols.some((c) => c.name === 'par_level_unit_id');
+  }
+
+  private hasUnitsTable(): boolean {
+    const row = getDB().prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'units'",
+    ).get();
+    return Boolean(row);
+  }
+
   /**
    * Retrieves all ingredients from the database.
    * @returns {Promise<IngredientDTO[]>} A promise that resolves to an array of Ingredient objects.
@@ -16,25 +40,28 @@ export class IngredientsService {
   getAllIngredients(kitchenId: string): Promise<IngredientDTO[]> {
     try {
       const db = getDB();
+      const joinParUnit = this.hasParLevelColumns() && this.hasUnitsTable();
       const rows = db.prepare(`
         SELECT i.*,
+               ${joinParUnit ? 'pu.name as par_level_unit_name,' : 'NULL as par_level_unit_name,'}
                u_c.username as created_by_username, p_c.full_name as created_by_full_name,
                u_u.username as updated_by_username, p_u.full_name as updated_by_full_name
         FROM ingredients i
+        ${joinParUnit ? 'LEFT JOIN units pu ON i.par_level_unit_id = pu.id' : ''}
         LEFT JOIN users u_c ON i.created_by = u_c.id
         LEFT JOIN profiles p_c ON u_c.id = p_c.user_id
         LEFT JOIN users u_u ON i.updated_by = u_u.id
         LEFT JOIN profiles p_u ON u_u.id = p_u.user_id
         WHERE i.kitchen_id = ?
         ORDER BY i.name ASC
-      `).all(kitchenId) as (IngredientRow & {
-        created_by_username?: string | null;
-        created_by_full_name?: string | null;
-        updated_by_username?: string | null;
-        updated_by_full_name?: string | null;
-      })[];
-      return Promise.resolve(rows.map(this.mapIngredientRowToIngredient));
+      `).all(kitchenId) as IngredientRowWithAudit[];
+
+      const shelfLivesMap = shelfLifeService.getShelfLivesMapForKitchen(kitchenId);
+      return Promise.resolve(
+        rows.map((row) => this.mapIngredientRowToIngredient(row, shelfLivesMap.get(row.id) ?? [])),
+      );
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error finding ingredients:', error);
       throw new Error(IngredientMessages.DB_RETRIEVE_ITEMS_ERROR);
     }
@@ -45,29 +72,29 @@ export class IngredientsService {
    * @param {string} id - The ID of the ingredient to retrieve.
    * @returns {Promise<IngredientDTO | null>} A promise that resolves to the Ingredient object if found, or null if not found.
    */
-  getIngredientById(id: string, kitchenId: string): Promise<IngredientDTO | null> {
+  async getIngredientById(id: string, kitchenId: string): Promise<IngredientDTO | null> {
     try {
       const db = getDB();
+      const joinParUnit = this.hasParLevelColumns() && this.hasUnitsTable();
       const row = db.prepare(`
         SELECT i.*,
+               ${joinParUnit ? 'pu.name as par_level_unit_name,' : 'NULL as par_level_unit_name,'}
                u_c.username as created_by_username, p_c.full_name as created_by_full_name,
                u_u.username as updated_by_username, p_u.full_name as updated_by_full_name
         FROM ingredients i
+        ${joinParUnit ? 'LEFT JOIN units pu ON i.par_level_unit_id = pu.id' : ''}
         LEFT JOIN users u_c ON i.created_by = u_c.id
         LEFT JOIN profiles p_c ON u_c.id = p_c.user_id
         LEFT JOIN users u_u ON i.updated_by = u_u.id
         LEFT JOIN profiles p_u ON u_u.id = p_u.user_id
         WHERE i.id = ? AND i.kitchen_id = ?
-      `).get(id, kitchenId) as
-        | (IngredientRow & {
-          created_by_username?: string | null;
-          created_by_full_name?: string | null;
-          updated_by_username?: string | null;
-          updated_by_full_name?: string | null;
-        })
-        | undefined;
-      return Promise.resolve(row ? this.mapIngredientRowToIngredient(row) : null);
+      `).get(id, kitchenId) as IngredientRowWithAudit | undefined;
+
+      if (!row) return null;
+      const shelfLives = await shelfLifeService.getShelfLivesForIngredient(id, kitchenId);
+      return this.mapIngredientRowToIngredient(row, shelfLives);
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error finding ingredient by ID:', error);
       throw new Error(IngredientMessages.DB_RETRIEVE_ITEM_ERROR);
     }
@@ -78,7 +105,7 @@ export class IngredientsService {
    * @param {CreateIngredientDTO} ingredient - The ingredient to create.
    * @returns {Promise<IngredientDTO>} A promise that resolves to the created Ingredient object.
    */
-  createIngredient(
+  async createIngredient(
     ingredient: CreateIngredientDTO,
     kitchenId: string,
     userId: string,
@@ -88,27 +115,66 @@ export class IngredientsService {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const groupId = ingredient.ingredientGroupId ?? null;
+      const hasParCols = this.hasParLevelColumns();
 
-      db.prepare(
-        'INSERT INTO ingredients (id, name, ingredient_group_id, default_unit_id, kitchen_id, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).run(
-        id,
-        ingredient.name,
-        groupId,
-        ingredient.defaultUnitId ?? null,
-        kitchenId,
-        now,
-        now,
-        userId,
-        userId,
-      );
+      if (
+        ingredient.parLevelUnitId !== undefined && ingredient.parLevelUnitId !== null &&
+        this.hasUnitsTable()
+      ) {
+        const unit = db.prepare('SELECT id FROM units WHERE id = ?').get(
+          ingredient.parLevelUnitId,
+        );
+        if (!unit) {
+          throw new AppError(400, `Unknown par level unit ID: ${ingredient.parLevelUnitId}`);
+        }
+      }
 
-      const row = db.prepare('SELECT * FROM ingredients WHERE id = ? AND kitchen_id = ?').get(
-        id,
-        kitchenId,
-      ) as IngredientRow;
-      return Promise.resolve(this.mapIngredientRowToIngredient(row));
+      db.transaction(() => {
+        if (hasParCols) {
+          db.prepare(
+            'INSERT INTO ingredients (id, name, ingredient_group_id, default_unit_id, par_level_quantity, par_level_unit_id, kitchen_id, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          ).run(
+            id,
+            ingredient.name,
+            groupId,
+            ingredient.defaultUnitId ?? null,
+            ingredient.parLevelQuantity ?? null,
+            ingredient.parLevelUnitId ?? null,
+            kitchenId,
+            now,
+            now,
+            userId,
+            userId,
+          );
+        } else {
+          db.prepare(
+            'INSERT INTO ingredients (id, name, ingredient_group_id, default_unit_id, kitchen_id, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          ).run(
+            id,
+            ingredient.name,
+            groupId,
+            ingredient.defaultUnitId ?? null,
+            kitchenId,
+            now,
+            now,
+            userId,
+            userId,
+          );
+        }
+
+        if (ingredient.shelfLives !== undefined && shelfLifeService.hasShelfLifeTable(db)) {
+          shelfLifeService.replaceShelfLivesInTransaction(
+            db,
+            id,
+            kitchenId,
+            ingredient.shelfLives,
+          );
+        }
+      })();
+
+      return (await this.getIngredientById(id, kitchenId))!;
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error creating ingredient:', error);
       throw new Error(IngredientMessages.DB_CREATE_ITEM_ERROR);
     }
@@ -120,7 +186,7 @@ export class IngredientsService {
    * @param {UpdateIngredientDTO} ingredient - The ingredient to update.
    * @returns {Promise<IngredientDTO | null>} A promise that resolves to the updated Ingredient object if found, or null if not found.
    */
-  updateIngredient(
+  async updateIngredient(
     id: string,
     kitchenId: string,
     ingredient: UpdateIngredientDTO,
@@ -128,28 +194,80 @@ export class IngredientsService {
   ): Promise<IngredientDTO | null> {
     try {
       const db = getDB();
+      const existing = db.prepare('SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?').get(
+        id,
+        kitchenId,
+      ) as { id: string } | undefined;
+      if (!existing) {
+        return null;
+      }
+
+      if (
+        ingredient.parLevelUnitId !== undefined && ingredient.parLevelUnitId !== null &&
+        this.hasUnitsTable()
+      ) {
+        const unit = db.prepare('SELECT id FROM units WHERE id = ?').get(
+          ingredient.parLevelUnitId,
+        );
+        if (!unit) {
+          throw new AppError(400, `Unknown par level unit ID: ${ingredient.parLevelUnitId}`);
+        }
+      }
+
       const groupId = ingredient.ingredientGroupId ?? null;
+      const hasParCols = this.hasParLevelColumns();
 
-      db.prepare(
-        'UPDATE ingredients SET name = COALESCE(?, name), ingredient_group_id = CASE WHEN ? THEN ? ELSE ingredient_group_id END, default_unit_id = COALESCE(?, default_unit_id), updated_by = ? WHERE id = ? AND kitchen_id = ?',
-      ).run(
-        ingredient.name ?? null,
-        ingredient.ingredientGroupId !== undefined ? 1 : 0,
-        groupId,
-        ingredient.defaultUnitId ?? null,
-        userId,
-        id,
-        kitchenId,
-      );
+      db.transaction(() => {
+        if (hasParCols) {
+          db.prepare(
+            `UPDATE ingredients
+             SET name = COALESCE(?, name),
+                 ingredient_group_id = CASE WHEN ? THEN ? ELSE ingredient_group_id END,
+                 default_unit_id = COALESCE(?, default_unit_id),
+                 par_level_quantity = CASE WHEN ? THEN ? ELSE par_level_quantity END,
+                 par_level_unit_id = CASE WHEN ? THEN ? ELSE par_level_unit_id END,
+                 updated_by = ?
+             WHERE id = ? AND kitchen_id = ?`,
+          ).run(
+            ingredient.name ?? null,
+            ingredient.ingredientGroupId !== undefined ? 1 : 0,
+            groupId,
+            ingredient.defaultUnitId ?? null,
+            ingredient.parLevelQuantity !== undefined ? 1 : 0,
+            ingredient.parLevelQuantity ?? null,
+            ingredient.parLevelUnitId !== undefined ? 1 : 0,
+            ingredient.parLevelUnitId ?? null,
+            userId,
+            id,
+            kitchenId,
+          );
+        } else {
+          db.prepare(
+            'UPDATE ingredients SET name = COALESCE(?, name), ingredient_group_id = CASE WHEN ? THEN ? ELSE ingredient_group_id END, default_unit_id = COALESCE(?, default_unit_id), updated_by = ? WHERE id = ? AND kitchen_id = ?',
+          ).run(
+            ingredient.name ?? null,
+            ingredient.ingredientGroupId !== undefined ? 1 : 0,
+            groupId,
+            ingredient.defaultUnitId ?? null,
+            userId,
+            id,
+            kitchenId,
+          );
+        }
 
-      const row = db.prepare('SELECT * FROM ingredients WHERE id = ? AND kitchen_id = ?').get(
-        id,
-        kitchenId,
-      ) as
-        | IngredientRow
-        | undefined;
-      return Promise.resolve(row ? this.mapIngredientRowToIngredient(row) : null);
+        if (ingredient.shelfLives !== undefined && shelfLifeService.hasShelfLifeTable(db)) {
+          shelfLifeService.replaceShelfLivesInTransaction(
+            db,
+            id,
+            kitchenId,
+            ingredient.shelfLives,
+          );
+        }
+      })();
+
+      return await this.getIngredientById(id, kitchenId);
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error updating ingredient:', error);
       throw new Error(IngredientMessages.DB_UPDATE_ITEM_ERROR);
     }
@@ -185,7 +303,10 @@ export class IngredientsService {
         groupId,
         kitchenId,
       ) as IngredientRow[];
-      return Promise.resolve(rows.map(this.mapIngredientRowToIngredient));
+      const shelfLivesMap = shelfLifeService.getShelfLivesMapForKitchen(kitchenId);
+      return Promise.resolve(
+        rows.map((row) => this.mapIngredientRowToIngredient(row, shelfLivesMap.get(row.id) ?? [])),
+      );
     } catch (error: unknown) {
       console.error('Error finding ingredients by group:', error);
       throw new Error(IngredientMessages.DB_RETRIEVE_ITEMS_ERROR);
@@ -263,18 +384,18 @@ export class IngredientsService {
   }
 
   private mapIngredientRowToIngredient(
-    row: IngredientRow & {
-      created_by_username?: string | null;
-      created_by_full_name?: string | null;
-      updated_by_username?: string | null;
-      updated_by_full_name?: string | null;
-    },
+    row: IngredientRowWithAudit,
+    shelfLives?: IngredientShelfLifeDTO[],
   ): IngredientDTO {
     return {
       id: row.id,
       name: row.name,
       ingredientGroupId: row.ingredient_group_id ?? undefined,
       defaultUnitId: row.default_unit_id ? row.default_unit_id : undefined,
+      parLevelQuantity: row.par_level_quantity ?? undefined,
+      parLevelUnitId: row.par_level_unit_id ?? undefined,
+      parLevelUnitName: row.par_level_unit_name ?? undefined,
+      ...(shelfLives !== undefined ? { shelfLives } : {}),
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),
       createdBy: row.created_by

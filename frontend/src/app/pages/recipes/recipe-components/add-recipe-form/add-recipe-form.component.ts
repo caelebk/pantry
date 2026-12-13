@@ -22,6 +22,7 @@ import {
   AlertComponent,
   CardComponent,
   FormFieldComponent,
+  PhotoPickerComponent,
   SegmentedControlComponent,
   SegmentedOption,
   SkeletonComponent,
@@ -30,6 +31,7 @@ import {
 import { IngredientGroupService } from '../../../../services/inventory/ingredient-group.service';
 import { IngredientService } from '../../../../services/inventory/ingredient.service';
 import { UnitService } from '../../../../services/inventory/unit.service';
+import { ImportedRecipeDraftDTO } from '../../../../services/recipe-import.service';
 import { RecipeService } from '../../../../services/recipe.service';
 import { ToastService } from '../../../../services/toast.service';
 
@@ -37,6 +39,14 @@ interface FormIngredientRow {
   id: string;
   ingredientId: string;
   quantity: number;
+  unitId: number | null;
+}
+
+interface UnmatchedImportedItem {
+  id: string;
+  rawText: string;
+  suggestedName: string;
+  quantity: number | null;
   unitId: number | null;
 }
 
@@ -73,6 +83,7 @@ import { TextareaModule } from 'primeng/textarea';
     CardComponent,
     SegmentedControlComponent,
     SpinnerComponent,
+    PhotoPickerComponent,
   ],
   templateUrl: './add-recipe-form.component.html',
 })
@@ -100,6 +111,16 @@ export class AddRecipeFormComponent implements OnInit {
   isCreatingIngredient = signal<boolean>(false);
   ingredientGroups = signal<IngredientGroup[]>([]);
   activeRowIndexForQuickCreate: number | null = null;
+  activeUnmatchedItemIdForQuickCreate: string | null = null;
+  unmatchedImportedIngredients = signal<UnmatchedImportedItem[]>([]);
+  importedDraftSource = signal<{
+    method: ImportedRecipeDraftDTO['extractionMethod'];
+    sourceUrl?: string;
+  } | null>(null);
+  private readonly initialNavImportedDraft: ImportedRecipeDraftDTO | null =
+    (this.router.getCurrentNavigation?.()?.extras?.state?.['importedDraft'] as
+      | ImportedRecipeDraftDTO
+      | undefined) ?? null;
 
   isEditMode = false;
   editingRecipeId: string | null = null;
@@ -113,6 +134,8 @@ export class AddRecipeFormComponent implements OnInit {
   prepTime = 10;
   cookTime = 20;
   difficultyId = 1;
+  photoId: string | null = null;
+  photoUrl: string | null = null;
 
   readonly difficultyOptions: SegmentedOption<number>[] = [
     { value: 1, label: 'addRecipeForm.difficulties.easy' },
@@ -165,6 +188,16 @@ export class AddRecipeFormComponent implements OnInit {
       this.isEditMode = true;
       this.editingRecipeId = id;
       this.isLoadingRecipe.set(true);
+    } else {
+      const historyDraft =
+        typeof history !== 'undefined'
+          ? ((history.state as { importedDraft?: ImportedRecipeDraftDTO } | null)?.importedDraft ??
+            null)
+          : null;
+      const draft = this.initialNavImportedDraft ?? historyDraft;
+      if (draft) {
+        this.applyImportedDraft(draft);
+      }
     }
 
     this.ingredientGroupService.getIngredientGroups().subscribe({
@@ -189,8 +222,15 @@ export class AddRecipeFormComponent implements OnInit {
 
         if (this.isEditMode && this.editingRecipeId) {
           this.loadRecipeForEditing(this.editingRecipeId);
-        } else if (this.recipeIngredients.length === 0) {
-          this.addIngredientRow();
+        } else {
+          for (const row of this.recipeIngredients) {
+            if (row.ingredientId && !row.unitId) {
+              row.unitId = this.ingredientMap.get(row.ingredientId)?.defaultUnit?.id ?? null;
+            }
+          }
+          if (this.recipeIngredients.length === 0) {
+            this.addIngredientRow();
+          }
         }
       },
       error: (err) => {
@@ -217,6 +257,8 @@ export class AddRecipeFormComponent implements OnInit {
         this.prepTime = recipe.prepTime || 0;
         this.cookTime = recipe.cookTime || 0;
         this.difficultyId = recipe.difficultyId || 1;
+        this.photoId = recipe.photoId ?? null;
+        this.photoUrl = recipe.photoUrl ?? null;
 
         if (recipe.ingredients && recipe.ingredients.length > 0) {
           this.recipeIngredients = recipe.ingredients.map((ing) => ({
@@ -392,8 +434,82 @@ export class AddRecipeFormComponent implements OnInit {
     }
   }
 
+  private applyImportedDraft(draft: ImportedRecipeDraftDTO): void {
+    this.name = draft.name || '';
+    this.description = draft.description || '';
+    this.servings = draft.servings && draft.servings > 0 ? draft.servings : 4;
+    this.prepTime =
+      draft.prepTimeMinutes !== null && draft.prepTimeMinutes >= 0 ? draft.prepTimeMinutes : 0;
+    this.cookTime =
+      draft.cookTimeMinutes !== null && draft.cookTimeMinutes >= 0 ? draft.cookTimeMinutes : 0;
+    this.difficultyId = this.mapDifficultyToId(draft.difficulty);
+    if (draft.photoId) {
+      this.photoId = draft.photoId;
+      this.photoUrl = `/api/v1/media/${draft.photoId}`;
+    }
+
+    this.importedDraftSource.set({
+      method: draft.extractionMethod,
+      sourceUrl: draft.sourceUrl,
+    });
+
+    const cleanSteps = (draft.steps || []).map((s) => s.trim()).filter(Boolean);
+    if (cleanSteps.length > 0) {
+      this.recipeSteps = cleanSteps.map((instructionText) => ({
+        id: crypto.randomUUID(),
+        instructionText,
+        timerSeconds: null,
+      }));
+    }
+
+    const matchedRows: FormIngredientRow[] = [];
+    const unmatched: UnmatchedImportedItem[] = [];
+
+    for (const ing of draft.ingredients || []) {
+      if (ing.ingredientId) {
+        const catalogIng = this.ingredientMap.get(ing.ingredientId);
+        matchedRows.push({
+          id: crypto.randomUUID(),
+          ingredientId: ing.ingredientId,
+          quantity: ing.quantity && ing.quantity > 0 ? ing.quantity : 1,
+          unitId: ing.unitId ?? catalogIng?.defaultUnit?.id ?? null,
+        });
+      } else if (ing.suggestedNewIngredientName || ing.rawText) {
+        unmatched.push({
+          id: crypto.randomUUID(),
+          rawText: ing.rawText,
+          suggestedName: (ing.suggestedNewIngredientName || ing.rawText).trim(),
+          quantity: ing.quantity,
+          unitId: ing.unitId,
+        });
+      }
+    }
+
+    this.recipeIngredients = matchedRows;
+    this.unmatchedImportedIngredients.set(unmatched);
+  }
+
+  private mapDifficultyToId(difficulty: ImportedRecipeDraftDTO['difficulty']): number {
+    if (difficulty === 'Medium') return 2;
+    if (difficulty === 'Hard') return 3;
+    return 1;
+  }
+
+  dismissImportedDraftBanner(): void {
+    this.importedDraftSource.set(null);
+  }
+
+  dismissUnmatchedIngredient(id: string): void {
+    this.unmatchedImportedIngredients.update((items) => items.filter((item) => item.id !== id));
+  }
+
+  dismissAllUnmatchedIngredients(): void {
+    this.unmatchedImportedIngredients.set([]);
+  }
+
   // --- Quick Create Ingredient Handlers ---
   openQuickCreateIngredient(rowIndex?: number): void {
+    this.activeUnmatchedItemIdForQuickCreate = null;
     this.activeRowIndexForQuickCreate = rowIndex !== undefined ? rowIndex : null;
     let initialName = '';
     if (rowIndex !== undefined && this.recipeIngredients[rowIndex]) {
@@ -402,6 +518,18 @@ export class AddRecipeFormComponent implements OnInit {
     this.newIngredientName.set(initialName);
     this.newIngredientGroup.set(null);
     this.newIngredientDefaultUnit.set(this.availableUnits[0] || null);
+    this.displayQuickCreateDialog.set(true);
+  }
+
+  openQuickCreateForImported(item: UnmatchedImportedItem): void {
+    this.activeRowIndexForQuickCreate = null;
+    this.activeUnmatchedItemIdForQuickCreate = item.id;
+    this.newIngredientName.set(item.suggestedName);
+    this.newIngredientGroup.set(null);
+    const matchingUnit = item.unitId
+      ? (this.availableUnits.find((u) => u.id === item.unitId) ?? null)
+      : null;
+    this.newIngredientDefaultUnit.set(matchingUnit ?? this.availableUnits[0] ?? null);
     this.displayQuickCreateDialog.set(true);
   }
 
@@ -441,6 +569,35 @@ export class AddRecipeFormComponent implements OnInit {
           next: (ingredients) => {
             this.availableIngredients = ingredients;
             ingredients.forEach((i) => this.ingredientMap.set(i.id, i));
+
+            if (this.activeUnmatchedItemIdForQuickCreate !== null) {
+              const unmatchedId = this.activeUnmatchedItemIdForQuickCreate;
+              this.activeUnmatchedItemIdForQuickCreate = null;
+              const matchedItem = this.unmatchedImportedIngredients().find(
+                (i) => i.id === unmatchedId,
+              );
+              this.dismissUnmatchedIngredient(unmatchedId);
+
+              const qty =
+                matchedItem?.quantity && matchedItem.quantity > 0 ? matchedItem.quantity : 1;
+              const unitId = matchedItem?.unitId ?? defaultUnit.id;
+
+              const singleEmptyRow =
+                this.recipeIngredients.length === 1 && !this.recipeIngredients[0].ingredientId;
+              if (singleEmptyRow) {
+                this.recipeIngredients[0].ingredientId = created.id;
+                this.recipeIngredients[0].quantity = qty;
+                this.recipeIngredients[0].unitId = unitId;
+              } else {
+                this.recipeIngredients.push({
+                  id: crypto.randomUUID(),
+                  ingredientId: created.id,
+                  quantity: qty,
+                  unitId,
+                });
+              }
+              return;
+            }
 
             if (
               this.activeRowIndexForQuickCreate !== null &&
@@ -650,6 +807,11 @@ export class AddRecipeFormComponent implements OnInit {
       prepTime: Number(this.prepTime) || 0,
       cookTime: Number(this.cookTime) || 0,
       difficultyId: Number(this.difficultyId) || 1,
+      ...(this.photoId !== null
+        ? { photoId: this.photoId }
+        : this.isEditMode
+          ? { photoId: null }
+          : {}),
       ingredients: ingredientsPayload,
       steps: stepsPayload,
     };

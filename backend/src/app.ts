@@ -29,15 +29,26 @@ app.use(
 );
 app.use('*', cors);
 app.use('*', logger);
-app.use(
-  '*',
-  bodyLimit({
-    maxSize: 1 * 1024 * 1024, // 1MB payload limit
-    onError: (c) => {
-      return c.json({ status: 'error', message: 'Payload size exceeds 1MB limit' }, 413);
-    },
-  }),
-);
+const defaultBodyLimit = bodyLimit({
+  maxSize: 1 * 1024 * 1024, // 1MB payload limit
+  onError: (c) => {
+    return c.json({ status: 'error', message: 'Payload size exceeds 1MB limit' }, 413);
+  },
+});
+
+const mediaBodyLimit = bodyLimit({
+  maxSize: 6 * 1024 * 1024, // 6MB payload limit for media uploads
+  onError: (c) => {
+    return c.json({ status: 'error', message: 'Payload size exceeds 6MB limit' }, 413);
+  },
+});
+
+app.use('*', async (c, next) => {
+  if (c.req.path === '/api/v1/media' || c.req.path.startsWith('/api/v1/media/')) {
+    return await mediaBodyLimit(c, next);
+  }
+  return await defaultBodyLimit(c, next);
+});
 
 // Root endpoint
 app.get('/', (c: Context) => {

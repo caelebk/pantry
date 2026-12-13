@@ -12,6 +12,7 @@ export interface RecipeRow {
   prep_time: number | null;
   cook_time: number | null;
   image_url: string | null;
+  photo_id?: string | null;
   created_at: string;
   updated_at: string;
   created_by: string | null;

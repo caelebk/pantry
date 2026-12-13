@@ -1,12 +1,21 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { IngredientGroup } from '@models/ingredient-group.model';
+import { IngredientShelfLife } from '@models/ingredient.model';
+import { Location } from '@models/location.model';
 import { Unit } from '@models/unit.model';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
+import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import {
@@ -20,6 +29,11 @@ import {
 import { ingredientDetailReturnTo } from '@utility/ingredient-detail-return';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
+import {
+  extractShelfLivesPayload,
+  IngredientStapleFieldsComponent,
+  syncShelfLivesControls,
+} from '../inventory-components/ingredient-staple-fields/ingredient-staple-fields.component';
 
 @Component({
   selector: 'pantry-edit-ingredient-page',
@@ -36,6 +50,7 @@ import { SelectModule } from 'primeng/select';
     CardComponent,
     EmptyStateComponent,
     SkeletonComponent,
+    IngredientStapleFieldsComponent,
   ],
   templateUrl: './edit-ingredient-page.component.html',
 })
@@ -45,6 +60,7 @@ export class EditIngredientPageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly ingredientService = inject(IngredientService);
   private readonly ingredientGroupService = inject(IngredientGroupService);
+  private readonly locationService = inject(LocationService);
   private readonly unitService = inject(UnitService);
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
@@ -52,12 +68,15 @@ export class EditIngredientPageComponent implements OnInit {
   public ingredientId = signal<string | null>(null);
   public originalDefaultUnitId = signal<number | null>(null);
   public ingredientForm!: FormGroup;
+  public shelfLivesForm!: FormGroup<Record<string, FormControl<number | null>>>;
   public ingredientGroups = signal<IngredientGroup[]>([]);
   public units = signal<Unit[]>([]);
+  public locations = signal<Location[]>([]);
   public isLoading = signal<boolean>(true);
   public loadFailed = signal<boolean>(false);
   public isSubmitting = signal<boolean>(false);
   public submitError = signal<string | null>(null);
+  private loadedShelfLives?: IngredientShelfLife[];
 
   private get returnTo(): string | null {
     return ingredientDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
@@ -72,10 +91,14 @@ export class EditIngredientPageComponent implements OnInit {
     }
     this.ingredientId.set(id);
 
+    this.shelfLivesForm = this.fb.group<Record<string, FormControl<number | null>>>({});
     this.ingredientForm = this.fb.group({
       name: ['', [Validators.required, Validators.minLength(2)]],
       ingredientGroup: [null],
       defaultUnit: [null, [Validators.required]],
+      parLevelQuantity: [null as number | null, [Validators.min(0.001)]],
+      parLevelUnit: [null as Unit | null],
+      shelfLives: this.shelfLivesForm,
     });
 
     this.loadAll(id);
@@ -100,6 +123,14 @@ export class EditIngredientPageComponent implements OnInit {
       error: (err) => this.handleLoadError('units', err),
     });
 
+    this.locationService.getLocations().subscribe({
+      next: (locations) => {
+        this.locations.set(locations);
+        syncShelfLivesControls(this.shelfLivesForm, locations, this.loadedShelfLives);
+      },
+      error: (err) => this.handleLoadError('locations', err),
+    });
+
     this.loadIngredient(id);
   }
 
@@ -113,11 +144,15 @@ export class EditIngredientPageComponent implements OnInit {
     this.ingredientService.getIngredientById(id).subscribe({
       next: (ing) => {
         this.originalDefaultUnitId.set(ing.defaultUnit ? ing.defaultUnit.id : null);
+        this.loadedShelfLives = ing.shelfLives ?? [];
         this.ingredientForm.patchValue({
           name: ing.name,
           ingredientGroup: ing.ingredientGroup || null,
           defaultUnit: ing.defaultUnit || null,
+          parLevelQuantity: ing.parLevelQuantity ?? null,
+          parLevelUnit: ing.parLevelUnit || null,
         });
+        syncShelfLivesControls(this.shelfLivesForm, this.locations(), this.loadedShelfLives);
         this.isLoading.set(false);
       },
       error: (err) => {
@@ -145,6 +180,13 @@ export class EditIngredientPageComponent implements OnInit {
     const val = this.ingredientForm.value;
     const newUnitId = val.defaultUnit ? val.defaultUnit.id : undefined;
     const origUnitId = this.originalDefaultUnitId();
+    const parLevelQuantity =
+      typeof val.parLevelQuantity === 'number' && val.parLevelQuantity > 0
+        ? val.parLevelQuantity
+        : null;
+    const parLevelUnitId =
+      parLevelQuantity !== null ? (val.parLevelUnit?.id ?? newUnitId ?? null) : null;
+    const shelfLives = extractShelfLivesPayload(this.shelfLivesForm);
 
     this.isSubmitting.set(true);
 
@@ -156,6 +198,9 @@ export class EditIngredientPageComponent implements OnInit {
               .updateIngredient(id, {
                 name: val.name,
                 ingredientGroupId: val.ingredientGroup ? val.ingredientGroup.id : null,
+                parLevelQuantity,
+                parLevelUnitId,
+                shelfLives,
               })
               .subscribe({
                 next: () => {
@@ -184,6 +229,9 @@ export class EditIngredientPageComponent implements OnInit {
                 name: val.name,
                 ingredientGroupId: val.ingredientGroup ? val.ingredientGroup.id : null,
                 defaultUnitId: newUnitId,
+                parLevelQuantity,
+                parLevelUnitId,
+                shelfLives,
               })
               .subscribe({
                 next: () => {
@@ -215,6 +263,9 @@ export class EditIngredientPageComponent implements OnInit {
           name: val.name,
           ingredientGroupId: val.ingredientGroup ? val.ingredientGroup.id : null,
           defaultUnitId: newUnitId,
+          parLevelQuantity,
+          parLevelUnitId,
+          shelfLives,
         })
         .subscribe({
           next: () => {

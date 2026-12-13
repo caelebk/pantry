@@ -1,7 +1,9 @@
 import {
   ChangePasswordRequest,
+  ForgotPasswordRequest,
   LoginRequest,
   ResendVerificationRequest,
+  ResetPasswordRequest,
   SignupRequest,
   UpdateProfileRequest,
   VerifyEmailRequest,
@@ -232,6 +234,41 @@ export function validateChangePasswordRequest(
 
   if (body.currentPassword && body.newPassword && body.currentPassword === body.newPassword) {
     errors.push('New password must be different from your current password.');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+  };
+}
+
+export function validateForgotPasswordRequest(
+  body: Partial<ForgotPasswordRequest>,
+): ValidationResult {
+  const errors: string[] = [];
+
+  if (!body?.email || typeof body.email !== 'string' || !EMAIL_REGEX.test(body.email.trim())) {
+    errors.push('Please provide a valid email address.');
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+  };
+}
+
+export function validateResetPasswordRequest(
+  body: Partial<ResetPasswordRequest>,
+): ValidationResult {
+  const errors: string[] = [];
+
+  if (!body?.token || typeof body.token !== 'string' || body.token.trim().length === 0) {
+    errors.push('Password reset token is required.');
+  }
+
+  const pwValidation = validatePasswordStrength(body?.newPassword || '');
+  if (!pwValidation.isValid) {
+    errors.push(...pwValidation.errors);
   }
 
   return {

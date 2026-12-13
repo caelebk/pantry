@@ -3,6 +3,10 @@ import {
   MealPlanQueryFilters,
   UpdateMealPlanDTO,
 } from '../models/data-models/meal-plan.model.ts';
+import {
+  MealPlanShoppingDiffRequestDTO,
+  MealPlanSyncShoppingListRequestDTO,
+} from '../models/data-models/meal-plan-sync.model.ts';
 import { isNonEmptyString } from '../utils/validators.ts';
 
 export const VALID_DAYS_OF_WEEK = [
@@ -107,4 +111,68 @@ export function parseMealPlanQueryFilters(query: {
   }
 
   return filters;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Validates payload for POST /api/v1/meal-plans/shopping-diff. */
+export function isValidShoppingDiffRequestDTO(
+  data: unknown,
+): data is MealPlanShoppingDiffRequestDTO {
+  if (!isPlainObject(data)) return false;
+  if (!isValidCalendarDate(data.startDate)) return false;
+  if (!isValidCalendarDate(data.endDate)) return false;
+  if (data.startDate > data.endDate) return false;
+  if (data.includeCooked !== undefined && typeof data.includeCooked !== 'boolean') {
+    return false;
+  }
+  return true;
+}
+
+/** Validates payload for POST /api/v1/meal-plans/sync-shopping-list. */
+export function isValidSyncShoppingListRequestDTO(
+  data: unknown,
+): data is MealPlanSyncShoppingListRequestDTO {
+  if (!isPlainObject(data)) return false;
+  if (!Array.isArray(data.items) || data.items.length === 0) return false;
+
+  for (const item of data.items) {
+    if (!isPlainObject(item)) return false;
+    if (typeof item.name !== 'string' || !isNonEmptyString(item.name)) return false;
+    if (
+      typeof item.quantity !== 'number' || !Number.isFinite(item.quantity) || item.quantity <= 0
+    ) {
+      return false;
+    }
+
+    if (item.ingredientId !== undefined && item.ingredientId !== null) {
+      if (typeof item.ingredientId !== 'string' || !isNonEmptyString(item.ingredientId)) {
+        return false;
+      }
+    }
+
+    if (item.unitId !== undefined && item.unitId !== null) {
+      if (typeof item.unitId !== 'number' || !Number.isInteger(item.unitId) || item.unitId <= 0) {
+        return false;
+      }
+    }
+
+    if (item.storeId !== undefined && item.storeId !== null) {
+      if (typeof item.storeId !== 'string' || !isNonEmptyString(item.storeId)) {
+        return false;
+      }
+    }
+
+    if (item.unitName !== undefined && item.unitName !== null) {
+      if (typeof item.unitName !== 'string') return false;
+    }
+
+    if (item.category !== undefined && item.category !== null) {
+      if (typeof item.category !== 'string') return false;
+    }
+  }
+
+  return true;
 }

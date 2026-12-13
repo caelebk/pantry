@@ -38,6 +38,7 @@ import {
   isValidColorPalette,
 } from '../../core/themes/color-palettes';
 import { ToastService } from '../../services/toast.service';
+import { NotificationPreferencesCardComponent } from './notification-preferences-card/notification-preferences-card.component';
 
 @Component({
   selector: 'pantry-profile',
@@ -57,6 +58,7 @@ import { ToastService } from '../../services/toast.service';
     SkeletonComponent,
     SpinnerComponent,
     KitchenCreateDialogComponent,
+    NotificationPreferencesCardComponent,
   ],
   template: `
     <div class="page-layout">
@@ -197,6 +199,9 @@ import { ToastService } from '../../services/toast.service';
               </div>
             </form>
           </pantry-card>
+
+          <!-- Digest Notifications Card -->
+          <pantry-notification-preferences-card />
 
           <!-- Password Change Form Card -->
           <pantry-card padding="lg">

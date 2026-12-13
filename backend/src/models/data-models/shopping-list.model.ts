@@ -3,6 +3,8 @@ import { UserAuditDTO } from './audit.model.ts';
 export interface ShoppingListItemDTO {
   id: string;
   ingredientId?: string;
+  ingredientGroupId?: string;
+  ingredientGroupName?: string;
   name: string;
   category: string;
   quantity: number;

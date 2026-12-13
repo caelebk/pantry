@@ -1,0 +1,83 @@
+<ng-container *transloco="let t">
+  <p-dialog
+    [header]="t('BARCODE.DIALOG_TITLE')"
+    [visible]="visible()"
+    (visibleChange)="onDialogVisibleChange($event)"
+    [modal]="true"
+    [style]="{ width: '28rem', maxWidth: 'calc(100vw - 2rem)' }"
+    [draggable]="false"
+    [resizable]="false"
+    appendTo="body">
+    <div class="space-y-4">
+      <p class="type-body text-surface-600 dark:text-surface-300">
+        {{ t('BARCODE.DIALOG_SUBTITLE') }}
+      </p>
+
+      @if (cameraSupported()) {
+        @if (cameraError(); as errMsg) {
+          <pantry-alert variant="warning">{{ errMsg }}</pantry-alert>
+        } @else {
+          <div
+            class="relative w-full aspect-video rounded-xl overflow-hidden border border-surface-200 dark:border-surface-700 bg-surface-900 flex items-center justify-center">
+            <video
+              #videoPreview
+              autoplay
+              playsinline
+              muted
+              class="w-full h-full object-cover"></video>
+
+            @if (cameraStarting()) {
+              <div
+                class="absolute inset-0 flex items-center justify-center bg-surface-900/80 text-white">
+                <pantry-spinner
+                  size="sm"
+                  color="white"
+                  [label]="t('BARCODE.CAMERA_STARTING')"
+                  layout="stacked" />
+              </div>
+            } @else if (cameraActive()) {
+              <div
+                class="absolute bottom-2 inset-x-2 px-2.5 py-1 rounded-lg bg-surface-950/75 text-white type-meta text-center">
+                {{ t('BARCODE.CAMERA_ACTIVE') }}
+              </div>
+            }
+          </div>
+        }
+      } @else {
+        <pantry-alert variant="info">{{ t('BARCODE.CAMERA_UNSUPPORTED') }}</pantry-alert>
+      }
+
+      <form (ngSubmit)="submitManual()" class="space-y-4" novalidate>
+        <pantry-form-field
+          forId="manual-barcode-input"
+          [label]="t('BARCODE.MANUAL_LABEL')"
+          [hint]="t('BARCODE.MANUAL_HINT')"
+          [error]="manualError()"
+          icon="pi pi-barcode">
+          <input
+            pInputText
+            #fieldControl
+            id="manual-barcode-input"
+            name="manualBarcode"
+            type="text"
+            autocomplete="off"
+            [ngModel]="manualBarcode()"
+            (ngModelChange)="onManualInput($event)"
+            [placeholder]="t('BARCODE.MANUAL_PLACEHOLDER')"
+            class="w-full" />
+        </pantry-form-field>
+
+        <div
+          class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-surface-200/60 dark:border-surface-700/60">
+          <button type="button" class="btn-secondary" (click)="close()">
+            {{ t('BARCODE.CANCEL_BUTTON') }}
+          </button>
+          <button type="submit" class="btn-primary">
+            <i class="pi pi-search text-xs" aria-hidden="true"></i>
+            <span>{{ t('BARCODE.SUBMIT_BUTTON') }}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </p-dialog>
+</ng-container>

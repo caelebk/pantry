@@ -1,7 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import {
+  CookPreviewResponseDTO,
+  CookRecipeRequestDTO,
+  CookRecipeResponseDTO,
+} from '@models/cooking.model';
 import { ApiResponse } from '@models/http.model';
-import { CreateRecipeDTO, Recipe } from '@models/recipe.model';
+import { AvailableRecipe, CreateRecipeDTO, Recipe, RecipeSortMode } from '@models/recipe.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
 import { Observable } from 'rxjs';
 import { shareReplay, tap } from 'rxjs/operators';
@@ -34,13 +39,18 @@ export class RecipeService {
     return this.recipesCache$;
   }
 
-  getAvailableRecipes(): Observable<Recipe[]> {
+  getAvailableRecipes(sort?: RecipeSortMode): Observable<AvailableRecipe[]> {
+    if (sort) {
+      return this.http
+        .get<ApiResponse<AvailableRecipe[]>>(`${this.apiUrl}/available`, { params: { sort } })
+        .pipe(mapResponseData<AvailableRecipe[]>());
+    }
     const kitchenId = this.activeKitchenId;
     if (!this.availableRecipesCache$ || this.cacheKitchenId !== kitchenId) {
       this.cacheKitchenId = kitchenId;
       this.availableRecipesCache$ = this.http
-        .get<ApiResponse<Recipe[]>>(`${this.apiUrl}/available`)
-        .pipe(mapResponseData<Recipe[]>(), shareReplay(1));
+        .get<ApiResponse<AvailableRecipe[]>>(`${this.apiUrl}/available`)
+        .pipe(mapResponseData<AvailableRecipe[]>(), shareReplay(1));
     }
     return this.availableRecipesCache$;
   }
@@ -79,5 +89,24 @@ export class RecipeService {
       mapResponseData<boolean>(),
       tap(() => this.clearCache()),
     );
+  }
+
+  previewCook(recipeId: string, servingsMultiplier = 1): Observable<CookPreviewResponseDTO> {
+    return this.http
+      .post<ApiResponse<CookPreviewResponseDTO>>(`${this.apiUrl}/${recipeId}/cook-preview`, {
+        servingsMultiplier,
+      })
+      .pipe(mapResponseData<CookPreviewResponseDTO>());
+  }
+
+  cookRecipe(recipeId: string, payload: CookRecipeRequestDTO): Observable<CookRecipeResponseDTO> {
+    return this.http
+      .post<ApiResponse<CookRecipeResponseDTO>>(`${this.apiUrl}/${recipeId}/cook`, payload)
+      .pipe(
+        mapResponseData<CookRecipeResponseDTO>(),
+        tap(() => {
+          this.availableRecipesCache$ = undefined;
+        }),
+      );
   }
 }

@@ -103,7 +103,17 @@
           </button>
         }
 
-        <button type="button" (click)="goToEdit()" class="btn-primary">
+        <a [routerLink]="['/recipes', recipe.id, 'cook']" class="btn-secondary">
+          <i class="pi pi-play text-sm" aria-hidden="true"></i>
+          <span>{{ 'COOKING_MODE.START_COOKING' | transloco }}</span>
+        </a>
+
+        <button type="button" (click)="openCookDialog()" class="btn-primary">
+          <i class="pi pi-check-circle text-sm" aria-hidden="true"></i>
+          <span>{{ 'COOKING.MARK_AS_COOKED' | transloco }}</span>
+        </button>
+
+        <button type="button" (click)="goToEdit()" class="btn-secondary">
           <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
           <span>{{ 'recipeDetail.editRecipe' | transloco }}</span>
         </button>
@@ -118,6 +128,16 @@
         </button>
       </div>
     </header>
+
+    @if (resolvedPhotoUrl; as heroPhotoUrl) {
+      <div
+        class="rounded-2xl overflow-hidden border border-surface-200/80 dark:border-surface-700/80 bg-surface-100 dark:bg-surface-800 h-56 sm:h-72 lg:h-80 w-full">
+        <pantry-auth-image
+          [src]="heroPhotoUrl"
+          [alt]="recipe.name"
+          imgClass="w-full h-full object-cover" />
+      </div>
+    }
 
     <!-- Main Content 2-Column Ledger -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -373,4 +393,11 @@
       }
     </div>
   </p-dialog>
+
+  <pantry-cook-recipe-dialog
+    [visible]="cookDialogVisible()"
+    (visibleChange)="cookDialogVisible.set($event)"
+    [recipeId]="recipe?.id ?? null"
+    [recipeName]="recipe?.name ?? ''"
+    (cooked)="onRecipeCooked()" />
 </div>

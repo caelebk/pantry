@@ -5,10 +5,12 @@ import {
   ChangeDetectorRef,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
@@ -18,6 +20,7 @@ import { Item } from '@models/items.model';
 import { Recipe, RecipeIngredientDTO } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
 import {
+  AuthImageComponent,
   BadgeComponent,
   CardComponent,
   CardSurfaceDirective,
@@ -35,6 +38,7 @@ import { ItemService } from '../../../services/inventory/item.service';
 import { UnitService } from '../../../services/inventory/unit.service';
 import { RecipeService } from '../../../services/recipe.service';
 import { ToastService } from '../../../services/toast.service';
+import { CookRecipeDialogComponent } from '../recipe-components/cook-recipe-dialog/cook-recipe-dialog.component';
 
 @Component({
   selector: 'pantry-recipe-detail',
@@ -52,6 +56,8 @@ import { ToastService } from '../../../services/toast.service';
     CardComponent,
     CardSurfaceDirective,
     SkeletonComponent,
+    AuthImageComponent,
+    CookRecipeDialogComponent,
   ],
   templateUrl: './recipe-detail.component.html',
   styleUrl: './recipe-detail.component.scss',
@@ -68,6 +74,7 @@ export class RecipeDetailComponent implements OnInit {
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   recipe: Recipe | null = null;
   isLoading = true;
@@ -81,6 +88,9 @@ export class RecipeDetailComponent implements OnInit {
   activeSubstitutionIngredient: { ingredientId: string; name: string } | null = null;
   activeSubstitutionSuggestions: SubstitutionSuggestion[] = [];
   isLoadingSubstitutions = false;
+
+  readonly cookDialogVisible = signal<boolean>(false);
+  private pendingOpenCook = false;
 
   readonly checkedIngredients = signal<Set<string>>(new Set());
   readonly checkedSteps = signal<Set<number>>(new Set());
@@ -124,6 +134,20 @@ export class RecipeDetailComponent implements OnInit {
       return;
     }
 
+    if (this.route.snapshot.queryParamMap?.get('openCook') === 'true') {
+      this.pendingOpenCook = true;
+    }
+
+    this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      if (params.get('openCook') === 'true') {
+        if (this.recipe && !this.isLoading) {
+          this.cookDialogVisible.set(true);
+        } else {
+          this.pendingOpenCook = true;
+        }
+      }
+    });
+
     this.load(id);
   }
 
@@ -153,6 +177,10 @@ export class RecipeDetailComponent implements OnInit {
 
         this.availableBaseMap = buildAvailableBaseMap(items);
         this.isLoading = false;
+        if (this.pendingOpenCook) {
+          this.pendingOpenCook = false;
+          this.cookDialogVisible.set(true);
+        }
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -321,6 +349,13 @@ export class RecipeDetailComponent implements OnInit {
     return (this.recipe.prepTime || 0) + (this.recipe.cookTime || 0);
   }
 
+  get resolvedPhotoUrl(): string | null {
+    if (!this.recipe) return null;
+    if (this.recipe.photoUrl) return this.recipe.photoUrl;
+    if (this.recipe.photoId) return `/api/v1/media/${this.recipe.photoId}`;
+    return null;
+  }
+
   goBack(): void {
     this.router.navigate(['/recipes']);
   }
@@ -329,6 +364,27 @@ export class RecipeDetailComponent implements OnInit {
     if (this.recipe) {
       this.router.navigate(['/recipes', this.recipe.id, 'edit']);
     }
+  }
+
+  openCookDialog(): void {
+    if (!this.recipe) return;
+    this.cookDialogVisible.set(true);
+  }
+
+  onRecipeCooked(): void {
+    this.itemService
+      .getItems()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (items) => {
+          this.pantryItems = items;
+          this.availableBaseMap = buildAvailableBaseMap(items);
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          console.error('Failed to refresh stock after cooking', err);
+        },
+      });
   }
 
   async deleteRecipe(): Promise<void> {

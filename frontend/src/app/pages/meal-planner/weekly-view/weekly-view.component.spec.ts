@@ -228,12 +228,37 @@ describe('WeeklyViewComponent', () => {
     });
   });
 
-  it('calls the service to toggle cooked and remove', () => {
-    const el: HTMLElement = setup([meal({})]).nativeElement;
-    const cell = el.querySelectorAll('tbody tr')[2].querySelectorAll('td')[0];
-    (cell.querySelector('[aria-label="Mark Spaghetti as cooked"]') as HTMLButtonElement).click();
-    expect(service.toggleCooked).toHaveBeenCalledWith('m1');
-    (cell.querySelector('[aria-label="Remove Spaghetti from plan"]') as HTMLButtonElement).click();
+  it('emits cookMealRequested for uncooked meals with a recipeId and falls back to toggleCooked otherwise', () => {
+    const fixture = setup([
+      meal({ id: 'm1', recipeId: 'r1', recipeName: 'Spaghetti', cooked: false }),
+      meal({
+        id: 'm2',
+        mealType: 'Lunch',
+        recipeId: '',
+        recipeName: 'Takeout',
+        cooked: false,
+      }),
+    ]);
+    const cookRequested = vi.fn();
+    fixture.componentInstance.cookMealRequested.subscribe(cookRequested);
+
+    const el: HTMLElement = fixture.nativeElement;
+    const dinnerCell = el.querySelectorAll('tbody tr')[2].querySelectorAll('td')[0];
+    (
+      dinnerCell.querySelector('[aria-label="Mark Spaghetti as cooked"]') as HTMLButtonElement
+    ).click();
+    expect(cookRequested).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm1', recipeId: 'r1' }),
+    );
+    expect(service.toggleCooked).not.toHaveBeenCalled();
+
+    const lunchCell = el.querySelectorAll('tbody tr')[1].querySelectorAll('td')[0];
+    (lunchCell.querySelector('[aria-label="Mark Takeout as cooked"]') as HTMLButtonElement).click();
+    expect(service.toggleCooked).toHaveBeenCalledWith('m2');
+
+    (
+      dinnerCell.querySelector('[aria-label="Remove Spaghetti from plan"]') as HTMLButtonElement
+    ).click();
     expect(service.removeMealPlan).toHaveBeenCalledWith('m1');
   });
 

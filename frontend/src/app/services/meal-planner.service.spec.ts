@@ -58,7 +58,10 @@ describe('MealPlannerService', () => {
   };
 
   beforeEach(() => {
-    mockShoppingListService = jasmine.createSpyObj('ShoppingListService', ['addMultipleItems']);
+    mockShoppingListService = jasmine.createSpyObj('ShoppingListService', [
+      'addMultipleItems',
+      'loadItemsFromBackend',
+    ]);
     Object.assign(mockShoppingListService, { items: signal([]) });
     ingredients = [
       { id: 'ing-garlic', name: 'Garlic' } as Ingredient,
@@ -350,5 +353,86 @@ describe('MealPlannerService', () => {
     );
     expect(onSuccess).not.toHaveBeenCalled();
     expect(service.meals().length).toBe(1);
+  });
+
+  it('requests net shopping diff for a date range', () => {
+    const mockDiff = {
+      startDate: '2026-12-07',
+      endDate: '2026-12-13',
+      mealPlanCount: 2,
+      items: [
+        {
+          ingredientId: 'ing-1',
+          ingredientName: 'Flour',
+          ingredientGroupId: 1,
+          ingredientGroupName: 'Baking',
+          unitId: 1,
+          unitName: 'gram',
+          unitShortName: 'g',
+          requiredQuantity: 500,
+          onHandQuantity: 100,
+          alreadyOnListQuantity: 0,
+          missingQuantity: 400,
+          suggestedStoreId: 'store-1',
+        },
+      ],
+    };
+
+    let result: unknown;
+    service.getShoppingDiff('2026-12-07', '2026-12-13', true).subscribe((res) => {
+      result = res;
+    });
+
+    const req = httpMock.expectOne('/api/v1/meal-plans/shopping-diff');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({
+      startDate: '2026-12-07',
+      endDate: '2026-12-13',
+      includeCooked: true,
+    });
+    req.flush({ status: 'success', data: mockDiff });
+
+    expect(result).toEqual(mockDiff);
+  });
+
+  it('commits selected items to shopping list and refreshes shopping list state', () => {
+    const payload = [
+      {
+        name: 'Flour',
+        quantity: 400,
+        ingredientId: 'ing-1',
+        unitId: 1,
+        storeId: 'store-1',
+      },
+    ];
+    const mockResponse = {
+      addedCount: 1,
+      mergedCount: 0,
+      items: [
+        {
+          id: 'sl-1',
+          ingredientId: 'ing-1',
+          name: 'Flour',
+          category: 'Baking',
+          quantity: 400,
+          unit: 'g',
+          checked: false,
+          storeId: 'store-1',
+        },
+      ],
+    };
+
+    let result: unknown;
+    service.syncToShoppingList(payload).subscribe((res) => {
+      result = res;
+    });
+
+    const req = httpMock.expectOne('/api/v1/meal-plans/sync-shopping-list');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ items: payload });
+    req.flush({ status: 'success', data: mockResponse });
+
+    expect(result).toEqual(mockResponse);
+    expect(mockShoppingListService.loadItemsFromBackend).toHaveBeenCalledTimes(1);
   });
 });

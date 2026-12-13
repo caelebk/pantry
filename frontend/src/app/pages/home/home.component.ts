@@ -2,22 +2,26 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import { LowStockIngredientDTO } from '@models/ingredient.model';
 import { Item } from '@models/items.model';
 import { Location } from '@models/location.model';
 import { Recipe } from '@models/recipe.model';
+import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { RecipeService } from '@services/recipe.service';
+import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import { AlertComponent, ConfirmDialogService, EmptyStateComponent, SkeletonComponent } from '@ui';
 import { isExpired, isExpiringSoon } from '@utility/itemUtility/ItemUtility';
 import { CookableRecipesContainerComponent } from './home-components/cookable-recipes-container/cookable-recipes-container.component';
 import { ItemsContainerComponent } from './home-components/items-container/items-container.component';
 import { LocationOverviewContainerComponent } from './home-components/location-overview-container/location-overview-container.component';
+import { LowStockContainerComponent } from './home-components/low-stock-container/low-stock-container.component';
 
 import { ChangeDetectionStrategy, DestroyRef, effect } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -32,12 +36,15 @@ import { AuthService } from '../../core/services/auth.service';
     ItemsContainerComponent,
     LocationOverviewContainerComponent,
     CookableRecipesContainerComponent,
+    LowStockContainerComponent,
   ],
   templateUrl: './home.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HomeComponent {
   private readonly itemService = inject(ItemService);
+  private readonly ingredientService = inject(IngredientService);
+  private readonly shoppingListService = inject(ShoppingListService);
   private readonly recipeService = inject(RecipeService);
   private readonly locationService = inject(LocationService);
   private readonly toastService = inject(ToastService);
@@ -52,6 +59,8 @@ export class HomeComponent {
   locations = signal<Location[]>([]);
   expiredItems = signal<Item[]>([]);
   soonToExpireItems = signal<Item[]>([]);
+  lowStockIngredients = signal<LowStockIngredientDTO[]>([]);
+  addingLowStockId = signal<string | null>(null);
 
   totalItemsCount = computed(() => this.items().length);
   expiredItemsCount = computed(() => this.expiredItems().length);
@@ -89,21 +98,83 @@ export class HomeComponent {
       items: this.itemService.getItems(),
       recipes: this.recipeService.getAvailableRecipes(),
       locations: this.locationService.getLocations(),
+      lowStock: this.ingredientService.getLowStockIngredients().pipe(catchError(() => of([]))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ items, recipes, locations }) => {
+        next: ({ items, recipes, locations, lowStock }) => {
           this.items.set(items);
           this.expiredItems.set(items.filter((item) => isExpired(item)));
           this.soonToExpireItems.set(items.filter((item) => isExpiringSoon(item)));
           this.recipes.set(recipes);
           this.locations.set(locations);
+          this.lowStockIngredients.set(lowStock);
           this.isLoading.set(false);
         },
         error: (err) => {
           console.error('Failed to load home data:', err);
           this.loadFailed.set(true);
           this.isLoading.set(false);
+        },
+      });
+  }
+
+  onAddLowStockToShoppingList(item: LowStockIngredientDTO): void {
+    if (item.alreadyOnShoppingList || this.addingLowStockId() === item.ingredientId) return;
+    const roundedDeficit = Math.round(item.deficitQuantity * 1000) / 1000;
+    this.addingLowStockId.set(item.ingredientId);
+
+    this.shoppingListService
+      .createItem({
+        ingredientId: item.ingredientId,
+        name: item.ingredientName,
+        category: item.ingredientGroupName || 'General',
+        quantity: roundedDeficit > 0 ? roundedDeficit : 1,
+        unit: item.parLevelUnitShortName || item.parLevelUnitName || 'pcs',
+        source: 'low_stock',
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.addingLowStockId.set(null);
+          this.lowStockIngredients.update((curr) =>
+            curr.map((entry) =>
+              entry.ingredientId === item.ingredientId
+                ? { ...entry, alreadyOnShoppingList: true }
+                : entry,
+            ),
+          );
+          this.shoppingListService.loadItemsFromBackend();
+          this.toastService.showSuccess(
+            this.transloco.translate('HOME.LOW_STOCK.ADDED_TOAST_MESSAGE', {
+              name: item.ingredientName,
+            }),
+            this.transloco.translate('HOME.LOW_STOCK.ADDED_TOAST_TITLE'),
+          );
+        },
+        error: (err) => {
+          this.addingLowStockId.set(null);
+          if (err?.status === 409) {
+            this.lowStockIngredients.update((curr) =>
+              curr.map((entry) =>
+                entry.ingredientId === item.ingredientId
+                  ? { ...entry, alreadyOnShoppingList: true }
+                  : entry,
+              ),
+            );
+            this.toastService.showInfo(
+              this.transloco.translate('HOME.LOW_STOCK.ALREADY_ON_LIST_MESSAGE', {
+                name: item.ingredientName,
+              }),
+            );
+            return;
+          }
+          console.error('Failed to add low-stock staple to shopping list:', err);
+          this.toastService.showError(
+            this.transloco.translate('HOME.LOW_STOCK.ADD_FAILED_MESSAGE', {
+              name: item.ingredientName,
+            }),
+          );
         },
       });
   }

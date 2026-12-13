@@ -12,6 +12,8 @@ export interface IngredientItemDTO {
   openedDate?: Date;
   purchaseDate: Date;
   notes?: string;
+  photoId?: string | null;
+  photoUrl?: string | null;
   createdAt: Date;
   updatedAt: Date;
   createdBy?: UserAuditDTO;
@@ -32,6 +34,7 @@ export interface CreateIngredientItemDTO {
   ingredientId?: string | null;
   openedDate?: string | Date; // Allow string from JSON
   notes?: string;
+  photoId?: string | null;
 }
 
 // Update DTO - all create fields are optional

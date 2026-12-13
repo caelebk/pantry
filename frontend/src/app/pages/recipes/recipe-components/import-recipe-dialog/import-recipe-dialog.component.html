@@ -1,0 +1,100 @@
+<p-dialog
+  [visible]="visible()"
+  (visibleChange)="onDialogVisibleChange($event)"
+  [modal]="true"
+  [closable]="!isImporting()"
+  [closeOnEscape]="!isImporting()"
+  [dismissableMask]="!isImporting()"
+  [style]="{ width: '92vw', maxWidth: '520px' }"
+  [header]="'RECIPE_IMPORT.DIALOG_TITLE' | transloco"
+  appendTo="body">
+  <form (ngSubmit)="submitImport()" novalidate class="space-y-4 pt-1">
+    <div>
+      <pantry-segmented-control
+        [options]="modeOptions()"
+        [value]="mode()"
+        (valueChange)="onModeChange($event)"
+        [disabled]="isImporting()"
+        [ariaLabel]="'RECIPE_IMPORT.MODE_ARIA' | transloco" />
+    </div>
+
+    @if (mode() === 'url') {
+      <pantry-form-field
+        forId="recipe-import-url"
+        [label]="'RECIPE_IMPORT.URL_LABEL' | transloco"
+        [required]="true"
+        [hint]="'RECIPE_IMPORT.URL_HINT' | transloco"
+        [error]="urlError()">
+        <input
+          pInputText
+          type="url"
+          id="recipe-import-url"
+          name="importUrl"
+          [ngModel]="urlInput()"
+          (ngModelChange)="urlInput.set($event)"
+          [disabled]="isImporting()"
+          [placeholder]="'RECIPE_IMPORT.URL_PLACEHOLDER' | transloco"
+          class="w-full" />
+      </pantry-form-field>
+    } @else {
+      <pantry-form-field
+        forId="recipe-import-photo"
+        [label]="'RECIPE_IMPORT.PHOTO_LABEL' | transloco"
+        [required]="true"
+        [error]="photoError()">
+        <pantry-photo-picker
+          [(photoId)]="photoId"
+          [(photoUrl)]="photoUrl"
+          [disabled]="isImporting()"
+          [label]="'RECIPE_IMPORT.PHOTO_LABEL' | transloco"
+          [hint]="'RECIPE_IMPORT.PHOTO_HINT' | transloco" />
+      </pantry-form-field>
+    }
+
+    @if (isImporting()) {
+      <div
+        class="flex items-center gap-2.5 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-100/80 dark:bg-surface-800/60 px-3.5 py-2.5 text-sm text-surface-700 dark:text-surface-200"
+        role="status"
+        aria-live="polite">
+        <pantry-spinner [announce]="false" size="xs" color="primary" />
+        <span>
+          {{
+            (mode() === 'url' ? 'RECIPE_IMPORT.IMPORTING_URL' : 'RECIPE_IMPORT.IMPORTING_PHOTO')
+              | transloco
+          }}
+        </span>
+      </div>
+    }
+
+    @if (errorMessage(); as error) {
+      <pantry-alert variant="danger">{{ error }}</pantry-alert>
+    }
+
+    <div
+      class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-700/70">
+      <button
+        type="button"
+        class="btn-secondary"
+        [disabled]="isImporting()"
+        (click)="closeDialog()">
+        {{ 'RECIPE_IMPORT.CANCEL' | transloco }}
+      </button>
+      <button
+        type="submit"
+        class="btn-primary"
+        [disabled]="isImporting()"
+        [attr.aria-busy]="isImporting()">
+        @if (isImporting()) {
+          <pantry-spinner [announce]="false" size="xs" color="white" />
+          <span>{{
+            (mode() === 'url' ? 'RECIPE_IMPORT.IMPORTING_URL' : 'RECIPE_IMPORT.IMPORTING_PHOTO')
+              | transloco
+          }}</span>
+        } @else {
+          <i class="pi pi-file-import text-xs" aria-hidden="true"></i>
+          <span>{{ 'RECIPE_IMPORT.IMPORT_SUBMIT' | transloco }}</span>
+        }
+      </button>
+    </div>
+  </form>
+</p-dialog>

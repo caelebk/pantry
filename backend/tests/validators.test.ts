@@ -50,6 +50,12 @@ Deno.test('Item Validator - isValidCreateItemDTO', () => {
   assertEquals(isValidCreateItemDTO({ ...validItem, label: '' }), false);
   assertEquals(isValidCreateItemDTO({ ...validItem, quantity: -10 }), false);
   assertEquals(isValidCreateItemDTO({ ...validItem, purchaseDate: 'invalid-date' }), false);
+  assertEquals(
+    isValidCreateItemDTO({ ...validItem, photoId: '123e4567-e89b-12d3-a456-426614174000' }),
+    true,
+  );
+  assertEquals(isValidCreateItemDTO({ ...validItem, photoId: null }), true);
+  assertEquals(isValidCreateItemDTO({ ...validItem, photoId: 'not-a-uuid' }), false);
 });
 
 Deno.test('Item Validator - isValidUpdateItemDTO', () => {
@@ -57,6 +63,12 @@ Deno.test('Item Validator - isValidUpdateItemDTO', () => {
   assertEquals(isValidUpdateItemDTO({ label: '' }), false);
   assertEquals(isValidUpdateItemDTO({ quantity: -5 }), false);
   assertEquals(isValidUpdateItemDTO({ ingredientId: 'invalid-uuid' }), false);
+  assertEquals(
+    isValidUpdateItemDTO({ photoId: '123e4567-e89b-12d3-a456-426614174000' }),
+    true,
+  );
+  assertEquals(isValidUpdateItemDTO({ photoId: null }), true);
+  assertEquals(isValidUpdateItemDTO({ photoId: 'not-a-uuid' }), false);
 });
 
 Deno.test('Item Validator - isValidBulkIdsDTO', () => {
@@ -90,12 +102,24 @@ Deno.test('Recipe Validator - isValidCreateRecipeDTO', () => {
   assertEquals(isValidCreateRecipeDTO(validRecipe), true);
   assertEquals(isValidCreateRecipeDTO({ ...validRecipe, name: '' }), false);
   assertEquals(isValidCreateRecipeDTO({ ...validRecipe, servings: -1 }), false);
+  assertEquals(
+    isValidCreateRecipeDTO({ ...validRecipe, photoId: '123e4567-e89b-12d3-a456-426614174000' }),
+    true,
+  );
+  assertEquals(isValidCreateRecipeDTO({ ...validRecipe, photoId: null }), true);
+  assertEquals(isValidCreateRecipeDTO({ ...validRecipe, photoId: 'bad-uuid' }), false);
 });
 
 Deno.test('Recipe Validator - isValidUpdateRecipeDTO', () => {
   assertEquals(isValidUpdateRecipeDTO({ name: 'Updated Recipe Name' }), true);
   assertEquals(isValidUpdateRecipeDTO({ name: '' }), false);
   assertEquals(isValidUpdateRecipeDTO({ cookTime: -10 }), false);
+  assertEquals(
+    isValidUpdateRecipeDTO({ photoId: '123e4567-e89b-12d3-a456-426614174000' }),
+    true,
+  );
+  assertEquals(isValidUpdateRecipeDTO({ photoId: null }), true);
+  assertEquals(isValidUpdateRecipeDTO({ photoId: 'bad-uuid' }), false);
 });
 
 import {

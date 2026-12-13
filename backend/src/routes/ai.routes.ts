@@ -12,6 +12,16 @@ import { rateLimitMiddleware } from '../middleware/rate-limit.ts';
 import { requireKitchenRole } from '../middleware/rbac.ts';
 import { aiChatService, ChatSseEvent } from '../services/ai-chat.service.ts';
 import { aiProviderService } from '../services/ai-provider.service.ts';
+import { ParseReceiptRequestDTO } from '../models/data-models/receipt-import.model.ts';
+import {
+  aiReceiptImportService,
+  validateParseReceiptRequest,
+} from '../services/ai-receipt-import.service.ts';
+import { ImportRecipeRequestDTO } from '../models/data-models/recipe-import.model.ts';
+import {
+  recipeImportService,
+  validateImportRecipeRequest,
+} from '../services/recipe-import.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
 import {
   validateChatRequest,
@@ -343,3 +353,70 @@ aiRoutes.post('/tool-calls/:id/decision', rateLimitMiddleware(60, 15), async (c)
     })
   );
 });
+
+// --- AI Importers (Receipt / Grocery Haul & Recipe URL / Photo) ---
+
+aiRoutes.post(
+  '/parse-receipt',
+  requireKitchenRole(['owner', 'editor']),
+  rateLimitMiddleware(30, 15),
+  async (c) => {
+    const kitchenId = c.get('activeKitchenId');
+    if (!kitchenId) {
+      return c.json(
+        errorResponse('Active kitchen workspace required.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    try {
+      const body = await c.req.json();
+      const validation = validateParseReceiptRequest(body);
+      if (!validation.isValid) {
+        return c.json(
+          errorResponse('Validation failed', validation.errors),
+          HttpStatusCode.BAD_REQUEST,
+        );
+      }
+      const result = await aiReceiptImportService.parseReceiptPhoto(
+        kitchenId,
+        body as ParseReceiptRequestDTO,
+        { signal: c.req.raw.signal },
+      );
+      return c.json(successResponse(result), HttpStatusCode.OK);
+    } catch (error: unknown) {
+      return toErrorResponse(c, error, 'Failed to parse receipt photo.');
+    }
+  },
+);
+
+aiRoutes.post(
+  '/import-recipe',
+  requireKitchenRole(['owner', 'editor']),
+  rateLimitMiddleware(30, 15),
+  async (c) => {
+    const kitchenId = c.get('activeKitchenId');
+    if (!kitchenId) {
+      return c.json(
+        errorResponse('Active kitchen workspace required.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    try {
+      const body = await c.req.json();
+      const validation = validateImportRecipeRequest(body);
+      if (!validation.isValid) {
+        return c.json(
+          errorResponse('Validation failed', validation.errors),
+          HttpStatusCode.BAD_REQUEST,
+        );
+      }
+      const draft = await recipeImportService.importRecipe(
+        body as ImportRecipeRequestDTO,
+        kitchenId,
+      );
+      return c.json(successResponse(draft), HttpStatusCode.OK);
+    } catch (error: unknown) {
+      return toErrorResponse(c, error, 'Failed to import recipe.');
+    }
+  },
+);

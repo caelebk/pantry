@@ -1,17 +1,28 @@
 <div class="page-layout recipes-page">
-  <header class="page-header page-header--compact">
+  <header class="page-header">
     <h1 class="type-page-title text-surface-900 dark:text-white">
       {{ 'recipes.title' | transloco }}
     </h1>
-    <button
-      type="button"
-      (click)="goToCreateRecipe()"
-      class="btn-primary shrink-0"
-      [attr.aria-label]="'recipes.browse.create' | transloco">
-      <i class="pi pi-plus" aria-hidden="true"></i>
-      <span class="hidden sm:inline">{{ 'recipes.browse.create' | transloco }}</span
-      ><span class="sm:hidden">{{ 'recipes.browse.createShort' | transloco }}</span>
-    </button>
+    <div class="page-header__actions shrink-0">
+      <button
+        type="button"
+        (click)="openImportDialog()"
+        class="btn-secondary shrink-0"
+        [attr.aria-label]="'RECIPE_IMPORT.IMPORT_BUTTON' | transloco">
+        <i class="pi pi-file-import" aria-hidden="true"></i>
+        <span class="hidden sm:inline">{{ 'RECIPE_IMPORT.IMPORT_BUTTON' | transloco }}</span
+        ><span class="sm:hidden">{{ 'RECIPE_IMPORT.IMPORT_BUTTON_SHORT' | transloco }}</span>
+      </button>
+      <button
+        type="button"
+        (click)="goToCreateRecipe()"
+        class="btn-primary shrink-0"
+        [attr.aria-label]="'recipes.browse.create' | transloco">
+        <i class="pi pi-plus" aria-hidden="true"></i>
+        <span class="hidden sm:inline">{{ 'recipes.browse.create' | transloco }}</span
+        ><span class="sm:hidden">{{ 'recipes.browse.createShort' | transloco }}</span>
+      </button>
+    </div>
   </header>
 
   <!-- Action Toolbar -->
@@ -32,6 +43,17 @@
         [options]="localizedOptions(availabilityOptions)"
         [(value)]="availabilityFilter"
         [ariaLabel]="'recipes.yourRecipes' | transloco" />
+
+      <!-- Use It Up Quick Sort Chip -->
+      <button
+        type="button"
+        (click)="toggleUseItUpSort()"
+        [attr.aria-pressed]="sortBy === 'use_it_up'"
+        class="btn-secondary shrink-0"
+        [class.use-it-up-chip--active]="sortBy === 'use_it_up'">
+        <i class="pi pi-clock" aria-hidden="true"></i>
+        <span>{{ 'recipes.browse.useItUp' | transloco }}</span>
+      </button>
 
       <!-- PrimeNG Sort Select -->
       <p-select
@@ -194,4 +216,8 @@
       </div>
     }
   </section>
+
+  <pantry-import-recipe-dialog
+    [visible]="displayImportDialog()"
+    (visibleChange)="displayImportDialog.set($event)" />
 </div>

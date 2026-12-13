@@ -1,6 +1,7 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import { Database } from '@db/sqlite';
 import { setDB } from '../src/db/client.ts';
+import { AppError } from '../src/middleware/errorHandler.ts';
 import { recipeService } from '../src/services/recipe.service.ts';
 
 function createTestDB(): Database {
@@ -41,6 +42,18 @@ function createTestDB(): Database {
       updated_at TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE media_assets (
+      id TEXT PRIMARY KEY,
+      kitchen_id TEXT NOT NULL,
+      storage_key TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL,
+      width INTEGER,
+      height INTEGER,
+      created_by TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE ingredient_items (
       id TEXT PRIMARY KEY,
       ingredient_id TEXT,
@@ -52,6 +65,7 @@ function createTestDB(): Database {
       opened_date TEXT,
       purchase_date TEXT NOT NULL,
       notes TEXT,
+      photo_id TEXT,
       kitchen_id TEXT NOT NULL DEFAULT 'test-kitchen-id',
       created_by TEXT,
       updated_by TEXT,
@@ -68,6 +82,7 @@ function createTestDB(): Database {
       prep_time REAL,
       cook_time REAL,
       image_url TEXT,
+      photo_id TEXT,
       kitchen_id TEXT NOT NULL DEFAULT 'test-kitchen-id',
       created_by TEXT,
       updated_by TEXT,
@@ -360,6 +375,68 @@ Deno.test('RecipeService - preserves custom ordering for ingredients and steps',
     'Top with granola',
     'Garnish with berries',
   ]);
+
+  db.close();
+});
+
+Deno.test('RecipeService - photoId validation, retrieval, update, and clear', async () => {
+  const db = createTestDB();
+  setDB(db);
+
+  const photoA = '11111111-1111-4111-8111-111111111111';
+  const photoOtherKitchen = '22222222-2222-4222-8222-222222222222';
+  db.prepare(
+    `INSERT INTO media_assets (id, kitchen_id, storage_key, mime_type, byte_size) VALUES (?, ?, ?, ?, ?)`,
+  ).run(photoA, 'test-kitchen-id', `test-kitchen-id/${photoA}.jpg`, 'image/jpeg', 123);
+  db.prepare(
+    `INSERT INTO media_assets (id, kitchen_id, storage_key, mime_type, byte_size) VALUES (?, ?, ?, ?, ?)`,
+  ).run(
+    photoOtherKitchen,
+    'other-kitchen-id',
+    `other-kitchen-id/${photoOtherKitchen}.jpg`,
+    'image/jpeg',
+    123,
+  );
+
+  // Reject nonexistent or cross-kitchen photoId
+  await assertRejects(
+    () =>
+      recipeService.create(
+        { name: 'Bad Photo Recipe', photoId: photoOtherKitchen },
+        'test-kitchen-id',
+        'test-user-id',
+      ),
+    AppError,
+  );
+
+  // Create with valid photoId
+  const created = await recipeService.create(
+    { name: 'Photo Soup', photoId: photoA },
+    'test-kitchen-id',
+    'test-user-id',
+  );
+  assertEquals(created.photoId, photoA);
+  assertEquals(created.photoUrl, `/api/v1/media/${photoA}`);
+
+  // Update without photoId preserves existing photoId
+  const updatedName = await recipeService.update(
+    created.id,
+    'test-kitchen-id',
+    { name: 'Renamed Photo Soup' },
+    'test-user-id',
+  );
+  assertEquals(updatedName?.photoId, photoA);
+  assertEquals(updatedName?.photoUrl, `/api/v1/media/${photoA}`);
+
+  // Update with photoId: null clears photoId
+  const cleared = await recipeService.update(
+    created.id,
+    'test-kitchen-id',
+    { photoId: null },
+    'test-user-id',
+  );
+  assertEquals(cleared?.photoId, null);
+  assertEquals(cleared?.photoUrl, null);
 
   db.close();
 });

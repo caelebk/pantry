@@ -1,11 +1,12 @@
-import { HttpClient } from '@angular/common/http';
-import { effect, inject, Injectable, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { ApiResponse } from '@models/http.model';
 import { AddShoppingItemDTO, ShoppingItem } from '@models/shopping-list.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
-import { Observable } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
+import { ShoppingListOfflineService } from './shopping-list-offline.service';
 import { ToastService } from './toast.service';
 
 @Injectable({
@@ -16,6 +17,8 @@ export class ShoppingListService {
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly authService = inject(AuthService);
+  private readonly offlineService = inject(ShoppingListOfflineService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly apiUrl = '/api/v1/shopping-list';
 
   private readonly itemsSignal = signal<ShoppingItem[]>([]);
@@ -24,6 +27,34 @@ export class ShoppingListService {
   readonly hasLoaded = signal(false);
 
   constructor() {
+    this.offlineService.registerReplayHandler(
+      async (mutation) => {
+        if (mutation.type === 'toggle_checked') {
+          const updated = await firstValueFrom(
+            this.updateItem(mutation.itemId, { checked: mutation.checked }),
+          );
+          this.itemsSignal.update((curr) =>
+            curr.map((item) => (item.id === mutation.itemId ? updated : item)),
+          );
+          return;
+        }
+
+        if (mutation.type === 'quick_add') {
+          const created = await firstValueFrom(this.createItem(mutation.payload));
+          this.itemsSignal.update((curr) => {
+            if (mutation.tempId && curr.some((item) => item.id === mutation.tempId)) {
+              return curr.map((item) => (item.id === mutation.tempId ? created : item));
+            }
+            if (curr.some((item) => item.id === created.id)) {
+              return curr.map((item) => (item.id === created.id ? created : item));
+            }
+            return [created, ...curr];
+          });
+        }
+      },
+      () => this.refreshItemsSilently(),
+    );
+
     effect(() => {
       const activeKitchen = this.authService.activeKitchen();
       if (activeKitchen) {
@@ -39,7 +70,7 @@ export class ShoppingListService {
       .pipe(mapResponseData<ShoppingItem[]>())
       .subscribe({
         next: (data) => {
-          this.itemsSignal.set(data || []);
+          this.itemsSignal.set(this.applyPendingMutations(data || []));
           this.isLoading.set(false);
           this.hasLoaded.set(true);
         },
@@ -49,6 +80,109 @@ export class ShoppingListService {
           this.hasLoaded.set(true);
         },
       });
+  }
+
+  public refreshItemsSilently(): void {
+    this.http
+      .get<ApiResponse<ShoppingItem[]>>(this.apiUrl)
+      .pipe(mapResponseData<ShoppingItem[]>())
+      .subscribe({
+        next: (data) => {
+          this.itemsSignal.set(this.applyPendingMutations(data || []));
+        },
+        error: () => {
+          // Silent background refresh should not disrupt active shopping session
+        },
+      });
+  }
+
+  connectStream(): () => void {
+    let disposed = false;
+    let currentAbort: AbortController | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      disposed = true;
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (currentAbort) {
+        currentAbort.abort();
+        currentAbort = null;
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer !== null || !this.offlineService.isOnline()) return;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        void connect();
+      }, 3000);
+    };
+
+    const connect = async () => {
+      if (disposed || typeof fetch !== 'function') return;
+      if (!this.authService.activeKitchen() || !this.offlineService.isOnline()) return;
+
+      const abortController = new AbortController();
+      currentAbort = abortController;
+
+      try {
+        let response = await this.performStreamFetch(abortController.signal);
+        if (
+          response.status === 401 &&
+          !disposed &&
+          typeof this.authService.refreshSession === 'function'
+        ) {
+          await firstValueFrom(this.authService.refreshSession());
+          if (disposed) return;
+          response = await this.performStreamFetch(abortController.signal);
+        }
+
+        if (!response.ok || !response.body) {
+          if (
+            !disposed &&
+            response.status !== 401 &&
+            response.status !== 403 &&
+            response.status !== 501
+          ) {
+            scheduleReconnect();
+          }
+          return;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        try {
+          while (!disposed) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const frames = buffer.split('\n\n');
+            buffer = frames.pop() ?? '';
+
+            for (const frame of frames) {
+              this.handleSseFrame(frame);
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        scheduleReconnect();
+      } catch (err) {
+        if (disposed || (err as Error)?.name === 'AbortError') return;
+        scheduleReconnect();
+      }
+    };
+
+    void connect();
+    this.destroyRef.onDestroy(cleanup);
+    return cleanup;
   }
 
   getItems(): ShoppingItem[] {
@@ -62,6 +196,11 @@ export class ShoppingListService {
   }
 
   addItem(dto: AddShoppingItemDTO): void {
+    if (!this.offlineService.isOnline()) {
+      this.queueOfflineQuickAdd(dto);
+      return;
+    }
+
     this.createItem(dto).subscribe({
       next: (newItem) => {
         this.itemsSignal.update((curr) => [newItem, ...curr]);
@@ -71,6 +210,10 @@ export class ShoppingListService {
         );
       },
       error: (err) => {
+        if (this.isNetworkError(err)) {
+          this.queueOfflineQuickAdd(dto);
+          return;
+        }
         console.error('Failed to add shopping list item:', err);
         this.toastService.showError(this.transloco.translate('shoppingList.toast.addFailed'));
       },
@@ -174,14 +317,31 @@ export class ShoppingListService {
     const item = this.itemsSignal().find((i) => i.id === id);
     if (!item) return;
 
+    const nextChecked = !item.checked;
+    this.itemsSignal.update((curr) =>
+      curr.map((i) => (i.id === id ? { ...i, checked: nextChecked } : i)),
+    );
+
+    if (!this.offlineService.isOnline()) {
+      this.offlineService.enqueueToggleChecked(id, nextChecked);
+      return;
+    }
+
     this.http
-      .put<ApiResponse<ShoppingItem>>(`${this.apiUrl}/${id}`, { checked: !item.checked })
+      .put<ApiResponse<ShoppingItem>>(`${this.apiUrl}/${id}`, { checked: nextChecked })
       .pipe(mapResponseData<ShoppingItem>())
       .subscribe({
         next: (updated) => {
           this.itemsSignal.update((curr) => curr.map((i) => (i.id === id ? updated : i)));
         },
         error: (err) => {
+          if (this.isNetworkError(err)) {
+            this.offlineService.enqueueToggleChecked(id, nextChecked);
+            return;
+          }
+          this.itemsSignal.update((curr) =>
+            curr.map((i) => (i.id === id ? { ...i, checked: item.checked } : i)),
+          );
           console.error('Failed to toggle item checked state:', err);
         },
       });
@@ -270,5 +430,116 @@ export class ShoppingListService {
           console.error('Failed to restock checked items:', err);
         },
       });
+  }
+
+  private queueOfflineQuickAdd(dto: AddShoppingItemDTO): void {
+    const tempId = `offline-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const optimisticItem: ShoppingItem = {
+      id: tempId,
+      ingredientId: dto.ingredientId,
+      name: dto.name,
+      category: dto.category || 'General',
+      quantity: dto.quantity || 1,
+      unit: dto.unit || 'pcs',
+      checked: false,
+      estimatedPrice: dto.estimatedPrice || 0,
+      storeName: dto.storeName || '',
+      storeId: dto.storeId,
+      source: dto.source || 'manual',
+      recipeName: dto.recipeName,
+    };
+    this.itemsSignal.update((curr) => [optimisticItem, ...curr]);
+    this.offlineService.enqueueQuickAdd(dto, tempId);
+  }
+
+  private applyPendingMutations(items: ShoppingItem[]): ShoppingItem[] {
+    const queue = this.offlineService.getQueue();
+    if (queue.length === 0) return items;
+
+    let merged = [...items];
+    for (const mutation of queue) {
+      if (mutation.type === 'toggle_checked') {
+        merged = merged.map((item) =>
+          item.id === mutation.itemId ? { ...item, checked: mutation.checked } : item,
+        );
+      } else if (mutation.type === 'quick_add') {
+        const tempId = mutation.tempId ?? mutation.id;
+        if (!merged.some((item) => item.id === tempId)) {
+          merged = [
+            {
+              id: tempId,
+              ingredientId: mutation.payload.ingredientId,
+              name: mutation.payload.name,
+              category: mutation.payload.category || 'General',
+              quantity: mutation.payload.quantity || 1,
+              unit: mutation.payload.unit || 'pcs',
+              checked: false,
+              estimatedPrice: mutation.payload.estimatedPrice || 0,
+              storeName: mutation.payload.storeName || '',
+              storeId: mutation.payload.storeId,
+              source: mutation.payload.source || 'manual',
+              recipeName: mutation.payload.recipeName,
+            },
+            ...merged,
+          ];
+        }
+      }
+    }
+    return merged;
+  }
+
+  private isNetworkError(error: unknown): boolean {
+    if (!this.offlineService.isOnline()) return true;
+    if (error instanceof HttpErrorResponse) {
+      return error.status === 0;
+    }
+    if (error && typeof error === 'object' && 'status' in error) {
+      return (error as { status?: unknown }).status === 0;
+    }
+    return false;
+  }
+
+  private async performStreamFetch(signal: AbortSignal): Promise<Response> {
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+    };
+    const token = this.authService.getAccessToken?.();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    const kitchen = this.authService.activeKitchen() as { id?: string } | string | null | undefined;
+    const kitchenId = typeof kitchen === 'string' ? kitchen : kitchen?.id;
+    if (kitchenId) {
+      headers['X-Kitchen-Id'] = kitchenId;
+    }
+
+    return await fetch(`${this.apiUrl}/stream`, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+      signal,
+    });
+  }
+
+  private handleSseFrame(frame: string): void {
+    for (const line of frame.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const jsonText = trimmed.slice(5).trim();
+      if (!jsonText) continue;
+      try {
+        const event = JSON.parse(jsonText) as { type?: string };
+        if (
+          event.type &&
+          event.type !== 'connected' &&
+          !this.offlineService.isSyncing() &&
+          this.offlineService.pendingCount() === 0
+        ) {
+          this.refreshItemsSilently();
+        }
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    }
   }
 }

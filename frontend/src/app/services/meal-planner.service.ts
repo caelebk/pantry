@@ -4,6 +4,11 @@ import { TranslocoService } from '@jsverse/transloco';
 import { ApiResponse } from '@models/http.model';
 import { Ingredient } from '@models/ingredient.model';
 import { IngredientItem } from '@models/items.model';
+import {
+  MealPlanShoppingDiffResponse,
+  MealPlanSyncShoppingListItem,
+  MealPlanSyncShoppingListResponse,
+} from '@models/meal-plan-sync.model';
 import { DayOfWeek, MealType, PlannedMeal } from '@models/meal-planner.model';
 import { Recipe } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
@@ -19,8 +24,8 @@ import {
 } from '@utility/meal-planner-dates';
 import { recipeTotalTime } from '@utility/recipe-metadata';
 import { buildAvailableBaseMap, recipeShortages } from '@utility/recipe-stock';
-import { forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { forkJoin, Observable, of } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
 import { AuthService } from '../core/services/auth.service';
 import { IngredientService } from './inventory/ingredient.service';
 import { ItemService } from './inventory/item.service';
@@ -356,6 +361,35 @@ export class MealPlannerService {
     }
 
     this.addResolvedItems(missingItems);
+  }
+
+  getShoppingDiff(
+    startDate: string,
+    endDate: string,
+    includeCooked = false,
+  ): Observable<MealPlanShoppingDiffResponse> {
+    return this.http
+      .post<ApiResponse<MealPlanShoppingDiffResponse>>(`${this.apiUrl}/shopping-diff`, {
+        startDate,
+        endDate,
+        includeCooked,
+      })
+      .pipe(mapResponseData<MealPlanShoppingDiffResponse>());
+  }
+
+  syncToShoppingList(
+    items: MealPlanSyncShoppingListItem[],
+  ): Observable<MealPlanSyncShoppingListResponse> {
+    return this.http
+      .post<ApiResponse<MealPlanSyncShoppingListResponse>>(`${this.apiUrl}/sync-shopping-list`, {
+        items,
+      })
+      .pipe(
+        mapResponseData<MealPlanSyncShoppingListResponse>(),
+        tap(() => {
+          this.shoppingListService.loadItemsFromBackend?.();
+        }),
+      );
   }
 
   private normalizeMeal(meal: PlannedMeal, fallbackDate?: string): PlannedMeal {

@@ -1,9 +1,12 @@
 import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
 import { CreateStoreDTO, UpdateStoreDTO } from '../models/data-models/store.model.ts';
 import { storeService } from '../services/store.service.ts';
 import { authMiddleware } from '../middleware/auth.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import { requireEditorForMutations } from '../middleware/rbac.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
+import { validateStoreGroupOrder } from '../validators/store.validator.ts';
 
 const stores = new Hono();
 stores.use('*', authMiddleware);
@@ -29,6 +32,61 @@ stores.post('/', async (c: Context) => {
     return c.json(
       errorResponse(message),
       message.includes('UNIQUE') ? HttpStatusCode.CONFLICT : HttpStatusCode.BAD_REQUEST,
+    );
+  }
+});
+
+stores.get('/:id/group-order', async (c: Context) => {
+  try {
+    const kitchenId = c.get('activeKitchenId') || '';
+    const order = await storeService.getStoreGroupOrder(c.req.param('id')!, kitchenId);
+    return c.json(successResponse(order), HttpStatusCode.OK);
+  } catch (error) {
+    if (error instanceof AppError) {
+      return c.json(
+        errorResponse(error.message),
+        error.statusCode as ContentfulStatusCode,
+      );
+    }
+    console.error('Error fetching store aisle order:', error);
+    return c.json(
+      errorResponse('Failed to load store aisle order'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+stores.put('/:id/group-order', async (c: Context) => {
+  try {
+    const kitchenId = c.get('activeKitchenId') || '';
+    const body = await c.req.json();
+    const validation = validateStoreGroupOrder(body);
+    if (!validation.isValid || !validation.groupIds) {
+      return c.json(
+        errorResponse(validation.errors[0] || 'Invalid aisle order payload', validation.errors),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    const updated = await storeService.updateStoreGroupOrder(
+      c.req.param('id')!,
+      kitchenId,
+      validation.groupIds,
+    );
+    return c.json(successResponse(updated), HttpStatusCode.OK);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON body.'), HttpStatusCode.BAD_REQUEST);
+    }
+    if (error instanceof AppError) {
+      return c.json(
+        errorResponse(error.message),
+        error.statusCode as ContentfulStatusCode,
+      );
+    }
+    console.error('Error updating store aisle order:', error);
+    return c.json(
+      errorResponse('Failed to update store aisle order'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
     );
   }
 });

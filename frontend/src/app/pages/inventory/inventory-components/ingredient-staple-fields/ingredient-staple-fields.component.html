@@ -1,0 +1,97 @@
+<div [formGroup]="form()" class="space-y-6">
+  <!-- Staple Par Level Section -->
+  <section
+    class="pt-6 border-t border-surface-200/40 dark:border-surface-800/40 space-y-4"
+    [attr.aria-labelledby]="idPrefix() + '-par-level-heading'">
+    <div>
+      <h2
+        [id]="idPrefix() + '-par-level-heading'"
+        class="type-section-title text-surface-900 dark:text-white">
+        {{ 'INVENTORY.PAR_LEVEL.SECTION_TITLE' | transloco }}
+      </h2>
+      <p class="type-meta text-surface-500 dark:text-surface-400 mt-1">
+        {{ 'INVENTORY.PAR_LEVEL.SECTION_HINT' | transloco }}
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <pantry-form-field
+        [forId]="idPrefix() + '-par-quantity'"
+        [label]="'INVENTORY.PAR_LEVEL.QUANTITY_LABEL' | transloco"
+        [error]="parQuantityError()">
+        <p-inputnumber
+          [inputId]="idPrefix() + '-par-quantity'"
+          formControlName="parLevelQuantity"
+          [min]="0"
+          [maxFractionDigits]="3"
+          [placeholder]="'INVENTORY.PAR_LEVEL.QUANTITY_PLACEHOLDER' | transloco"
+          class="w-full"
+          styleClass="w-full"
+          inputStyleClass="w-full" />
+      </pantry-form-field>
+
+      <pantry-form-field
+        #parUnitField
+        [forId]="idPrefix() + '-par-unit'"
+        [label]="'INVENTORY.PAR_LEVEL.UNIT_LABEL' | transloco">
+        <p-select
+          [inputId]="idPrefix() + '-par-unit'"
+          [ariaLabelledBy]="parUnitField.labelId()"
+          [options]="units()"
+          formControlName="parLevelUnit"
+          dataKey="id"
+          optionLabel="name"
+          [placeholder]="'INVENTORY.PAR_LEVEL.UNIT_PLACEHOLDER' | transloco"
+          [filter]="true"
+          filterBy="name"
+          [filterPlaceholder]="'INVENTORY.PAR_LEVEL.UNIT_FILTER_PLACEHOLDER' | transloco"
+          [showClear]="true"
+          class="w-full"
+          appendTo="body" />
+      </pantry-form-field>
+    </div>
+  </section>
+
+  <!-- Default Shelf-Life by Storage Location Section -->
+  <section
+    class="pt-6 border-t border-surface-200/40 dark:border-surface-800/40 space-y-4"
+    [attr.aria-labelledby]="idPrefix() + '-shelf-life-heading'">
+    <div>
+      <h2
+        [id]="idPrefix() + '-shelf-life-heading'"
+        class="type-section-title text-surface-900 dark:text-white">
+        {{ 'INVENTORY.SHELF_LIFE.SECTION_TITLE' | transloco }}
+      </h2>
+      <p class="type-meta text-surface-500 dark:text-surface-400 mt-1">
+        {{ 'INVENTORY.SHELF_LIFE.SECTION_HINT' | transloco }}
+      </p>
+    </div>
+
+    @if (locations().length > 0) {
+      <div [formGroup]="shelfLivesForm()" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        @for (loc of locations(); track loc.id) {
+          <pantry-form-field
+            [forId]="idPrefix() + '-shelf-life-' + loc.id"
+            [label]="'INVENTORY.SHELF_LIFE.DAYS_LABEL' | transloco: { location: loc.name }"
+            [hint]="'INVENTORY.SHELF_LIFE.DAYS_UNIT' | transloco"
+            [error]="shelfLifeError(loc.id)">
+            <p-inputnumber
+              [inputId]="idPrefix() + '-shelf-life-' + loc.id"
+              [formControlName]="loc.id.toString()"
+              [min]="1"
+              [maxFractionDigits]="0"
+              [useGrouping]="false"
+              [placeholder]="'INVENTORY.SHELF_LIFE.DAYS_PLACEHOLDER' | transloco"
+              class="w-full"
+              styleClass="w-full"
+              inputStyleClass="w-full" />
+          </pantry-form-field>
+        }
+      </div>
+    } @else {
+      <p class="type-meta text-surface-500 dark:text-surface-400">
+        {{ 'INVENTORY.SHELF_LIFE.EMPTY_LOCATIONS' | transloco }}
+      </p>
+    }
+  </section>
+</div>

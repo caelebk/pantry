@@ -40,4 +40,8 @@ export const config = {
     encryptionKey: Deno.env.get('AI_ENCRYPTION_KEY') ||
       (env === 'production' ? '' : 'pantry-dev-ai-encryption-key-local-only-32b'),
   },
+  uploads: {
+    dir: Deno.env.get('UPLOADS_DIR') || './data/uploads',
+    maxBytes: 5 * 1024 * 1024,
+  },
 } as const;

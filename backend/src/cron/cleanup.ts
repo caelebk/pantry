@@ -1,4 +1,5 @@
 import { getDB } from '../db/client.ts';
+import { digestService } from '../services/digest.service.ts';
 
 export function startCronJobs() {
   // Deno.cron requires --unstable-cron flag; gracefully skip if unavailable
@@ -45,6 +46,20 @@ export function startCronJobs() {
     } catch (error) {
       db.exec('ROLLBACK');
       console.error('Error during scheduled cleanup:', error);
+    }
+  });
+
+  // Run expiry and dinner digest checks every hour
+  Deno.cron('Pantry expiry and dinner digest', '0 * * * *', async () => {
+    try {
+      const summary = await digestService.runDueDigests();
+      if (summary.checkedCount > 0) {
+        console.log(
+          `Digest cron run complete: checked=${summary.checkedCount}, sent=${summary.sentCount}, skipped=${summary.skippedCount}`,
+        );
+      }
+    } catch (error) {
+      console.error('Error during scheduled digest notification job:', error);
     }
   });
 }

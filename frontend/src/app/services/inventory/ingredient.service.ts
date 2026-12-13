@@ -1,11 +1,20 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import {
+  BarcodeLookupResponseDTO,
+  IngredientBarcodeDTO,
+  SaveBarcodeMappingDTO,
+} from '@models/barcode.model';
 import { ApiResponse } from '@models/http.model';
 import { IngredientGroup } from '@models/ingredient-group.model';
 import {
   CreateIngredientDTO,
   Ingredient,
   IngredientDTO,
+  IngredientShelfLife,
+  IngredientShelfLifeDTO,
+  LowStockIngredientDTO,
+  SuggestedExpiryDTO,
   UpdateIngredientDTO,
 } from '@models/ingredient.model';
 import { SubstitutionSuggestion } from '@models/inventory.models';
@@ -50,21 +59,9 @@ export class IngredientService {
           const groupMap = new Map(groups.map((g: IngredientGroup) => [g.id, g]));
           const unitMap = new Map(units.map((u: Unit) => [u.id, u]));
 
-          return ingredients.map((dto: IngredientDTO) => {
-            const groupId = dto.ingredientGroupId;
-            const groupObj = groupId ? groupMap.get(groupId) : undefined;
-            return {
-              id: dto.id,
-              name: dto.name,
-              ingredientGroup: groupObj,
-              category: groupObj,
-              defaultUnit: dto.defaultUnitId ? unitMap.get(dto.defaultUnitId) : undefined,
-              createdAt: dto.createdAt ? new Date(dto.createdAt) : undefined,
-              updatedAt: dto.updatedAt ? new Date(dto.updatedAt) : undefined,
-              createdBy: dto.createdBy,
-              updatedBy: dto.updatedBy,
-            };
-          });
+          return ingredients.map((dto: IngredientDTO) =>
+            this.mapDtoToIngredient(dto, groupMap, unitMap),
+          );
         }),
         shareReplay({ bufferSize: 1, refCount: true }),
       );
@@ -83,20 +80,67 @@ export class IngredientService {
       map(({ ingredient, groups, units }) => {
         const groupMap = new Map(groups.map((g: IngredientGroup) => [g.id, g]));
         const unitMap = new Map(units.map((u: Unit) => [u.id, u]));
-        const groupId = ingredient.ingredientGroupId;
-        const groupObj = groupId ? groupMap.get(groupId) : undefined;
-
-        return {
-          id: ingredient.id,
-          name: ingredient.name,
-          ingredientGroup: groupObj,
-          category: groupObj,
-          defaultUnit: ingredient.defaultUnitId ? unitMap.get(ingredient.defaultUnitId) : undefined,
-          createdAt: ingredient.createdAt ? new Date(ingredient.createdAt) : undefined,
-          updatedAt: ingredient.updatedAt ? new Date(ingredient.updatedAt) : undefined,
-        };
+        return this.mapDtoToIngredient(ingredient, groupMap, unitMap);
       }),
     );
+  }
+
+  private mapDtoToIngredient(
+    dto: IngredientDTO,
+    groupMap: Map<number, IngredientGroup>,
+    unitMap: Map<number, Unit>,
+  ): Ingredient {
+    const groupObj = dto.ingredientGroupId ? groupMap.get(dto.ingredientGroupId) : undefined;
+    const shelfLives: IngredientShelfLife[] | undefined = dto.shelfLives?.map(
+      (s: IngredientShelfLifeDTO) => ({
+        id: s.id,
+        locationId: s.locationId,
+        locationName: s.locationName,
+        shelfLifeDays: s.shelfLifeDays,
+        createdAt: s.createdAt ? new Date(s.createdAt) : undefined,
+        updatedAt: s.updatedAt ? new Date(s.updatedAt) : undefined,
+      }),
+    );
+
+    return {
+      id: dto.id,
+      name: dto.name,
+      ingredientGroup: groupObj,
+      category: groupObj,
+      defaultUnit: dto.defaultUnitId ? unitMap.get(dto.defaultUnitId) : undefined,
+      parLevelQuantity: dto.parLevelQuantity ?? null,
+      parLevelUnit: dto.parLevelUnitId ? unitMap.get(dto.parLevelUnitId) : undefined,
+      shelfLives,
+      createdAt: dto.createdAt ? new Date(dto.createdAt) : undefined,
+      updatedAt: dto.updatedAt ? new Date(dto.updatedAt) : undefined,
+      createdBy: dto.createdBy,
+      updatedBy: dto.updatedBy,
+    };
+  }
+
+  getLowStockIngredients(): Observable<LowStockIngredientDTO[]> {
+    return this.http
+      .get<ApiResponse<LowStockIngredientDTO[]>>(`${this.apiUrl}/low-stock`)
+      .pipe(mapResponseData<LowStockIngredientDTO[]>());
+  }
+
+  getSuggestedExpiry(
+    ingredientId: string,
+    locationId: number,
+    baseDate?: string,
+  ): Observable<SuggestedExpiryDTO | null> {
+    const params: Record<string, string> = { locationId: String(locationId) };
+    if (baseDate) {
+      params['baseDate'] = baseDate;
+    }
+    return this.http
+      .get<ApiResponse<SuggestedExpiryDTO | null>>(
+        `${this.apiUrl}/${ingredientId}/suggested-expiry`,
+        {
+          params,
+        },
+      )
+      .pipe(mapResponseData<SuggestedExpiryDTO | null>());
   }
 
   createIngredient(dto: CreateIngredientDTO): Observable<IngredientDTO> {
@@ -146,6 +190,24 @@ export class IngredientService {
         mapResponseData<IngredientDTO>(),
         tap(() => this.clearIngredientsCache()),
       );
+  }
+
+  lookupBarcode(code: string): Observable<BarcodeLookupResponseDTO> {
+    const encoded = encodeURIComponent(code.trim());
+    return this.http
+      .get<ApiResponse<BarcodeLookupResponseDTO>>(`${this.apiUrl}/by-barcode/${encoded}`)
+      .pipe(mapResponseData<BarcodeLookupResponseDTO>());
+  }
+
+  saveBarcodeMapping(
+    ingredientId: string,
+    dto: SaveBarcodeMappingDTO,
+  ): Observable<IngredientBarcodeDTO> {
+    return this.http
+      .post<
+        ApiResponse<IngredientBarcodeDTO>
+      >(`${this.apiUrl}/${encodeURIComponent(ingredientId)}/barcodes`, dto)
+      .pipe(mapResponseData<IngredientBarcodeDTO>());
   }
 
   invalidateCache(): void {

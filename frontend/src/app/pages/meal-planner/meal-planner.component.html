@@ -46,27 +46,33 @@
       (valueChange)="setViewMode($event)" />
 
     @if (viewMode() === 'week') {
-      <div class="inline-flex items-center gap-1">
-        <button
-          type="button"
-          class="btn-icon-sm"
-          [attr.aria-label]="'mealPlanner.navigation.previousWeek' | transloco"
-          (click)="previousWeek()">
-          <i class="pi pi-chevron-left text-xs" aria-hidden="true"></i>
-        </button>
-        <button
-          type="button"
-          class="inline-flex min-h-[42px] sm:min-h-8 items-center cursor-pointer rounded-lg px-2 type-meta font-medium text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-primary-500"
-          [attr.aria-label]="'mealPlanner.navigation.goToCurrentWeek' | transloco"
-          (click)="goToToday()">
-          {{ weekRangeLabel() }}
-        </button>
-        <button
-          type="button"
-          class="btn-icon-sm"
-          [attr.aria-label]="'mealPlanner.navigation.nextWeek' | transloco"
-          (click)="nextWeek()">
-          <i class="pi pi-chevron-right text-xs" aria-hidden="true"></i>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="inline-flex items-center gap-1">
+          <button
+            type="button"
+            class="btn-icon-sm"
+            [attr.aria-label]="'mealPlanner.navigation.previousWeek' | transloco"
+            (click)="previousWeek()">
+            <i class="pi pi-chevron-left text-xs" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            class="inline-flex min-h-[42px] sm:min-h-8 items-center cursor-pointer rounded-lg px-2 type-meta font-medium text-surface-600 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-primary-500"
+            [attr.aria-label]="'mealPlanner.navigation.goToCurrentWeek' | transloco"
+            (click)="goToToday()">
+            {{ weekRangeLabel() }}
+          </button>
+          <button
+            type="button"
+            class="btn-icon-sm"
+            [attr.aria-label]="'mealPlanner.navigation.nextWeek' | transloco"
+            (click)="nextWeek()">
+            <i class="pi pi-chevron-right text-xs" aria-hidden="true"></i>
+          </button>
+        </div>
+        <button type="button" class="btn-secondary" (click)="openSyncDialog()">
+          <i class="pi pi-sync text-xs" aria-hidden="true"></i>
+          <span>{{ 'MEAL_PLAN_SYNC.OPEN_BUTTON' | transloco }}</span>
         </button>
       </div>
     } @else {
@@ -101,7 +107,8 @@
     <pantry-weekly-view
       [meals]="plannedMeals()"
       [weekStartDate]="selectedWeekStart()"
-      (addMealRequested)="openAddModal($event)" />
+      (addMealRequested)="openAddModal($event)"
+      (cookMealRequested)="openCookDialog($event)" />
 
     @if (stockKnown() && totalPlannedCount() > 0 && weekIncludesUpcoming()) {
       @if (missingMealsCount() > 0) {
@@ -207,7 +214,15 @@
                       : 'mealPlanner.weekly.markCooked'
                     ) | transloco: { recipe: meal.recipeName }
                   "
-                  (click)="toggleCooked(meal.id)">
+                  [attr.title]="
+                    (!meal.cooked && meal.recipeId
+                      ? 'COOKING.MARK_AS_COOKED'
+                      : meal.cooked
+                        ? 'mealPlanner.weekly.markNotCooked'
+                        : 'mealPlanner.weekly.markCooked'
+                    ) | transloco: { recipe: meal.recipeName }
+                  "
+                  (click)="onCookButtonClick(meal)">
                   <i
                     class="pi text-xs"
                     [class]="meal.cooked ? 'pi-undo' : 'pi-check'"
@@ -229,4 +244,19 @@
       </pantry-card>
     }
   }
+
+  <pantry-cook-recipe-dialog
+    [visible]="cookDialogVisible()"
+    (visibleChange)="onCookDialogVisibleChange($event)"
+    [recipeId]="cookingMeal()?.recipeId ?? null"
+    [recipeName]="cookingMeal()?.recipeName ?? ''"
+    [mealPlanId]="cookingMeal()?.id ?? null"
+    (cooked)="onMealCooked()" />
+
+  <pantry-meal-plan-sync-dialog
+    [visible]="syncDialogVisible()"
+    (visibleChange)="onSyncDialogVisibleChange($event)"
+    [initialStartDate]="selectedWeekStart()"
+    [initialEndDate]="selectedWeekEnd()"
+    (synced)="onShoppingListSynced()" />
 </div>

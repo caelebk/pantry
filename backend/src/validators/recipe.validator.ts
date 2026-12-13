@@ -9,6 +9,13 @@ export function isValidCreateRecipeDTO(data: Partial<CreateRecipeDTO>): boolean 
   if (data.prepTime !== undefined && !isPositiveNumber(data.prepTime)) return false;
   if (data.cookTime !== undefined && !isPositiveNumber(data.cookTime)) return false;
   if (data.difficultyId !== undefined && !isPositiveNumber(data.difficultyId)) return false;
+  if (
+    data.photoId !== undefined &&
+    data.photoId !== null &&
+    (typeof data.photoId !== 'string' || !isValidUUID(data.photoId))
+  ) {
+    return false;
+  }
 
   if (data.ingredients !== undefined) {
     if (!Array.isArray(data.ingredients)) return false;
@@ -43,6 +50,13 @@ export function isValidUpdateRecipeDTO(data: Partial<UpdateRecipeDTO>): boolean 
   if (data.servings !== undefined && !isPositiveNumber(data.servings)) return false;
   if (data.prepTime !== undefined && !isPositiveNumber(data.prepTime)) return false;
   if (data.cookTime !== undefined && !isPositiveNumber(data.cookTime)) return false;
+  if (
+    data.photoId !== undefined &&
+    data.photoId !== null &&
+    (typeof data.photoId !== 'string' || !isValidUUID(data.photoId))
+  ) {
+    return false;
+  }
 
   return true;
 }

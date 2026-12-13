@@ -1,15 +1,21 @@
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { ShoppingItem } from '@models/shopping-list.model';
+import { Store } from '@models/store.model';
 import { MealPlannerService } from '@services/meal-planner.service';
+import { ShoppingListOfflineService } from '@services/shopping-list-offline.service';
 import { ShoppingListService } from '@services/shopping-list.service';
+import { StoreService } from '@services/store.service';
 import { ConfirmDialogService } from '@ui';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { of } from 'rxjs';
 import { afterEach, vi } from 'vitest';
+import { Kitchen } from '../../core/models/auth.model';
+import { AuthService } from '../../core/services/auth.service';
 
 import translations from '../../../../public/i18n/en.json';
 import { ShoppingListComponent } from './shopping-list.component';
@@ -25,28 +31,78 @@ const item = (
   ...overrides,
 });
 
+const mockTranslations = {
+  ...translations,
+  SHOPPING_SYNC: {
+    OFFLINE_TITLE: 'Offline mode',
+    OFFLINE_MESSAGE:
+      'You are offline. Checkoffs are saved locally and will sync when you reconnect.',
+    OFFLINE_PENDING_ONE: 'You are offline. 1 pending checkoff will sync when you reconnect.',
+    OFFLINE_PENDING_MANY:
+      'You are offline. {{count}} pending checkoffs will sync when you reconnect.',
+    SYNCING_TITLE: 'Syncing checkoffs',
+    SYNCING_ONE: 'Syncing 1 pending checkoff...',
+    SYNCING_MANY: 'Syncing {{count}} pending checkoffs...',
+    UNGROUPED: 'Other',
+  },
+};
+
 describe('ShoppingListComponent', () => {
   let items: ReturnType<typeof signal<ShoppingItem[]>>;
   let toggleItem: ReturnType<typeof vi.fn>;
   let clearChecked: ReturnType<typeof vi.fn>;
   let clearCartItems: ReturnType<typeof vi.fn>;
+  let connectStream: ReturnType<typeof vi.fn>;
+  let disconnectStream: ReturnType<typeof vi.fn>;
   let confirm: ReturnType<typeof vi.fn>;
   let navigate: ReturnType<typeof vi.fn>;
+  let isOnlineSignal: WritableSignal<boolean>;
+  let pendingCountSignal: WritableSignal<number>;
+  let isSyncingSignal: WritableSignal<boolean>;
+  let activeKitchenSignal: WritableSignal<Kitchen | null>;
+  let mockStoreService: {
+    getStores: ReturnType<typeof vi.fn>;
+    getGroupOrder: ReturnType<typeof vi.fn>;
+  };
   let fixture: ComponentFixture<ShoppingListComponent>;
   let component: ShoppingListComponent;
 
-  const setup = (initial: ShoppingItem[], isLoading = false, confirmResult = true) => {
+  const setup = (
+    initial: ShoppingItem[],
+    isLoading = false,
+    confirmResult = true,
+    options?: {
+      stores?: Store[];
+      groupOrders?: Record<string, string[]>;
+      online?: boolean;
+      pendingCount?: number;
+      isSyncing?: boolean;
+      kitchen?: Kitchen | null;
+    },
+  ) => {
     items = signal(initial);
     toggleItem = vi.fn();
     clearChecked = vi.fn();
     clearCartItems = vi.fn();
+    disconnectStream = vi.fn();
+    connectStream = vi.fn().mockReturnValue(disconnectStream);
     confirm = vi.fn().mockResolvedValue(confirmResult);
     navigate = vi.fn();
+    isOnlineSignal = signal(options?.online ?? true);
+    pendingCountSignal = signal(options?.pendingCount ?? 0);
+    isSyncingSignal = signal(options?.isSyncing ?? false);
+    activeKitchenSignal = signal(options?.kitchen ?? null);
+    const groupOrders = options?.groupOrders ?? {};
+    mockStoreService = {
+      getStores: vi.fn().mockReturnValue(of(options?.stores ?? [])),
+      getGroupOrder: vi.fn((storeId: string) => of(groupOrders[storeId] ?? [])),
+    };
+
     TestBed.configureTestingModule({
       imports: [
         ShoppingListComponent,
         TranslocoTestingModule.forRoot({
-          langs: { en: translations },
+          langs: { en: mockTranslations },
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
           preloadLangs: true,
         }),
@@ -62,10 +118,24 @@ describe('ShoppingListComponent', () => {
             toggleItem,
             clearChecked,
             clearCartItems,
+            connectStream,
           },
         },
         { provide: MealPlannerService, useValue: { addAllMissingToShoppingList: vi.fn() } },
         { provide: ConfirmDialogService, useValue: { confirm } },
+        { provide: StoreService, useValue: mockStoreService },
+        {
+          provide: ShoppingListOfflineService,
+          useValue: {
+            isOnline: isOnlineSignal.asReadonly(),
+            pendingCount: pendingCountSignal.asReadonly(),
+            isSyncing: isSyncingSignal.asReadonly(),
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: { activeKitchen: activeKitchenSignal.asReadonly() },
+        },
       ],
     });
     fixture = TestBed.createComponent(ShoppingListComponent);
@@ -372,5 +442,122 @@ describe('ShoppingListComponent', () => {
     expect(scss).not.toContain('@keyframes shoppingCartEnter');
     expect(scss).not.toContain('@keyframes shoppingDockEnter');
     expect(scss).not.toContain('@keyframes shoppingRowEnter');
+  });
+
+  it('sorts Ingredient Group sections by store custom aisle order with unlisted groups alphabetically', () => {
+    setup(
+      [
+        item({
+          id: '1',
+          name: 'Milk',
+          storeId: 'store-costco',
+          storeName: 'Costco',
+          ingredientGroupId: '2',
+          ingredientGroupName: 'Dairy',
+        }),
+        item({
+          id: '2',
+          name: 'Salmon',
+          storeId: 'store-costco',
+          storeName: 'Costco',
+          ingredientGroupId: '10',
+          ingredientGroupName: 'Seafood',
+        }),
+        item({
+          id: '3',
+          name: 'Apples',
+          storeId: 'store-costco',
+          storeName: 'Costco',
+          ingredientGroupId: '1',
+          ingredientGroupName: 'Produce',
+        }),
+        item({
+          id: '4',
+          name: 'Bread',
+          storeId: 'store-costco',
+          storeName: 'Costco',
+          ingredientGroupId: '3',
+          ingredientGroupName: 'Bakery',
+        }),
+        item({
+          id: '5',
+          name: 'Napkins',
+          storeId: 'store-costco',
+          storeName: 'Costco',
+        }),
+      ],
+      false,
+      true,
+      {
+        stores: [{ id: 'store-costco', name: 'Costco', archived: false }],
+        groupOrders: { 'store-costco': ['10', '1'] },
+      },
+    );
+
+    component.storeFilter.set('Costco');
+    fixture.detectChanges();
+
+    const groups = component.toBuyGroups();
+    expect(groups.length).toBe(1);
+    expect(groups[0].aisleSections.map((s) => s.name)).toEqual([
+      'Seafood',
+      'Produce',
+      'Bakery',
+      'Dairy',
+      null,
+    ]);
+    expect(groups[0].items.map((i) => i.name)).toEqual([
+      'Salmon',
+      'Apples',
+      'Bread',
+      'Milk',
+      'Napkins',
+    ]);
+
+    const headings = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="shopping-aisle-heading"]'),
+    ).map((el) => (el as HTMLElement).textContent?.trim());
+    expect(headings).toEqual(['Seafood', 'Produce', 'Bakery', 'Dairy', 'Other']);
+  });
+
+  it('shows a quiet pantry-alert banner when offline or syncing pending checkoffs', () => {
+    setup(stocked, false, true, { online: false, pendingCount: 2 });
+
+    const el: HTMLElement = fixture.nativeElement;
+    const alertEl = el.querySelector('[data-testid="shopping-sync-alert"]');
+    expect(alertEl).not.toBeNull();
+    expect(alertEl?.textContent).toContain('2 pending checkoffs');
+
+    isOnlineSignal.set(true);
+    isSyncingSignal.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="shopping-sync-alert"]')?.textContent).toContain(
+      'Syncing 2 pending checkoffs',
+    );
+
+    isSyncingSignal.set(false);
+    pendingCountSignal.set(0);
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="shopping-sync-alert"]')).toBeNull();
+  });
+
+  it('connects live SSE stream when kitchen is active and aborts cleanly on destroy', () => {
+    setup(stocked, false, true, {
+      online: true,
+      kitchen: {
+        id: 'k1',
+        name: 'Home',
+        role: 'owner',
+        memberCount: 1,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    });
+
+    expect(connectStream).toHaveBeenCalledTimes(1);
+    expect(disconnectStream).not.toHaveBeenCalled();
+
+    fixture.destroy();
+    expect(disconnectStream).toHaveBeenCalledTimes(1);
   });
 });

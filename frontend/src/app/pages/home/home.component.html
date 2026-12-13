@@ -43,6 +43,12 @@
       [actionText]="'home.overview.addItem' | transloco"
       (actionClick)="onNavigateToAddItem()">
     </pantry-empty-state>
+    @if (lowStockIngredients().length > 0) {
+      <pantry-low-stock-container
+        [items]="lowStockIngredients()"
+        [addingIngredientId]="addingLowStockId()"
+        (addToShoppingList)="onAddLowStockToShoppingList($event)" />
+    }
   } @else {
     @if (expiredItemsCount() > 0 || expiringSoonItemsCount() > 0) {
       <pantry-alert
@@ -99,8 +105,15 @@
       </section>
       <pantry-cookable-recipes-container
         class="min-w-0 h-full"
-        [recipes]="recipes()"></pantry-cookable-recipes-container>
+        [recipes]="recipes()"
+        [pantryItems]="items()"></pantry-cookable-recipes-container>
     </div>
+    @if (lowStockIngredients().length > 0) {
+      <pantry-low-stock-container
+        [items]="lowStockIngredients()"
+        [addingIngredientId]="addingLowStockId()"
+        (addToShoppingList)="onAddLowStockToShoppingList($event)" />
+    }
     <pantry-location-overview-container [items]="items()" [locations]="locations()">
     </pantry-location-overview-container>
   }

@@ -6,7 +6,7 @@ import { Ingredient } from '@models/ingredient.model';
 import { Item } from '@models/items.model';
 import { Recipe, RecipeIngredientDTO } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
-import { CardSurfaceDirective } from '@ui';
+import { AuthImageComponent, BadgeComponent, CardSurfaceDirective } from '@ui';
 import {
   isIngredientAvailable,
   RecipeAvailability,
@@ -14,11 +14,19 @@ import {
   RecipeShortage,
   recipeShortages,
 } from '@utility/recipe-stock';
+import { resolveRecipeRanking } from '../../recipe-ranking';
 
 @Component({
   selector: 'pantry-recipe-card',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslocoModule, CardSurfaceDirective],
+  imports: [
+    CommonModule,
+    RouterLink,
+    TranslocoModule,
+    CardSurfaceDirective,
+    AuthImageComponent,
+    BadgeComponent,
+  ],
   templateUrl: './recipe-card.component.html',
   styleUrl: './recipe-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,6 +37,12 @@ export class RecipeCardComponent {
   @Input() unitMap = new Map<number, Unit>();
   @Input() availableBaseMap = new Map<string, number>();
   @Input() pantryItems: Item[] = [];
+
+  get resolvedPhotoUrl(): string | null {
+    if (this.recipe.photoUrl) return this.recipe.photoUrl;
+    if (this.recipe.photoId) return `/api/v1/media/${this.recipe.photoId}`;
+    return null;
+  }
 
   private isKnownTime(value: number | undefined): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -87,5 +101,10 @@ export class RecipeCardComponent {
       this.ingredientMap,
       this.availableBaseMap,
     );
+  }
+
+  get expiringMatchCount(): number {
+    return resolveRecipeRanking(this.recipe, this.pantryItems, this.ingredientStats.percentage)
+      .expiringMatchCount;
   }
 }

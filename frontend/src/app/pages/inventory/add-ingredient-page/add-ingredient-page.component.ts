@@ -1,17 +1,30 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormBuilder,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { IngredientGroup } from '@models/ingredient-group.model';
+import { Location } from '@models/location.model';
 import { Unit } from '@models/unit.model';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
+import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import { AlertComponent, CardComponent, FormFieldComponent, SpinnerComponent } from '@ui';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
+import {
+  extractShelfLivesPayload,
+  IngredientStapleFieldsComponent,
+  syncShelfLivesControls,
+} from '../inventory-components/ingredient-staple-fields/ingredient-staple-fields.component';
 
 @Component({
   selector: 'pantry-add-ingredient-page',
@@ -26,6 +39,7 @@ import { SelectModule } from 'primeng/select';
     SpinnerComponent,
     AlertComponent,
     CardComponent,
+    IngredientStapleFieldsComponent,
   ],
   templateUrl: './add-ingredient-page.component.html',
 })
@@ -34,21 +48,28 @@ export class AddIngredientPageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly ingredientService = inject(IngredientService);
   private readonly ingredientGroupService = inject(IngredientGroupService);
+  private readonly locationService = inject(LocationService);
   private readonly unitService = inject(UnitService);
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
 
   public ingredientForm!: FormGroup;
+  public shelfLivesForm!: FormGroup<Record<string, FormControl<number | null>>>;
   public ingredientGroups = signal<IngredientGroup[]>([]);
   public units = signal<Unit[]>([]);
+  public locations = signal<Location[]>([]);
   public isSubmitting = signal<boolean>(false);
   public submitError = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.shelfLivesForm = this.fb.group<Record<string, FormControl<number | null>>>({});
     this.ingredientForm = this.fb.group({
       name: ['', [Validators.required, Validators.minLength(2)]],
       ingredientGroup: [null],
       defaultUnit: [null, [Validators.required]],
+      parLevelQuantity: [null as number | null, [Validators.min(0.001)]],
+      parLevelUnit: [null as Unit | null],
+      shelfLives: this.shelfLivesForm,
     });
 
     this.ingredientGroupService.getIngredientGroups().subscribe({
@@ -57,6 +78,13 @@ export class AddIngredientPageComponent implements OnInit {
 
     this.unitService.getUnits().subscribe({
       next: (units) => this.units.set(units),
+    });
+
+    this.locationService.getLocations().subscribe({
+      next: (locations) => {
+        this.locations.set(locations);
+        syncShelfLivesControls(this.shelfLivesForm, locations);
+      },
     });
   }
 
@@ -69,6 +97,16 @@ export class AddIngredientPageComponent implements OnInit {
     }
 
     const val = this.ingredientForm.value;
+    const parLevelQuantity =
+      typeof val.parLevelQuantity === 'number' && val.parLevelQuantity > 0
+        ? val.parLevelQuantity
+        : undefined;
+    const parLevelUnitId =
+      parLevelQuantity !== undefined
+        ? (val.parLevelUnit?.id ?? val.defaultUnit?.id ?? undefined)
+        : undefined;
+    const shelfLives = extractShelfLivesPayload(this.shelfLivesForm);
+
     this.isSubmitting.set(true);
 
     this.ingredientService
@@ -76,6 +114,8 @@ export class AddIngredientPageComponent implements OnInit {
         name: val.name,
         ingredientGroupId: val.ingredientGroup ? val.ingredientGroup.id : undefined,
         defaultUnitId: val.defaultUnit ? val.defaultUnit.id : undefined,
+        ...(parLevelQuantity !== undefined ? { parLevelQuantity, parLevelUnitId } : {}),
+        ...(shelfLives.length > 0 ? { shelfLives } : {}),
       })
       .subscribe({
         next: () => {

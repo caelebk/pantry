@@ -18,7 +18,76 @@
           {{ t('itemEditor.subtitle') }}
         </p>
       </div>
+      <div class="page-header__actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="isSubmitting() || isLookingUpBarcode()"
+          (click)="openBarcodeScanner()">
+          @if (isLookingUpBarcode()) {
+            <pantry-spinner [announce]="false" size="sm" color="surface" />
+          } @else {
+            <i class="pi pi-barcode" aria-hidden="true"></i>
+          }
+          <span>{{ t(isLookingUpBarcode() ? 'BARCODE.LOOKING_UP' : 'BARCODE.SCAN_BUTTON') }}</span>
+        </button>
+      </div>
     </header>
+
+    @if (barcodeLookupError(); as errMsg) {
+      <pantry-alert
+        variant="danger"
+        [dismissible]="true"
+        [dismissLabel]="t('BARCODE.CLEAR_SCANNED')"
+        (dismissed)="clearScannedBarcode()">
+        {{ errMsg }}
+      </pantry-alert>
+    } @else if (barcodeMatchState() === 'matched' && scannedBarcode()) {
+      <pantry-alert
+        variant="success"
+        [dismissible]="true"
+        [dismissLabel]="t('BARCODE.CLEAR_SCANNED')"
+        (dismissed)="clearScannedBarcode()">
+        {{
+          t('BARCODE.MATCHED_MESSAGE', {
+            barcode: scannedBarcode(),
+            ingredient: barcodeMatchedIngredientName() || '',
+          })
+        }}
+      </pantry-alert>
+    } @else if (barcodeMatchState() === 'unmatched' && scannedBarcode()) {
+      <pantry-card padding="sm">
+        <div class="space-y-2.5">
+          <pantry-alert
+            variant="info"
+            [dismissible]="true"
+            [dismissLabel]="t('BARCODE.CLEAR_SCANNED')"
+            (dismissed)="clearScannedBarcode()">
+            @if (scannedProductName(); as suggestedProduct) {
+              {{
+                t('BARCODE.UNMATCHED_WITH_SUGGESTION', {
+                  barcode: scannedBarcode(),
+                  product: suggestedProduct,
+                })
+              }}
+            } @else {
+              {{ t('BARCODE.UNMATCHED_MESSAGE', { barcode: scannedBarcode() }) }}
+            }
+          </pantry-alert>
+          <label class="flex min-h-[42px] items-center gap-3 cursor-pointer select-none px-1">
+            <p-checkbox
+              [binary]="true"
+              [ngModel]="rememberBarcode()"
+              (ngModelChange)="rememberBarcode.set(!!$event)"
+              [disabled]="isSubmitting()" />
+            <span class="type-label text-surface-900 dark:text-white">
+              {{ t('BARCODE.REMEMBER_CHECKBOX', { barcode: scannedBarcode() }) }}
+            </span>
+          </label>
+        </div>
+      </pantry-card>
+    }
+
     <pantry-item-editor
       [form]="addItemForm"
       [ingredients]="ingredients()"
@@ -120,4 +189,7 @@
       </button>
     </ng-template>
   </p-dialog>
+  <pantry-barcode-scanner
+    [(visible)]="displayBarcodeScanner"
+    (detected)="onBarcodeDetected($event)" />
 </ng-container>
