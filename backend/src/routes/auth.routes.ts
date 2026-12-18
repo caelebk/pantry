@@ -9,7 +9,9 @@ import {
   loginUser,
   logoutUserSession,
   refreshUserSession,
+  requestPasswordReset,
   resendEmailVerification,
+  resetUserPassword,
   signupUser,
   updateUserProfile,
   verifyUserEmail,
@@ -21,8 +23,10 @@ import { rateLimitMiddleware } from '../middleware/rate-limit.ts';
 import { hashToken } from '../utils/crypto.ts';
 import {
   validateChangePasswordRequest,
+  validateForgotPasswordRequest,
   validateLoginRequest,
   validateResendVerificationRequest,
+  validateResetPasswordRequest,
   validateSignupRequest,
   validateUpdateProfileRequest,
   validateVerifyEmailRequest,
@@ -138,6 +142,39 @@ authRoutes.post('/resend-verification', rateLimitMiddleware(5, 15), async (c) =>
     return c.json(successResponse(result, result.message), 200);
   } catch (error: unknown) {
     return toErrorResponse(c, error, 'Failed to resend verification email.');
+  }
+});
+
+// 4b. POST /api/v1/auth/forgot-password
+authRoutes.post('/forgot-password', rateLimitMiddleware(5, 15), async (c) => {
+  try {
+    const body = await c.req.json();
+    const validation = validateForgotPasswordRequest(body);
+    if (!validation.isValid) {
+      return c.json(errorResponse('Validation failed', validation.errors), 400);
+    }
+
+    const result = await requestPasswordReset(body.email);
+    return c.json(successResponse(result, result.message), 200);
+  } catch (error: unknown) {
+    return toErrorResponse(c, error, 'Failed to process password reset request.');
+  }
+});
+
+// 4c. POST /api/v1/auth/reset-password
+authRoutes.post('/reset-password', rateLimitMiddleware(5, 15), async (c) => {
+  try {
+    const body = await c.req.json();
+    const validation = validateResetPasswordRequest(body);
+    if (!validation.isValid) {
+      return c.json(errorResponse('Validation failed', validation.errors), 400);
+    }
+
+    const result = await resetUserPassword(body.token, body.newPassword);
+    clearRefreshCookie(c);
+    return c.json(successResponse(result, result.message), 200);
+  } catch (error: unknown) {
+    return toErrorResponse(c, error, 'Failed to reset password.');
   }
 });
 

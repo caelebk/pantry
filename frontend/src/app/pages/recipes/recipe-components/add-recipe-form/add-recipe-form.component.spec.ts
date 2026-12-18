@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Recipe } from '@models/recipe.model';
@@ -8,6 +9,7 @@ import { UnitType } from '@models/unit.model';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { ImportedRecipeDraftDTO } from '@services/recipe-import.service';
 import { RecipeService } from '@services/recipe.service';
 import { ToastService } from '@services/toast.service';
 import { of, Subject, throwError } from 'rxjs';
@@ -86,11 +88,28 @@ describe('AddRecipeFormComponent', () => {
       imports: [
         AddRecipeFormComponent,
         TranslocoTestingModule.forRoot({
-          langs: { en: translations },
+          langs: {
+            en: {
+              ...translations,
+              RECIPE_IMPORT: {
+                UNMATCHED_ALERT_TITLE: 'Unmatched ingredients from import',
+                UNMATCHED_ALERT_HINT:
+                  'These ingredients are not in your catalog yet. Quick-create them or pick an existing ingredient below.',
+                QUICK_CREATE_ACTION: 'Quick create',
+                DISMISS_SUGGESTION: 'Dismiss {{name}}',
+                DISMISS_ALL_SUGGESTIONS: 'Dismiss unmatched ingredients notice',
+                IMPORTED_BANNER_TITLE: 'Imported recipe draft',
+                IMPORTED_BANNER_URL: 'Review the extracted details from {{source}} before saving.',
+                IMPORTED_BANNER_PHOTO:
+                  'Review the details extracted from your recipe photo before saving.',
+              },
+            },
+          },
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: RecipeService, useValue: mockRecipeService },
@@ -419,6 +438,182 @@ describe('AddRecipeFormComponent', () => {
       expect(fixture.nativeElement.querySelector('#recipe-name')).toBeTruthy();
       expect(component.name).toBe('Loaded Soup');
       expect(component.totalTime).toBe(20);
+    });
+
+    it('loads existing photoId/photoUrl in edit mode and submits photoId: null when removed', () => {
+      mockRecipeService.updateRecipe.and.returnValue(of({ id: 'recipe-9', name: 'Loaded Soup' }));
+      createEditFixture();
+
+      recipe$.next({
+        id: 'recipe-9',
+        name: 'Loaded Soup',
+        servings: 2,
+        prepTime: 5,
+        cookTime: 15,
+        difficultyId: 2,
+        photoId: 'photo-99',
+        photoUrl: '/api/v1/media/photo-99',
+        ingredients: [{ ingredientId: 'ing-1', quantity: 1, unitId: 2 }],
+        steps: [{ stepNumber: 1, instructionText: 'Simmer.' }],
+      } as Recipe);
+      fixture.detectChanges();
+
+      expect(component.photoId).toBe('photo-99');
+      expect(component.photoUrl).toBe('/api/v1/media/photo-99');
+
+      component.photoId = null;
+      component.photoUrl = null;
+      component.submitForm();
+
+      expect(mockRecipeService.updateRecipe).toHaveBeenCalledWith(
+        'recipe-9',
+        jasmine.objectContaining({ photoId: null }),
+      );
+    });
+  });
+
+  it('includes photoId in createRecipe payload when a photo is attached', () => {
+    component.name = 'Photo Dish';
+    component.photoId = 'photo-123';
+    component.photoUrl = '/api/v1/media/photo-123';
+    component.recipeIngredients = [{ id: 'row-1', ingredientId: 'ing-1', quantity: 1, unitId: 2 }];
+    component.recipeSteps = [{ id: 's1', instructionText: 'Serve.' }];
+
+    component.submitForm();
+
+    expect(mockRecipeService.createRecipe).toHaveBeenCalledWith(
+      jasmine.objectContaining({ photoId: 'photo-123' }),
+    );
+  });
+
+  describe('importedDraft pre-fill from history.state', () => {
+    afterEach(() => {
+      history.replaceState(null, '');
+    });
+
+    it('pre-fills recipe fields, matched ingredients, steps, and unmatched ingredient alert', () => {
+      const draft: ImportedRecipeDraftDTO = {
+        name: 'Imported Lemon Pasta',
+        description: 'Bright weeknight pasta',
+        servings: 3,
+        prepTimeMinutes: 12,
+        cookTimeMinutes: 18,
+        difficulty: 'Medium',
+        sourceUrl: 'https://recipes.example.com/lemon-pasta',
+        ingredients: [
+          {
+            rawText: '2 tbsp olive oil',
+            quantity: 2,
+            unitId: 2,
+            unitName: 'tbsp',
+            ingredientId: 'ing-1',
+            ingredientName: 'Olive Oil',
+            matchConfidence: 1,
+            suggestedNewIngredientName: null,
+          },
+          {
+            rawText: '150 g smoked garlic',
+            quantity: 150,
+            unitId: 1,
+            unitName: 'g',
+            ingredientId: null,
+            ingredientName: null,
+            matchConfidence: 0.4,
+            suggestedNewIngredientName: 'smoked garlic',
+          },
+        ],
+        steps: ['Boil pasta.', 'Toss with olive oil and smoked garlic.'],
+        extractionMethod: 'json_ld',
+      };
+
+      history.replaceState({ importedDraft: draft }, '');
+      const draftFixture = TestBed.createComponent(AddRecipeFormComponent);
+      const draftComponent = draftFixture.componentInstance;
+      draftFixture.detectChanges();
+
+      expect(draftComponent.name).toBe('Imported Lemon Pasta');
+      expect(draftComponent.description).toBe('Bright weeknight pasta');
+      expect(draftComponent.servings).toBe(3);
+      expect(draftComponent.prepTime).toBe(12);
+      expect(draftComponent.cookTime).toBe(18);
+      expect(draftComponent.difficultyId).toBe(2);
+      expect(draftComponent.recipeSteps.map((s) => s.instructionText)).toEqual([
+        'Boil pasta.',
+        'Toss with olive oil and smoked garlic.',
+      ]);
+      expect(draftComponent.recipeIngredients.length).toBe(1);
+      expect(draftComponent.recipeIngredients[0].ingredientId).toBe('ing-1');
+      expect(draftComponent.recipeIngredients[0].quantity).toBe(2);
+      expect(draftComponent.recipeIngredients[0].unitId).toBe(2);
+
+      const el = draftFixture.nativeElement as HTMLElement;
+      expect(el.textContent).toContain('Unmatched ingredients from import');
+      expect(el.textContent).toContain('smoked garlic');
+
+      // Quick-creating the unmatched ingredient fills the dialog and appends the row
+      mockIngredientService.getIngredients.and.returnValue(
+        of([mockIngredient, { id: 'ing-2', name: 'Garlic', defaultUnit: mockUnitGrams }]),
+      );
+      const quickCreateBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Quick create'),
+      );
+      expect(quickCreateBtn).toBeTruthy();
+      quickCreateBtn!.click();
+      draftFixture.detectChanges();
+
+      expect(draftComponent.displayQuickCreateDialog()).toBeTrue();
+      expect(draftComponent.newIngredientName()).toBe('smoked garlic');
+      expect(draftComponent.newIngredientDefaultUnit()?.id).toBe(1);
+
+      draftComponent.submitQuickCreateIngredient();
+      draftFixture.detectChanges();
+
+      expect(draftComponent.unmatchedImportedIngredients().length).toBe(0);
+      expect(draftComponent.recipeIngredients.length).toBe(2);
+      expect(draftComponent.recipeIngredients[1].ingredientId).toBe('ing-2');
+      expect(draftComponent.recipeIngredients[1].quantity).toBe(150);
+
+      draftFixture.destroy();
+    });
+
+    it('adds a fallback empty ingredient row when imported draft has only unmatched ingredients', () => {
+      const draft: ImportedRecipeDraftDTO = {
+        name: 'All New Dish',
+        description: '',
+        servings: null,
+        prepTimeMinutes: null,
+        cookTimeMinutes: null,
+        difficulty: null,
+        photoId: 'photo-9',
+        ingredients: [
+          {
+            rawText: '1 tbsp miso paste',
+            quantity: 1,
+            unitId: 2,
+            unitName: 'tbsp',
+            ingredientId: null,
+            ingredientName: null,
+            matchConfidence: 0.2,
+            suggestedNewIngredientName: 'miso paste',
+          },
+        ],
+        steps: ['Whisk miso in warm broth.'],
+        extractionMethod: 'ai_photo',
+      };
+
+      history.replaceState({ importedDraft: draft }, '');
+      const draftFixture = TestBed.createComponent(AddRecipeFormComponent);
+      const draftComponent = draftFixture.componentInstance;
+      draftFixture.detectChanges();
+
+      expect(draftComponent.name).toBe('All New Dish');
+      expect(draftComponent.photoId).toBe('photo-9');
+      expect(draftComponent.photoUrl).toBe('/api/v1/media/photo-9');
+      expect(draftComponent.recipeIngredients.length).toBe(1);
+      expect(draftComponent.recipeIngredients[0].ingredientId).toBe('');
+      expect(draftComponent.unmatchedImportedIngredients().length).toBe(1);
+
+      draftFixture.destroy();
     });
   });
 });

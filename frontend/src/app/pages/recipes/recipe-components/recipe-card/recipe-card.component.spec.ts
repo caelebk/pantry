@@ -4,8 +4,10 @@ import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
 import { Item } from '@models/items.model';
 import { Unit } from '@models/unit.model';
+import { of } from 'rxjs';
 import { vi } from 'vitest';
 import en from '../../../../../../public/i18n/en.json';
+import { MediaService } from '../../../../services/media.service';
 import { RecipeCardComponent } from './recipe-card.component';
 
 describe('RecipeCardComponent browse summaries', () => {
@@ -172,5 +174,160 @@ describe('RecipeCardComponent layout', () => {
     expect(root.querySelector('pantry-badge')).toBeNull();
     const stock = root.querySelector('.recipe-card__stock')!;
     expect(stock.textContent).toContain('0 of 1 in stock');
+    expect(root.querySelector('pantry-auth-image')).toBeNull();
+  });
+
+  it('renders a thumbnail via pantry-auth-image when recipe has photoUrl or photoId', async () => {
+    await TestBed.configureTestingModule({
+      imports: [
+        RecipeCardComponent,
+        TranslocoTestingModule.forRoot({
+          langs: { en },
+          translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+        }),
+      ],
+      providers: [
+        provideRouter([]),
+        {
+          provide: MediaService,
+          useValue: { getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)) },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RecipeCardComponent);
+    const card = fixture.componentInstance;
+    card.recipe = {
+      id: 'r2',
+      name: 'Herb Soup',
+      photoId: 'media-2',
+      photoUrl: '/api/v1/media/media-2',
+      ingredients: [],
+    };
+    fixture.detectChanges();
+
+    const img = fixture.nativeElement.querySelector('pantry-auth-image img') as HTMLImageElement;
+    expect(img).not.toBeNull();
+    expect(img.getAttribute('src')).toBe('blob:mock:/api/v1/media/media-2');
+  });
+
+  it('renders an accessible expiry-rescue badge with icon and text when expiringMatchCount > 0', async () => {
+    await TestBed.configureTestingModule({
+      imports: [
+        RecipeCardComponent,
+        TranslocoTestingModule.forRoot({
+          langs: {
+            en: {
+              ...en,
+              recipes: {
+                ...en.recipes,
+                browse: {
+                  ...en.recipes.browse,
+                  useItUpBadgeOne: 'Uses 1 expiring item',
+                  useItUpBadgeOther: 'Uses {{count}} expiring items',
+                },
+              },
+            },
+          },
+          translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+        }),
+      ],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RecipeCardComponent);
+    const card = fixture.componentInstance;
+    card.recipe = {
+      id: 'r3',
+      name: 'Rescue Frittata',
+      expiringMatchCount: 3,
+      ingredients: [{ ingredientId: 'spinach', quantity: 100 }],
+    };
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('pantry-badge');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent?.trim()).toContain('Uses 3 expiring items');
+    expect(badge?.querySelector('i.pi.pi-clock[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('computes expiry-rescue badge from non-expired items within 7 days and ignores expired or >7d items', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-03T12:00:00Z'));
+
+    await TestBed.configureTestingModule({
+      imports: [
+        RecipeCardComponent,
+        TranslocoTestingModule.forRoot({
+          langs: {
+            en: {
+              ...en,
+              recipes: {
+                ...en.recipes,
+                browse: {
+                  ...en.recipes.browse,
+                  useItUpBadgeOne: 'Uses 1 expiring item',
+                  useItUpBadgeOther: 'Uses {{count}} expiring items',
+                },
+              },
+            },
+          },
+          translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+        }),
+      ],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RecipeCardComponent);
+    const card = fixture.componentInstance;
+    card.recipe = {
+      id: 'r4',
+      name: 'Tomato Toast',
+      ingredients: [
+        { ingredientId: 'tomato', quantity: 100 },
+        { ingredientId: 'spinach', quantity: 50 },
+        { ingredientId: 'rice', quantity: 100 },
+      ],
+    };
+    card.pantryItems = [
+      // Tomato expires in 2 days (counts as 1)
+      {
+        id: 'i1',
+        ingredientId: 'tomato',
+        name: 'Tomatoes',
+        quantity: 200,
+        expirationDate: new Date('2026-10-05T12:00:00Z'),
+      },
+      // Second tomato batch expires in 4 days (same distinct ingredient -> still 1)
+      {
+        id: 'i2',
+        ingredientId: 'tomato',
+        name: 'Tomatoes 2',
+        quantity: 100,
+        expirationDate: new Date('2026-10-07T12:00:00Z'),
+      },
+      // Expired spinach -> excluded
+      {
+        id: 'i3',
+        ingredientId: 'spinach',
+        name: 'Spinach',
+        quantity: 100,
+        expirationDate: new Date('2026-10-01T12:00:00Z'),
+      },
+      // Fresh rice (20 days) -> excluded
+      {
+        id: 'i4',
+        ingredientId: 'rice',
+        name: 'Rice',
+        quantity: 500,
+        expirationDate: new Date('2026-10-23T12:00:00Z'),
+      },
+    ] as Item[];
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('pantry-badge');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent?.trim()).toContain('Uses 1 expiring item');
+    vi.useRealTimers();
   });
 });

@@ -104,4 +104,53 @@ describe('AuthService', () => {
     expect(localStorage.getItem('activeKitchenId')).toBe('ktc_99');
     expect(navigateSpy).toHaveBeenCalledWith(['/home']);
   });
+
+  it('should post forgotPassword request and unwrap response data', () => {
+    let response: { success: boolean; message: string } | undefined;
+    service.forgotPassword('chef@pantry.app').subscribe((res) => {
+      response = res;
+    });
+
+    const req = httpMock.expectOne('/api/v1/auth/forgot-password');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ email: 'chef@pantry.app' });
+    req.flush({
+      status: 'success',
+      data: {
+        success: true,
+        message: 'If an account with that email exists, a password reset link has been sent.',
+      },
+    });
+
+    expect(response).toEqual({
+      success: true,
+      message: 'If an account with that email exists, a password reset link has been sent.',
+    });
+  });
+
+  it('should post resetPassword request and unwrap response data', () => {
+    let response: { success: boolean; message: string } | undefined;
+    service.resetPassword('reset-tok-123', 'NewStrongPassword123!').subscribe((res) => {
+      response = res;
+    });
+
+    const req = httpMock.expectOne('/api/v1/auth/reset-password');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({
+      token: 'reset-tok-123',
+      newPassword: 'NewStrongPassword123!',
+    });
+    req.flush({
+      status: 'success',
+      data: {
+        success: true,
+        message: 'Password reset successfully.',
+      },
+    });
+
+    expect(response).toEqual({
+      success: true,
+      message: 'Password reset successfully.',
+    });
+  });
 });

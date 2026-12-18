@@ -25,6 +25,7 @@ import {
   revokeSessionByToken,
 } from './session.service.ts';
 import { createKitchen, getUserKitchens } from './kitchen.service.ts';
+import { emailService, getAppBaseUrl } from './email.service.ts';
 import { config } from '../config/env.ts';
 
 // Pre-computed dummy Argon2id hash for constant-time missing user timing protection
@@ -627,4 +628,137 @@ export async function resendEmailVerification(
     success: true,
     message: 'If an account exists with this email, a verification link has been sent.',
   };
+}
+
+const GENERIC_PASSWORD_RESET_MESSAGE =
+  'If an account with that email exists, a password reset link has been sent.';
+
+/**
+ * Initiates a password reset flow for the normalized email address.
+ * Always returns the same generic message to prevent account enumeration.
+ */
+export async function requestPasswordReset(
+  email: string,
+): Promise<{ success: boolean; message: string }> {
+  const db = getDB();
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const userQuery = `SELECT id, email FROM users WHERE email_normalized = ? AND status = 'active';`;
+  const stmt = db.prepare(userQuery);
+  const rows = stmt.values(normalizedEmail);
+  stmt.finalize();
+
+  if (rows.length > 0) {
+    const [userId, userEmail] = rows[0] as [string, string];
+
+    const invalidateQuery =
+      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL;`;
+    const invStmt = db.prepare(invalidateQuery);
+    invStmt.run(userId);
+    invStmt.finalize();
+
+    const rawToken = generateRefreshToken();
+    const tokenHash = await hashToken(rawToken);
+    const tokenId = crypto.randomUUID();
+
+    const insertQuery = `
+      INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at)
+      VALUES (?, ?, ?, datetime('now', '+1 hour'));
+    `;
+    const insStmt = db.prepare(insertQuery);
+    insStmt.run(tokenId, userId, tokenHash);
+    insStmt.finalize();
+
+    const resetUrl = `${getAppBaseUrl()}/auth/reset-password?token=${rawToken}`;
+    try {
+      await emailService.sendPasswordResetEmail(userEmail, resetUrl);
+    } catch (err) {
+      // Keep anti-enumeration invariant by not surfacing delivery failures per email
+      console.error('Failed to send password reset email:', err);
+    }
+  }
+
+  return {
+    success: true,
+    message: GENERIC_PASSWORD_RESET_MESSAGE,
+  };
+}
+
+/**
+ * Completes a password reset using a single-use token, updates the Argon2id
+ * password credential, marks the token used, and revokes all active sessions.
+ */
+export async function resetUserPassword(
+  token: string,
+  newPassword: string,
+): Promise<{ success: boolean; message: string }> {
+  const db = getDB();
+  const tokenHash = await hashToken(token.trim());
+
+  const lookupQuery = `
+    SELECT prt.id, prt.user_id, u.email_normalized
+    FROM password_reset_tokens prt
+    JOIN users u ON u.id = prt.user_id
+    WHERE prt.token_hash = ?
+      AND prt.used_at IS NULL
+      AND datetime(prt.expires_at) > datetime('now')
+      AND u.status = 'active';
+  `;
+  const stmt = db.prepare(lookupQuery);
+  const rows = stmt.values(tokenHash);
+  stmt.finalize();
+
+  if (rows.length === 0) {
+    throw new AppError(400, 'Invalid or expired password reset link.');
+  }
+
+  const [tokenId, userId, emailNormalized] = rows[0] as [string, string, string];
+  const newHash = await hashPassword(newPassword);
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    const consumeStmt = db.prepare(
+      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL;`,
+    );
+    const consumedCount = consumeStmt.run(tokenId);
+    consumeStmt.finalize();
+
+    if (consumedCount !== 1) {
+      throw new AppError(400, 'Invalid or expired password reset link.');
+    }
+
+    const invalidateOthersStmt = db.prepare(
+      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL;`,
+    );
+    invalidateOthersStmt.run(userId);
+    invalidateOthersStmt.finalize();
+
+    const updateCredStmt = db.prepare(`
+      UPDATE credentials
+      SET secret_hash = ?, last_used_at = datetime('now'), updated_at = datetime('now')
+      WHERE user_id = ? AND type = 'password';
+    `);
+    const updatedCreds = updateCredStmt.run(newHash, userId);
+    updateCredStmt.finalize();
+
+    if (updatedCreds === 0) {
+      const insertCredStmt = db.prepare(`
+        INSERT INTO credentials (user_id, type, identifier, secret_hash)
+        VALUES (?, 'password', ?, ?);
+      `);
+      insertCredStmt.run(userId, emailNormalized, newHash);
+      insertCredStmt.finalize();
+    }
+
+    revokeAllSessionsForUser(userId);
+    db.exec('COMMIT;');
+
+    return {
+      success: true,
+      message: 'Password reset successfully. You can now sign in with your new password.',
+    };
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
 }

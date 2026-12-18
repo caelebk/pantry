@@ -1,6 +1,7 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import { Database } from '@db/sqlite';
 import { setDB } from '../src/db/client.ts';
+import { AppError } from '../src/middleware/errorHandler.ts';
 import { CreateItemDTO, UpdateItemDTO } from '../src/models/data-models/item.model.ts';
 import { ItemRow } from '../src/models/schema-models/item.model.ts';
 import { itemService } from '../src/services/item.service.ts';
@@ -30,6 +31,17 @@ function createTestDB(): Database {
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now'))
     );
+    CREATE TABLE media_assets (
+      id TEXT PRIMARY KEY,
+      kitchen_id TEXT NOT NULL,
+      storage_key TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      byte_size INTEGER NOT NULL,
+      width INTEGER,
+      height INTEGER,
+      created_by TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE ingredient_items (
       id TEXT PRIMARY KEY,
       ingredient_id TEXT,
@@ -41,6 +53,7 @@ function createTestDB(): Database {
       opened_date TEXT,
       purchase_date TEXT NOT NULL,
       notes TEXT,
+      photo_id TEXT,
       kitchen_id TEXT NOT NULL DEFAULT 'test-kitchen-id',
       created_by TEXT,
       updated_by TEXT,
@@ -68,6 +81,7 @@ function seedMockItem(db: Database): ItemRow {
     opened_date: null,
     purchase_date: mockDate.toISOString(),
     notes: 'Some notes',
+    photo_id: null,
     created_at: mockDate.toISOString(),
     updated_at: mockDate.toISOString(),
     created_by: null,
@@ -426,5 +440,81 @@ Deno.test('ItemService - bulkDeleteIngredientItems - success', async () => {
 
   const updatedItem = await itemService.getItemById(mockRow.id, 'test-kitchen-id');
   assertEquals(updatedItem, null);
+  db.close();
+});
+
+Deno.test('ItemService - photoId validation, retrieval, update, and clear', async () => {
+  const db = createTestDB();
+  setDB(db);
+
+  const photoA = '11111111-1111-4111-8111-111111111111';
+  const photoOtherKitchen = '22222222-2222-4222-8222-222222222222';
+  db.prepare(
+    `INSERT INTO media_assets (id, kitchen_id, storage_key, mime_type, byte_size) VALUES (?, ?, ?, ?, ?)`,
+  ).run(photoA, 'test-kitchen-id', `test-kitchen-id/${photoA}.jpg`, 'image/jpeg', 123);
+  db.prepare(
+    `INSERT INTO media_assets (id, kitchen_id, storage_key, mime_type, byte_size) VALUES (?, ?, ?, ?, ?)`,
+  ).run(
+    photoOtherKitchen,
+    'other-kitchen-id',
+    `other-kitchen-id/${photoOtherKitchen}.jpg`,
+    'image/jpeg',
+    123,
+  );
+
+  // Reject cross-kitchen photoId
+  await assertRejects(
+    () =>
+      itemService.createItem(
+        {
+          label: 'Bad Photo Milk',
+          quantity: 1,
+          unitId: 1,
+          locationId: 1,
+          purchaseDate: mockDate.toISOString(),
+          photoId: photoOtherKitchen,
+        },
+        'test-kitchen-id',
+        'test-user-id',
+      ),
+    AppError,
+  );
+
+  // Create with valid photoId
+  const created = await itemService.createItem(
+    {
+      label: 'Photo Milk',
+      quantity: 1,
+      unitId: 1,
+      locationId: 1,
+      purchaseDate: mockDate.toISOString(),
+      photoId: photoA,
+    },
+    'test-kitchen-id',
+    'test-user-id',
+  );
+  assertEquals(created.photoId, photoA);
+  assertEquals(created.photoUrl, `/api/v1/media/${photoA}`);
+
+  // Update without photoId preserves it
+  const renamed = await itemService.updateItem(
+    created.id,
+    'test-kitchen-id',
+    { label: 'Organic Photo Milk' },
+    'test-user-id',
+  );
+  assertEquals(renamed?.photoId, photoA);
+  assertEquals(renamed?.photoUrl, `/api/v1/media/${photoA}`);
+
+  // Clear photoId with null
+  const cleared = await itemService.updateItem(
+    created.id,
+    'test-kitchen-id',
+    { photoId: null },
+    'test-user-id',
+  );
+  assertEquals(cleared?.photoId, null);
+  assertEquals(cleared?.photoUrl, null);
+
   db.close();
 });

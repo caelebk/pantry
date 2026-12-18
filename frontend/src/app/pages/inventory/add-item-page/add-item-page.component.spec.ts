@@ -49,6 +49,9 @@ describe('AddItemPageComponent', () => {
     mockIngredientService = jasmine.createSpyObj('IngredientService', [
       'getIngredients',
       'createIngredient',
+      'getSuggestedExpiry',
+      'lookupBarcode',
+      'saveBarcodeMapping',
     ]);
     mockIngredientGroupService = jasmine.createSpyObj('IngredientGroupService', [
       'getIngredientGroups',
@@ -59,6 +62,22 @@ describe('AddItemPageComponent', () => {
     mockRouter = jasmine.createSpyObj('Router', ['navigate']);
 
     mockIngredientService.getIngredients.and.returnValue(of([mockIngredient]));
+    mockIngredientService.getSuggestedExpiry.and.returnValue(of(null));
+    mockIngredientService.lookupBarcode.and.returnValue(
+      of({ matched: false, source: 'none', barcode: '0000' }),
+    );
+    mockIngredientService.saveBarcodeMapping.and.returnValue(
+      of({
+        id: 'bc-1',
+        barcode: '0000',
+        ingredientId: 'ing-1',
+        ingredientName: 'Basmati Rice',
+        defaultQuantity: 1,
+        defaultUnitId: 2,
+        productName: 'Basmati Rice',
+        createdAt: '2026-12-12T00:00:00.000Z',
+      }),
+    );
     mockIngredientGroupService.getIngredientGroups.and.returnValue(of([]));
     mockLocationService.getLocations.and.returnValue(of([{ id: 1, name: 'Pantry' }]));
     mockUnitService.getUnits.and.returnValue(of([mockUnit]));
@@ -248,5 +267,149 @@ describe('AddItemPageComponent', () => {
     createComponent();
     component.onCancel();
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items']);
+  });
+
+  it('includes photoId and photoUrl when submitting an item with an uploaded photo', () => {
+    createComponent();
+    component.addItemForm.patchValue({
+      name: 'Basmati Rice 5kg',
+      ingredient: mockIngredient,
+      location: { id: 1, name: 'Pantry' },
+      quantity: 5,
+      unit: mockUnit,
+      purchaseDate: new Date(),
+      expirationDate: new Date(),
+      photoId: 'photo-item-1',
+      photoUrl: '/api/v1/media/photo-item-1',
+    });
+
+    component.onSubmit();
+    expect(mockItemService.addItem).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        photoId: 'photo-item-1',
+        photoUrl: '/api/v1/media/photo-item-1',
+      }),
+    );
+  });
+
+  it('auto-selects ingredient, quantity, unit, name, and triggers suggested expiry on kitchen barcode match', () => {
+    mockIngredientService.lookupBarcode.and.returnValue(
+      of({
+        matched: true,
+        source: 'kitchen',
+        barcode: '012345678905',
+        ingredientId: 'ing-1',
+        ingredientName: 'Basmati Rice',
+        defaultQuantity: 3,
+        defaultUnitId: 2,
+        productName: 'Royal Basmati 3kg',
+      }),
+    );
+    mockIngredientService.getSuggestedExpiry.and.returnValue(
+      of({ shelfLifeDays: 180, suggestedExpirationDate: '2027-06-10' }),
+    );
+
+    createComponent();
+    component.onBarcodeDetected('012345678905');
+    fixture.detectChanges();
+
+    expect(mockIngredientService.lookupBarcode).toHaveBeenCalledWith('012345678905');
+    expect(component.addItemForm.controls.ingredient.value).toEqual(mockIngredient);
+    expect(component.addItemForm.controls.quantity.value).toBe(3);
+    expect(component.addItemForm.controls.unit.value).toEqual(mockUnit);
+    expect(component.addItemForm.controls.name.value).toBe('Royal Basmati 3kg');
+    expect(mockIngredientService.getSuggestedExpiry).toHaveBeenCalled();
+    expect(component.barcodeMatchState()).toBe('matched');
+  });
+
+  it('prefills product name from OpenFoodFacts and saves barcode mapping after item creation when remember is checked', () => {
+    mockIngredientService.lookupBarcode.and.returnValue(
+      of({
+        matched: false,
+        source: 'openfoodfacts',
+        barcode: '3017620422003',
+        suggestedProductName: 'Nutella 750g',
+      }),
+    );
+
+    createComponent();
+    component.onBarcodeDetected('3017620422003');
+    fixture.detectChanges();
+
+    expect(component.barcodeMatchState()).toBe('unmatched');
+    expect(component.addItemForm.controls.name.value).toBe('Nutella 750g');
+    expect(component.rememberBarcode()).toBe(true);
+
+    component.addItemForm.patchValue({
+      ingredient: mockIngredient,
+      location: { id: 1, name: 'Pantry' },
+      quantity: 2,
+      expirationDate: new Date(),
+    });
+    component.onSubmit();
+
+    expect(mockItemService.addItem).toHaveBeenCalled();
+    expect(mockIngredientService.saveBarcodeMapping).toHaveBeenCalledWith('ing-1', {
+      barcode: '3017620422003',
+      defaultQuantity: 2,
+      defaultUnitId: 2,
+      productName: 'Nutella 750g',
+    });
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items']);
+  });
+
+  it('skips saving barcode mapping when remember checkbox is unchecked', () => {
+    mockIngredientService.lookupBarcode.and.returnValue(
+      of({
+        matched: false,
+        source: 'none',
+        barcode: '999988887777',
+      }),
+    );
+
+    createComponent();
+    component.onBarcodeDetected('999988887777');
+    component.rememberBarcode.set(false);
+    fixture.detectChanges();
+
+    component.addItemForm.patchValue({
+      ingredient: mockIngredient,
+      location: { id: 1, name: 'Pantry' },
+      quantity: 1,
+      expirationDate: new Date(),
+    });
+    component.onSubmit();
+
+    expect(mockItemService.addItem).toHaveBeenCalled();
+    expect(mockIngredientService.saveBarcodeMapping).not.toHaveBeenCalled();
+  });
+
+  it('opens barcode scanner when Scan barcode button is clicked and renders remember checkbox on unmatched lookup', () => {
+    mockIngredientService.lookupBarcode.and.returnValue(
+      of({
+        matched: false,
+        source: 'openfoodfacts',
+        barcode: '049000006346',
+        suggestedProductName: 'Sparkling Water',
+      }),
+    );
+
+    createComponent();
+    const scanButton = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((btn) => btn.textContent?.includes('Scan barcode'));
+
+    expect(scanButton).toBeTruthy();
+    scanButton!.click();
+    fixture.detectChanges();
+
+    expect(component.displayBarcodeScanner()).toBe(true);
+
+    component.onBarcodeDetected('049000006346');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain(
+      'Remember barcode (049000006346) for this ingredient',
+    );
   });
 });

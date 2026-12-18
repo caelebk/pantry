@@ -3,6 +3,8 @@ import { UserAudit } from '@models/audit.model';
 export interface ShoppingItem {
   id: string;
   ingredientId?: string;
+  ingredientGroupId?: string;
+  ingredientGroupName?: string;
   name: string;
   category: string;
   quantity: number;

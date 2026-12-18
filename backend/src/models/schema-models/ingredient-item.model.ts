@@ -13,6 +13,7 @@ export interface IngredientItemRow {
   opened_date: string | null;
   purchase_date: string;
   notes: string | null;
+  photo_id?: string | null;
   created_at: string;
   updated_at: string;
   created_by: string | null;

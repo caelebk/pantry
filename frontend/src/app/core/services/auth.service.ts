@@ -173,6 +173,27 @@ export class AuthService {
     );
   }
 
+  forgotPassword(email: string): Observable<{ success: boolean; message: string }> {
+    return this.http
+      .post<{
+        status: string;
+        data: { success: boolean; message: string };
+      }>(`${this.apiUrl}/auth/forgot-password`, { email })
+      .pipe(map((res) => res.data));
+  }
+
+  resetPassword(
+    token: string,
+    newPassword: string,
+  ): Observable<{ success: boolean; message: string }> {
+    return this.http
+      .post<{
+        status: string;
+        data: { success: boolean; message: string };
+      }>(`${this.apiUrl}/auth/reset-password`, { token, newPassword })
+      .pipe(map((res) => res.data));
+  }
+
   getActiveSessions(): Observable<UserSession[]> {
     return this.http
       .get<{ status: string; data: UserSession[] }>(`${this.apiUrl}/me/sessions`)

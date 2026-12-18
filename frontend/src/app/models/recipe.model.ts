@@ -18,6 +18,8 @@ export interface RecipeStepDTO {
 
 import { UserAudit } from '@models/audit.model';
 
+export type RecipeSortMode = 'use_it_up' | 'availability' | 'name';
+
 export interface Recipe {
   id: string;
   name: string;
@@ -28,14 +30,21 @@ export interface Recipe {
   prepTime?: number;
   cookTime?: number;
   imageUrl?: string;
+  photoId?: string | null;
+  photoUrl?: string | null;
   tags?: string[];
   ingredients?: RecipeIngredientDTO[];
   steps?: RecipeStepDTO[];
+  expiringMatchCount?: number;
+  soonestExpiringDays?: number | null;
+  useItUpScore?: number;
   createdAt?: Date;
   updatedAt?: Date;
   createdBy?: UserAudit;
   updatedBy?: UserAudit;
 }
+
+export type AvailableRecipe = Recipe;
 
 export interface CreateRecipeDTO {
   name: string;
@@ -45,6 +54,7 @@ export interface CreateRecipeDTO {
   prepTime?: number;
   cookTime?: number;
   imageUrl?: string;
+  photoId?: string | null;
   ingredients?: {
     ingredientId: string;
     quantity: number;

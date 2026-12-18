@@ -1,16 +1,23 @@
 <div pantryCard class="h-full flex flex-col">
   <div class="flex flex-wrap items-center justify-between gap-3 min-h-[42px] mb-3">
-    <h3 class="type-section-title text-surface-900 dark:text-white">
-      {{ 'home.cookSpotlight.title' | transloco }}
-    </h3>
+    <div class="min-w-0">
+      <h3 class="type-section-title text-surface-900 dark:text-white">
+        {{ 'home.cookSpotlight.title' | transloco }}
+      </h3>
+      @if (expiringRescueCount() > 0) {
+        <p class="type-meta text-surface-600 dark:text-surface-300 mt-0.5">
+          {{ 'home.cookSpotlight.useItUpHint' | transloco }}
+        </p>
+      }
+    </div>
     <a routerLink="/recipes" class="btn-ghost inline-flex gap-2">
       {{ 'home.recipe.browseAll' | transloco }}
       <i class="pi pi-arrow-right" aria-hidden="true"></i>
     </a>
   </div>
-  @if (recipes().length > 0) {
+  @if (rankedRecipes().length > 0) {
     <div class="divide-y divide-surface-200/70 dark:divide-surface-700/70">
-      @for (recipe of recipes().slice(0, 4); track recipe.id) {
+      @for (recipe of rankedRecipes().slice(0, 4); track recipe.id) {
         <a
           [routerLink]="['/recipes', recipe.id]"
           class="recipe-row flex items-center gap-4 py-4 rounded-xl transition-colors hover:bg-surface-100/60 dark:hover:bg-surface-800/40">
@@ -24,7 +31,17 @@
               </p>
             }
             <div
-              class="type-meta flex flex-wrap gap-x-4 gap-y-1 text-surface-600 dark:text-surface-300 mt-2">
+              class="type-meta flex flex-wrap items-center gap-x-4 gap-y-1.5 text-surface-600 dark:text-surface-300 mt-2">
+              @if (expiringCount(recipe) > 0) {
+                <pantry-badge variant="expiring" size="sm" icon="pi pi-clock">
+                  {{
+                    (expiringCount(recipe) === 1
+                      ? 'recipes.browse.useItUpBadgeOne'
+                      : 'recipes.browse.useItUpBadgeOther'
+                    ) | transloco: { count: expiringCount(recipe) }
+                  }}
+                </pantry-badge>
+              }
               @if (totalTime(recipe) !== null && totalTime(recipe) !== undefined) {
                 <span class="flex items-center gap-1"
                   ><i class="pi pi-clock" aria-hidden="true"></i

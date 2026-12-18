@@ -166,6 +166,8 @@ export class EditItemPageComponent implements OnInit {
                 expirationDate: item.expirationDate,
                 location: item.location,
                 notes: item.notes,
+                photoId: item.photoId ?? null,
+                photoUrl: item.photoUrl ?? null,
               });
 
               if (matchedIngredient?.defaultUnit) {

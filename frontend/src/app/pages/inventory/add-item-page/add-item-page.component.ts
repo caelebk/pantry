@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import { BarcodeLookupResponseDTO } from '@models/barcode.model';
 import { IngredientGroup } from '@models/ingredient-group.model';
 import { Ingredient } from '@models/ingredient.model';
 import { Location } from '@models/location.model';
@@ -14,11 +15,19 @@ import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
-import { AlertComponent, FormFieldComponent, SpinnerComponent } from '@ui';
+import {
+  AlertComponent,
+  BarcodeScannerComponent,
+  CardComponent,
+  FormFieldComponent,
+  SpinnerComponent,
+} from '@ui';
 import { ingredientDetailReturnTo } from '@utility/ingredient-detail-return';
 import { createItemForm, ItemFormControls, toItem } from '@utility/itemUtility/ItemFormUtility';
+import { catchError, map, of, switchMap, take } from 'rxjs';
 import { ItemEditorComponent } from '../inventory-components/item-editor/item-editor.component';
 
+import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
@@ -30,6 +39,7 @@ import { SelectModule } from 'primeng/select';
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
+    CheckboxModule,
     InputTextModule,
     SelectModule,
     DialogModule,
@@ -38,6 +48,8 @@ import { SelectModule } from 'primeng/select';
     SpinnerComponent,
     FormFieldComponent,
     AlertComponent,
+    BarcodeScannerComponent,
+    CardComponent,
   ],
   templateUrl: './add-item-page.component.html',
 })
@@ -69,6 +81,16 @@ export class AddItemPageComponent implements OnInit {
   public newIngredientGroup = signal<IngredientGroup | null>(null);
   public newIngredientDefaultUnit = signal<Unit | null>(null);
   public isCreatingIngredient = signal<boolean>(false);
+
+  // Barcode quick-scan & kitchen memory state
+  public displayBarcodeScanner = signal<boolean>(false);
+  public isLookingUpBarcode = signal<boolean>(false);
+  public scannedBarcode = signal<string | null>(null);
+  public scannedProductName = signal<string | null>(null);
+  public barcodeMatchState = signal<'matched' | 'unmatched' | null>(null);
+  public barcodeMatchedIngredientName = signal<string | null>(null);
+  public barcodeLookupError = signal<string | null>(null);
+  public rememberBarcode = signal<boolean>(false);
 
   private get returnTo(): string | null {
     return ingredientDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
@@ -116,9 +138,44 @@ export class AddItemPageComponent implements OnInit {
           this.addItemForm.controls.unit.enable();
         }
         this.previousIngredientName = selectedIng?.name ?? null;
+        this.applySuggestedExpiry();
       });
 
+    this.addItemForm.controls.location.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.applySuggestedExpiry());
+
+    this.addItemForm.controls.purchaseDate.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.applySuggestedExpiry());
+
     this.loadIngredients();
+  }
+
+  private applySuggestedExpiry(): void {
+    const ing = this.addItemForm.controls.ingredient.value;
+    const loc = this.addItemForm.controls.location.value;
+    const expCtrl = this.addItemForm.controls.expirationDate;
+    if (!ing || !loc || expCtrl.dirty || !this.ingredientService.getSuggestedExpiry) {
+      return;
+    }
+    const purchase = this.addItemForm.controls.purchaseDate.value;
+    const baseDate = purchase
+      ? `${purchase.getFullYear()}-${String(purchase.getMonth() + 1).padStart(2, '0')}-${String(purchase.getDate()).padStart(2, '0')}`
+      : undefined;
+    this.ingredientService
+      .getSuggestedExpiry(ing.id, loc.id, baseDate)
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          if (!res || expCtrl.dirty) return;
+          const [y, m, d] = res.suggestedExpirationDate.split('-').map(Number);
+          expCtrl.setValue(new Date(y, m - 1, d));
+        },
+        error: () => {
+          // Best-effort suggestion; leave expiration date blank on error
+        },
+      });
   }
 
   loadIngredients(selectNewId?: string): void {
@@ -191,6 +248,101 @@ export class AddItemPageComponent implements OnInit {
     });
   }
 
+  openBarcodeScanner(): void {
+    if (this.isSubmitting() || this.isLookingUpBarcode()) return;
+    this.barcodeLookupError.set(null);
+    this.displayBarcodeScanner.set(true);
+  }
+
+  clearScannedBarcode(): void {
+    this.scannedBarcode.set(null);
+    this.scannedProductName.set(null);
+    this.barcodeMatchState.set(null);
+    this.barcodeMatchedIngredientName.set(null);
+    this.barcodeLookupError.set(null);
+    this.rememberBarcode.set(false);
+  }
+
+  onBarcodeDetected(code: string): void {
+    const trimmed = code.trim();
+    if (!trimmed || !this.ingredientService.lookupBarcode) return;
+
+    this.isLookingUpBarcode.set(true);
+    this.barcodeLookupError.set(null);
+
+    this.ingredientService
+      .lookupBarcode(trimmed)
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          this.isLookingUpBarcode.set(false);
+          this.scannedBarcode.set(res.barcode);
+
+          if (res.matched && res.ingredientId) {
+            this.barcodeMatchState.set('matched');
+            this.rememberBarcode.set(false);
+            this.scannedProductName.set(res.productName ?? null);
+            this.barcodeMatchedIngredientName.set(res.ingredientName ?? null);
+
+            const matchedIng = this.ingredients().find((i) => i.id === res.ingredientId);
+            if (matchedIng) {
+              this.applyMatchedBarcode(res, matchedIng);
+            } else if (this.ingredientService.getIngredientById) {
+              this.ingredientService
+                .getIngredientById(res.ingredientId)
+                .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+                .subscribe({
+                  next: (fetchedIng) => {
+                    if (!this.ingredients().some((i) => i.id === fetchedIng.id)) {
+                      this.ingredients.update((list) => [...list, fetchedIng]);
+                    }
+                    this.applyMatchedBarcode(res, fetchedIng);
+                  },
+                });
+            }
+          } else {
+            this.barcodeMatchState.set('unmatched');
+            this.barcodeMatchedIngredientName.set(null);
+            const suggested = res.suggestedProductName?.trim() || null;
+            this.scannedProductName.set(suggested);
+            this.rememberBarcode.set(true);
+            if (suggested) {
+              this.addItemForm.controls.name.setValue(suggested);
+            }
+          }
+        },
+        error: () => {
+          this.isLookingUpBarcode.set(false);
+          this.barcodeLookupError.set(
+            this.transloco.translate('BARCODE.LOOKUP_ERROR', { barcode: trimmed }),
+          );
+        },
+      });
+  }
+
+  private applyMatchedBarcode(res: BarcodeLookupResponseDTO, ingredient: Ingredient): void {
+    this.barcodeMatchedIngredientName.set(ingredient.name);
+    this.addItemForm.controls.ingredient.setValue(ingredient);
+
+    if (res.defaultQuantity != null && res.defaultQuantity > 0) {
+      this.addItemForm.controls.quantity.setValue(res.defaultQuantity);
+    }
+
+    if (res.defaultUnitId != null) {
+      const matchedUnit = this.units().find((u) => u.id === res.defaultUnitId);
+      if (matchedUnit) {
+        this.addItemForm.controls.unit.setValue(matchedUnit);
+      }
+    }
+
+    const label = res.productName?.trim() || res.ingredientName?.trim() || ingredient.name;
+    if (label) {
+      this.addItemForm.controls.name.setValue(label);
+    }
+
+    this.applySuggestedExpiry();
+  }
+
   onSubmit(): void {
     if (this.isSubmitting()) return;
     this.submitError.set(null);
@@ -203,23 +355,52 @@ export class AddItemPageComponent implements OnInit {
     const newItem = toItem(this.addItemForm);
     if (!newItem) return;
 
+    const barcodeToSave =
+      this.barcodeMatchState() === 'unmatched' && this.rememberBarcode()
+        ? this.scannedBarcode()
+        : null;
+    const productName = newItem.name?.trim() || this.scannedProductName() || null;
+
     this.isSubmitting.set(true);
-    this.itemService.addItem(newItem).subscribe({
-      next: () => {
-        this.isSubmitting.set(false);
-        this.toastService.showSuccess(
-          this.transloco.translate('itemEditor.itemAddedMessage', { name: newItem.name }),
-          this.transloco.translate('itemEditor.itemAddedTitle'),
-        );
-        this.router.navigate([this.returnTo ?? '/inventory/items']);
-      },
-      error: (err) => {
-        this.isSubmitting.set(false);
-        const msg = err?.message || this.transloco.translate('itemEditor.addFailed');
-        this.submitError.set(msg);
-        this.toastService.showError(msg, this.transloco.translate('itemEditor.errorTitle'));
-      },
-    });
+    this.itemService
+      .addItem(newItem)
+      .pipe(
+        switchMap((createdItem) => {
+          if (barcodeToSave && newItem.ingredientId && this.ingredientService.saveBarcodeMapping) {
+            return this.ingredientService
+              .saveBarcodeMapping(newItem.ingredientId, {
+                barcode: barcodeToSave,
+                defaultQuantity: newItem.quantity,
+                defaultUnitId: newItem.unit?.id ?? null,
+                productName,
+              })
+              .pipe(
+                map(() => createdItem),
+                catchError((err) => {
+                  console.warn('Failed to save barcode mapping:', err);
+                  return of(createdItem);
+                }),
+              );
+          }
+          return of(createdItem);
+        }),
+      )
+      .subscribe({
+        next: () => {
+          this.isSubmitting.set(false);
+          this.toastService.showSuccess(
+            this.transloco.translate('itemEditor.itemAddedMessage', { name: newItem.name }),
+            this.transloco.translate('itemEditor.itemAddedTitle'),
+          );
+          this.router.navigate([this.returnTo ?? '/inventory/items']);
+        },
+        error: (err) => {
+          this.isSubmitting.set(false);
+          const msg = err?.message || this.transloco.translate('itemEditor.addFailed');
+          this.submitError.set(msg);
+          this.toastService.showError(msg, this.transloco.translate('itemEditor.errorTitle'));
+        },
+      });
   }
 
   onCancel(): void {

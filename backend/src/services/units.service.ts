@@ -3,6 +3,23 @@ import { UnitMessages } from '../messages/unit.messages.ts';
 import { UnitDTO } from '../models/data-models/unit.model.ts';
 import { UnitRow } from '../models/schema-models/unit.model.ts';
 
+/**
+ * Converts a quantity between two compatible units.
+ * Returns `null` if units are missing, have different types, or are distinct count units.
+ */
+export function convertBetweenUnits(
+  quantity: number,
+  fromUnit: Pick<UnitDTO, 'id' | 'type' | 'toBaseFactor'> | null | undefined,
+  toUnit: Pick<UnitDTO, 'id' | 'type' | 'toBaseFactor'> | null | undefined,
+): number | null {
+  if (!fromUnit || !toUnit) return null;
+  if (fromUnit.id === toUnit.id) return quantity;
+  if (fromUnit.type !== toUnit.type) return null;
+  if (fromUnit.type.toLowerCase() === 'count') return null;
+  if (!fromUnit.toBaseFactor || !toUnit.toBaseFactor) return null;
+  return quantity * (fromUnit.toBaseFactor / toUnit.toBaseFactor);
+}
+
 export class UnitService {
   /**
    * Retrieves all units from the database.

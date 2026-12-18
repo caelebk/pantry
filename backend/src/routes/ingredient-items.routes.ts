@@ -2,7 +2,9 @@
  * Ingredient Items API routes
  */
 import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
 import { ItemMessages } from '../messages/item.messages.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateIngredientItemDTO,
   IngredientItemDTO,
@@ -153,7 +155,10 @@ ingredientItems.post('/', async (c: Context) => {
     );
 
     return c.json(successResponse(item), HttpStatusCode.CREATED);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(ItemMessages.DB_CREATE_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
@@ -189,7 +194,10 @@ ingredientItems.put('/:id', async (c: Context) => {
     }
 
     return c.json(successResponse(item), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(ItemMessages.DB_UPDATE_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,

@@ -34,6 +34,8 @@ export interface RecipeDTO {
   prepTime?: number; // minutes
   cookTime?: number; // minutes
   imageUrl?: string;
+  photoId?: string | null;
+  photoUrl?: string | null;
   ingredients?: RecipeIngredientDTO[];
   steps?: RecipeStepDTO[];
   createdAt: Date;
@@ -54,6 +56,7 @@ export interface CreateRecipeDTO {
   prepTime?: number;
   cookTime?: number;
   imageUrl?: string;
+  photoId?: string | null;
   ingredients?: {
     ingredientId: string;
     quantity: number;
@@ -81,6 +84,7 @@ export interface UpdateRecipeDTO {
   prepTime?: number;
   cookTime?: number;
   imageUrl?: string;
+  photoId?: string | null;
   ingredients?: {
     ingredientId: string;
     quantity: number;

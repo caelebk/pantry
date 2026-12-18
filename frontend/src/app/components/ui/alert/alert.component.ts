@@ -29,6 +29,10 @@ export type AlertVariant = 'info' | 'success' | 'warning' | 'danger';
     </div>
   `,
   styles: `
+    :host {
+      display: block;
+    }
+
     @keyframes alertEnter {
       from {
         opacity: 0;

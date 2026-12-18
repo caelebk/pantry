@@ -81,7 +81,15 @@
         (meal.cooked ? 'mealPlanner.weekly.markNotCooked' : 'mealPlanner.weekly.markCooked')
           | transloco: { recipe: meal.recipeName }
       "
-      (click)="toggleCooked(meal.id)">
+      [attr.title]="
+        (!meal.cooked && meal.recipeId
+          ? 'COOKING.MARK_AS_COOKED'
+          : meal.cooked
+            ? 'mealPlanner.weekly.markNotCooked'
+            : 'mealPlanner.weekly.markCooked'
+        ) | transloco: { recipe: meal.recipeName }
+      "
+      (click)="onCookButtonClick(meal)">
       <i class="pi text-xs" [class]="meal.cooked ? 'pi-undo' : 'pi-check'" aria-hidden="true"></i>
     </button>
     <button

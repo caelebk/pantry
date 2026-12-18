@@ -1,0 +1,379 @@
+<pantry-card padding="lg">
+  <div class="flex flex-wrap items-start justify-between gap-3 mb-6">
+    <div class="min-w-0">
+      <h2 class="type-section-title text-surface-800 dark:text-surface-100 flex items-center gap-2">
+        <i class="pi pi-bell text-surface-500 dark:text-surface-400" aria-hidden="true"></i>
+        <span>{{ 'NOTIFICATIONS.TITLE' | transloco }}</span>
+      </h2>
+      @if (activeKitchen(); as kitchen) {
+        <p class="type-meta text-surface-500 dark:text-surface-400 mt-1">
+          {{ 'NOTIFICATIONS.SUBTITLE' | transloco: { kitchen: kitchen.name } }}
+        </p>
+      }
+    </div>
+
+    @if (activeKitchen()) {
+      <pantry-badge
+        [variant]="form.controls.digestEnabled.value ? 'fresh' : 'neutral'"
+        [dot]="true"
+        size="sm">
+        {{
+          (form.controls.digestEnabled.value
+            ? 'NOTIFICATIONS.STATUS_ENABLED'
+            : 'NOTIFICATIONS.STATUS_DISABLED'
+          ) | transloco
+        }}
+      </pantry-badge>
+    }
+  </div>
+
+  @if (!activeKitchen()) {
+    <pantry-alert variant="info">
+      {{ 'NOTIFICATIONS.NO_KITCHEN' | transloco }}
+    </pantry-alert>
+  } @else if (isLoading()) {
+    <div [attr.aria-label]="'NOTIFICATIONS.LOADING' | transloco">
+      <pantry-skeleton variant="row" [count]="3" />
+    </div>
+  } @else if (loadFailed()) {
+    <pantry-alert variant="danger">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <span>{{ 'NOTIFICATIONS.LOAD_ERROR' | transloco }}</span>
+        <button type="button" (click)="loadPreferences()" class="btn-secondary">
+          {{ 'NOTIFICATIONS.RETRY' | transloco }}
+        </button>
+      </div>
+    </pantry-alert>
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="onSave()" class="space-y-6">
+      <label class="flex min-h-[42px] items-start gap-2.5 cursor-pointer select-none">
+        <span class="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center -ml-2.5">
+          <p-checkbox
+            inputId="digestEnabled"
+            [binary]="true"
+            formControlName="digestEnabled"
+            [ariaLabel]="'NOTIFICATIONS.ENABLE_LABEL' | transloco" />
+        </span>
+        <span class="pt-2 min-w-0">
+          <span class="block type-label text-surface-800 dark:text-surface-100">
+            {{ 'NOTIFICATIONS.ENABLE_LABEL' | transloco }}
+          </span>
+          <span class="block type-meta text-surface-500 dark:text-surface-400 mt-0.5">
+            {{ 'NOTIFICATIONS.ENABLE_HINT' | transloco }}
+          </span>
+        </span>
+      </label>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <pantry-form-field
+          #frequencyField
+          forId="digestFrequency"
+          [label]="'NOTIFICATIONS.FREQUENCY_LABEL' | transloco"
+          [required]="true">
+          <p-select
+            inputId="digestFrequency"
+            formControlName="digestFrequency"
+            [options]="frequencyOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'NOTIFICATIONS.FREQUENCY_PLACEHOLDER' | transloco"
+            appendTo="body"
+            styleClass="w-full"
+            [ariaLabelledBy]="frequencyField.labelId()" />
+        </pantry-form-field>
+
+        <pantry-form-field
+          #hourField
+          forId="digestHour"
+          [label]="'NOTIFICATIONS.HOUR_LABEL' | transloco"
+          [required]="true">
+          <p-select
+            inputId="digestHour"
+            formControlName="digestHour"
+            [options]="hourOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [filter]="true"
+            filterBy="label"
+            [placeholder]="'NOTIFICATIONS.HOUR_PLACEHOLDER' | transloco"
+            appendTo="body"
+            styleClass="w-full"
+            [ariaLabelledBy]="hourField.labelId()" />
+        </pantry-form-field>
+
+        <pantry-form-field
+          forId="expiryWindowDays"
+          [label]="'NOTIFICATIONS.EXPIRY_WINDOW_LABEL' | transloco"
+          [hint]="'NOTIFICATIONS.EXPIRY_WINDOW_HINT' | transloco"
+          [required]="true"
+          [error]="
+            form.controls.expiryWindowDays.invalid && form.controls.expiryWindowDays.touched
+              ? ('NOTIFICATIONS.EXPIRY_WINDOW_ERROR' | transloco)
+              : ''
+          ">
+          <p-inputnumber
+            inputId="expiryWindowDays"
+            formControlName="expiryWindowDays"
+            [min]="1"
+            [max]="30"
+            [maxFractionDigits]="0"
+            [useGrouping]="false"
+            [showButtons]="true"
+            buttonLayout="horizontal"
+            incrementButtonIcon="pi pi-plus"
+            decrementButtonIcon="pi pi-minus"
+            class="w-full"
+            styleClass="w-full"
+            inputStyleClass="w-full tabular-nums" />
+        </pantry-form-field>
+      </div>
+
+      <label class="flex min-h-[42px] items-start gap-2.5 cursor-pointer select-none">
+        <span class="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center -ml-2.5">
+          <p-checkbox
+            inputId="includeTonightDinner"
+            [binary]="true"
+            formControlName="includeTonightDinner"
+            [ariaLabel]="'NOTIFICATIONS.INCLUDE_DINNER_LABEL' | transloco" />
+        </span>
+        <span class="pt-2 min-w-0">
+          <span class="block type-label text-surface-800 dark:text-surface-100">
+            {{ 'NOTIFICATIONS.INCLUDE_DINNER_LABEL' | transloco }}
+          </span>
+          <span class="block type-meta text-surface-500 dark:text-surface-400 mt-0.5">
+            {{ 'NOTIFICATIONS.INCLUDE_DINNER_HINT' | transloco }}
+          </span>
+        </span>
+      </label>
+
+      @if (saveError()) {
+        <pantry-alert variant="danger" [dismissible]="true" (dismissed)="saveError.set('')">
+          {{ saveError() }}
+        </pantry-alert>
+      }
+
+      @if (testError()) {
+        <pantry-alert variant="danger" [dismissible]="true" (dismissed)="testError.set('')">
+          {{ testError() }}
+        </pantry-alert>
+      }
+
+      @if (testSuccess()) {
+        <pantry-alert variant="success" [dismissible]="true" (dismissed)="testSuccess.set('')">
+          {{ testSuccess() }}
+        </pantry-alert>
+      }
+
+      <div
+        class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-800/80">
+        <p class="type-meta text-surface-500 dark:text-surface-400">
+          @if (preferences()?.lastSentAt; as lastSent) {
+            {{ 'NOTIFICATIONS.LAST_SENT' | transloco: { date: (lastSent | date: 'medium') } }}
+          } @else {
+            {{ 'NOTIFICATIONS.NEVER_SENT' | transloco }}
+          }
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="preview-digest-btn"
+            (click)="onTogglePreview()"
+            [attr.aria-expanded]="previewExpanded()"
+            class="btn-secondary">
+            <i class="pi pi-eye text-sm" aria-hidden="true"></i>
+            <span>
+              {{
+                (previewExpanded() ? 'NOTIFICATIONS.HIDE_PREVIEW_BTN' : 'NOTIFICATIONS.PREVIEW_BTN')
+                  | transloco
+              }}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="send-test-digest-btn"
+            (click)="onSendTestDigest()"
+            [disabled]="isSendingTest()"
+            [attr.aria-busy]="isSendingTest()"
+            class="btn-secondary">
+            @if (isSendingTest()) {
+              <pantry-spinner [announce]="false" size="sm" />
+            } @else {
+              <i class="pi pi-send text-sm" aria-hidden="true"></i>
+            }
+            <span>{{ 'NOTIFICATIONS.SEND_TEST_BTN' | transloco }}</span>
+          </button>
+
+          <button
+            type="submit"
+            data-testid="save-notifications-btn"
+            [disabled]="form.invalid || isSaving()"
+            [attr.aria-busy]="isSaving()"
+            class="btn-primary">
+            @if (isSaving()) {
+              <pantry-spinner [announce]="false" size="sm" color="white" />
+              <span>{{ 'NOTIFICATIONS.SAVING' | transloco }}</span>
+            } @else {
+              <span>{{ 'NOTIFICATIONS.SAVE_BTN' | transloco }}</span>
+            }
+          </button>
+        </div>
+      </div>
+    </form>
+
+    @if (previewExpanded()) {
+      <pantry-card variant="sub" padding="md" class="mt-6 block">
+        <div class="flex items-start justify-between gap-3 mb-4">
+          <div class="min-w-0">
+            <h3 class="type-label font-semibold text-surface-800 dark:text-surface-100">
+              {{ 'NOTIFICATIONS.PREVIEW_TITLE' | transloco }}
+            </h3>
+            @if (preview(); as digest) {
+              <p class="type-meta text-surface-600 dark:text-surface-300 mt-0.5 break-words">
+                {{ digest.subject }}
+              </p>
+            }
+          </div>
+          <button
+            type="button"
+            (click)="previewExpanded.set(false)"
+            [attr.aria-label]="'NOTIFICATIONS.PREVIEW_CLOSE_ARIA' | transloco"
+            class="btn-icon-sm shrink-0">
+            <i class="pi pi-times text-xs" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        @if (isLoadingPreview()) {
+          <div [attr.aria-label]="'NOTIFICATIONS.PREVIEW_LOADING' | transloco">
+            <pantry-skeleton variant="row" [count]="2" />
+          </div>
+        } @else if (previewError()) {
+          <pantry-alert variant="danger">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span>{{ previewError() }}</span>
+              <button type="button" (click)="loadPreview()" class="btn-secondary">
+                {{ 'NOTIFICATIONS.RETRY' | transloco }}
+              </button>
+            </div>
+          </pantry-alert>
+        } @else if (preview(); as digest) {
+          <div class="space-y-4">
+            @if (!digest.hasContent) {
+              <pantry-alert variant="info">
+                {{ 'NOTIFICATIONS.PREVIEW_ALL_CLEAR' | transloco }}
+              </pantry-alert>
+            }
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="type-label text-surface-700 dark:text-surface-200">
+                  {{
+                    (digest.expiryWindowDays === 1
+                      ? 'NOTIFICATIONS.PREVIEW_EXPIRING_HEADING_ONE'
+                      : 'NOTIFICATIONS.PREVIEW_EXPIRING_HEADING'
+                    ) | transloco: { days: digest.expiryWindowDays }
+                  }}
+                </h4>
+                @if (digest.expiringItems.length > 0) {
+                  <pantry-badge variant="expiring" size="sm">
+                    {{ digest.expiringItems.length }}
+                  </pantry-badge>
+                }
+              </div>
+
+              @if (digest.expiringItems.length === 0) {
+                <p class="type-meta text-surface-500 dark:text-surface-400">
+                  {{ 'NOTIFICATIONS.PREVIEW_EXPIRING_EMPTY' | transloco }}
+                </p>
+              } @else {
+                <ul
+                  class="divide-y divide-surface-200/80 dark:divide-surface-700/80 border border-surface-200 dark:border-surface-700 rounded-xl overflow-hidden">
+                  @for (item of digest.expiringItems; track item.id) {
+                    <li
+                      class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-white/70 dark:bg-surface-900/50">
+                      <div class="min-w-0">
+                        <span class="block type-label text-surface-800 dark:text-surface-100">
+                          {{ item.label }}
+                        </span>
+                        <span class="block type-meta text-surface-500 dark:text-surface-400">
+                          {{ item.quantity }}
+                          {{ item.unitShortName || item.unitName }}
+                          @if (item.locationName) {
+                            · {{ item.locationName }}
+                          }
+                        </span>
+                      </div>
+                      <pantry-badge variant="expiring" size="sm">
+                        @if (item.daysUntilExpiry === 0) {
+                          {{ 'NOTIFICATIONS.PREVIEW_EXPIRING_TODAY' | transloco }}
+                        } @else if (item.daysUntilExpiry === 1) {
+                          {{ 'NOTIFICATIONS.PREVIEW_EXPIRING_IN_ONE' | transloco }}
+                        } @else {
+                          {{
+                            'NOTIFICATIONS.PREVIEW_EXPIRING_IN_DAYS'
+                              | transloco: { days: item.daysUntilExpiry }
+                          }}
+                        }
+                      </pantry-badge>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+
+            @if (digest.includeTonightDinner) {
+              <div class="space-y-2">
+                <h4 class="type-label text-surface-700 dark:text-surface-200">
+                  {{ 'NOTIFICATIONS.PREVIEW_MEALS_HEADING' | transloco }}
+                </h4>
+
+                @if (digest.tonightMeals.length === 0) {
+                  <p class="type-meta text-surface-500 dark:text-surface-400">
+                    {{ 'NOTIFICATIONS.PREVIEW_MEALS_EMPTY' | transloco }}
+                  </p>
+                } @else {
+                  <ul
+                    class="divide-y divide-surface-200/80 dark:divide-surface-700/80 border border-surface-200 dark:border-surface-700 rounded-xl overflow-hidden">
+                    @for (meal of digest.tonightMeals; track meal.id) {
+                      <li
+                        class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-white/70 dark:bg-surface-900/50">
+                        <div class="min-w-0">
+                          <span class="block type-label text-surface-800 dark:text-surface-100">
+                            {{ meal.recipeName }}
+                          </span>
+                          @if (meal.servings !== null || meal.prepTimeMinutes !== null) {
+                            <span class="block type-meta text-surface-500 dark:text-surface-400">
+                              @if (meal.servings !== null) {
+                                {{
+                                  'NOTIFICATIONS.PREVIEW_MEAL_SERVINGS'
+                                    | transloco: { count: meal.servings }
+                                }}
+                              }
+                              @if (meal.servings !== null && meal.prepTimeMinutes !== null) {
+                                ·
+                              }
+                              @if (meal.prepTimeMinutes !== null) {
+                                {{
+                                  'NOTIFICATIONS.PREVIEW_MEAL_PREP'
+                                    | transloco: { minutes: meal.prepTimeMinutes }
+                                }}
+                              }
+                            </span>
+                          }
+                        </div>
+                        <pantry-badge variant="neutral" size="sm">
+                          {{ meal.mealType }}
+                        </pantry-badge>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+          </div>
+        }
+      </pantry-card>
+    }
+  }
+</pantry-card>

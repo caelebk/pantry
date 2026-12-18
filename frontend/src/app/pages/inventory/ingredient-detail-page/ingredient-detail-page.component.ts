@@ -23,6 +23,7 @@ import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
+  AuthImageComponent,
   BadgeComponent,
   BadgeVariant,
   CardComponent,
@@ -47,6 +48,7 @@ import { AuthService } from '../../../core/services/auth.service';
     CardComponent,
     EmptyStateComponent,
     SkeletonComponent,
+    AuthImageComponent,
   ],
   templateUrl: './ingredient-detail-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

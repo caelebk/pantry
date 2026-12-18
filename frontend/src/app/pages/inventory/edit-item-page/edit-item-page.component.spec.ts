@@ -10,8 +10,10 @@ import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { MediaService } from '@services/media.service';
 import { ToastService } from '@services/toast.service';
 import { of, Subject, throwError } from 'rxjs';
+import { vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
 import { EditItemPageComponent } from './edit-item-page.component';
 
@@ -77,6 +79,8 @@ describe('EditItemPageComponent', () => {
         expirationDate: new Date('2026-08-30'),
         openedDate: new Date('2026-08-02'),
         notes: 'Keep dry.',
+        photoId: 'item-photo-1',
+        photoUrl: '/api/v1/media/item-photo-1',
       } as Item),
     );
     mockIngredientService.getIngredients.and.returnValue(of([mockIngredient1, mockIngredient2]));
@@ -104,6 +108,14 @@ describe('EditItemPageComponent', () => {
         { provide: UnitService, useValue: mockUnitService },
         { provide: ToastService, useValue: mockToastService },
         { provide: Router, useValue: mockRouter },
+        {
+          provide: MediaService,
+          useValue: {
+            getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)),
+            uploadPhoto: vi.fn(),
+            deletePhoto: vi.fn(() => of(undefined)),
+          },
+        },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -230,5 +242,17 @@ describe('EditItemPageComponent', () => {
     mockQueryParams['returnTo'] = '/inventory/ingredients/ing-1/edit';
     component.onCancel();
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items']);
+  });
+
+  it('patches existing photoId and submits photoId: null when photo is cleared', () => {
+    expect(component.editItemForm.controls.photoId.value).toBe('item-photo-1');
+    expect(component.editItemForm.controls.photoUrl.value).toBe('/api/v1/media/item-photo-1');
+
+    component.editItemForm.patchValue({ photoId: null, photoUrl: null });
+    component.onSubmit();
+
+    expect(mockItemService.updateItem).toHaveBeenCalledWith(
+      jasmine.objectContaining({ photoId: null }),
+    );
   });
 });

@@ -1,6 +1,8 @@
 import { assertEquals } from '@std/assert';
 import app from '../src/app.ts';
+import { AppError } from '../src/middleware/errorHandler.ts';
 import { MealPlanDTO } from '../src/models/data-models/meal-plan.model.ts';
+import { mealPlanSyncService } from '../src/services/meal-plan-sync.service.ts';
 import { mealPlanService } from '../src/services/meal-plan.service.ts';
 
 const mockMealPlan: MealPlanDTO = {
@@ -182,4 +184,124 @@ Deno.test('Meal Plans API - PUT /api/v1/meal-plans/:id rejects invalid plannedDa
     body: JSON.stringify({ plannedDate: '2026-13-01' }),
   });
   assertEquals(res.status, 400);
+});
+
+Deno.test('Meal Plans API - POST /api/v1/meal-plans/shopping-diff - success and validation', async () => {
+  const originalCompute = mealPlanSyncService.computeShoppingDiff;
+  let capturedArgs: unknown;
+  mealPlanSyncService.computeShoppingDiff = (kitchenId, startDate, endDate, includeCooked) => {
+    capturedArgs = { kitchenId, startDate, endDate, includeCooked };
+    return Promise.resolve({
+      startDate,
+      endDate,
+      mealPlanCount: 2,
+      items: [
+        {
+          ingredientId: 'ing-1',
+          ingredientName: 'Flour',
+          ingredientGroupId: 1,
+          ingredientGroupName: 'Baking',
+          unitId: 1,
+          unitName: 'gram',
+          unitShortName: 'g',
+          requiredQuantity: 500,
+          onHandQuantity: 100,
+          alreadyOnListQuantity: 0,
+          missingQuantity: 400,
+          suggestedStoreId: null,
+        },
+      ],
+    });
+  };
+
+  try {
+    const res = await app.request('/api/v1/meal-plans/shopping-diff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        startDate: '2026-12-07',
+        endDate: '2026-12-13',
+        includeCooked: true,
+      }),
+    });
+    assertEquals(res.status, 200);
+    const json = await res.json();
+    assertEquals(json.status, 'success');
+    assertEquals(json.data.mealPlanCount, 2);
+    assertEquals(json.data.items.length, 1);
+    assertEquals(capturedArgs, {
+      kitchenId: 'test-kitchen-id',
+      startDate: '2026-12-07',
+      endDate: '2026-12-13',
+      includeCooked: true,
+    });
+
+    const badRes = await app.request('/api/v1/meal-plans/shopping-diff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startDate: '2026-12-14', endDate: '2026-12-07' }),
+    });
+    assertEquals(badRes.status, 400);
+  } finally {
+    mealPlanSyncService.computeShoppingDiff = originalCompute;
+  }
+});
+
+Deno.test('Meal Plans API - POST /api/v1/meal-plans/sync-shopping-list - success, validation, and AppError', async () => {
+  const originalSync = mealPlanSyncService.syncShoppingDiffToList;
+  mealPlanSyncService.syncShoppingDiffToList = (_kitchenId, _userId, items) =>
+    Promise.resolve({
+      addedCount: items.length,
+      mergedCount: 0,
+      items: [
+        {
+          id: 'sl-1',
+          ingredientId: 'ing-1',
+          name: items[0].name,
+          category: 'Baking',
+          quantity: items[0].quantity,
+          unit: 'g',
+          checked: false,
+          estimatedPrice: 0,
+          storeName: '',
+          source: 'recipe_plan',
+        },
+      ],
+    });
+
+  try {
+    const res = await app.request('/api/v1/meal-plans/sync-shopping-list', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ name: 'Flour', quantity: 400, ingredientId: 'ing-1', unitId: 1 }],
+      }),
+    });
+    assertEquals(res.status, 200);
+    const json = await res.json();
+    assertEquals(json.status, 'success');
+    assertEquals(json.data.addedCount, 1);
+
+    const invalidRes = await app.request('/api/v1/meal-plans/sync-shopping-list', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [] }),
+    });
+    assertEquals(invalidRes.status, 400);
+
+    mealPlanSyncService.syncShoppingDiffToList = () =>
+      Promise.reject(new AppError(404, 'Store not found.'));
+    const appErrorRes = await app.request('/api/v1/meal-plans/sync-shopping-list', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ name: 'Flour', quantity: 400, storeId: 'missing-store' }],
+      }),
+    });
+    assertEquals(appErrorRes.status, 404);
+    const errJson = await appErrorRes.json();
+    assertEquals(errJson.message, 'Store not found.');
+  } finally {
+    mealPlanSyncService.syncShoppingDiffToList = originalSync;
+  }
 });

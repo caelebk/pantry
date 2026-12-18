@@ -36,6 +36,8 @@ export function mapItemDTOToItem(
     expirationDate: itemDTO.expirationDate ? parseItemDate(itemDTO.expirationDate) : undefined,
     location: location,
     notes: itemDTO.notes || '',
+    photoId: itemDTO.photoId ?? null,
+    photoUrl: itemDTO.photoUrl ?? (itemDTO.photoId ? `/api/v1/media/${itemDTO.photoId}` : null),
     createdAt: itemDTO.createdAt ? new Date(itemDTO.createdAt) : undefined,
     updatedAt: itemDTO.updatedAt ? new Date(itemDTO.updatedAt) : undefined,
     createdBy: itemDTO.createdBy,
@@ -55,6 +57,7 @@ export function mapItemToItemDTO(item: Item): ItemDTO {
     openedDate: item.openedDate?.toISOString(),
     expirationDate: item.expirationDate ? item.expirationDate.toISOString() : null,
     notes: item.notes,
+    ...(item.photoId ? { photoId: item.photoId } : {}),
   };
 }
 
@@ -69,5 +72,6 @@ export function mapItemToUpdateItemDTO(item: Item): UpdateItemDTO {
     expirationDate: item.expirationDate ? item.expirationDate.toISOString() : null,
     locationId: item.location.id,
     notes: !item.notes ? undefined : item.notes,
+    ...(item.photoId !== undefined ? { photoId: item.photoId } : {}),
   };
 }

@@ -17,6 +17,8 @@ export interface ItemFormControls {
   expirationDate: FormControl<Date | null>;
   location: FormControl<Location | null>;
   notes: FormControl<string>;
+  photoId: FormControl<string | null>;
+  photoUrl: FormControl<string | null>;
 }
 
 export function createItemForm(): FormGroup<ItemFormControls> {
@@ -46,6 +48,8 @@ export function createItemForm(): FormGroup<ItemFormControls> {
       validators: Validators.required,
     }),
     notes: new FormControl<string>('', { nonNullable: true }),
+    photoId: new FormControl<string | null>(null),
+    photoUrl: new FormControl<string | null>(null),
   });
 }
 
@@ -67,5 +71,7 @@ export function toItem(form: FormGroup<ItemFormControls>): Item | null {
     expirationDate: formValue.expirationDate!,
     location: formValue.location!,
     notes: formValue.notes,
+    photoId: formValue.photoId ?? null,
+    photoUrl: formValue.photoUrl ?? null,
   };
 }

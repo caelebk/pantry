@@ -5,6 +5,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { UnitType } from '@models/unit.model';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
+import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import { of, throwError } from 'rxjs';
@@ -16,6 +17,7 @@ describe('EditIngredientPageComponent', () => {
   let fixture: ComponentFixture<EditIngredientPageComponent>;
   let mockIngredientService: jasmine.SpyObj<IngredientService>;
   let mockIngredientGroupService: jasmine.SpyObj<IngredientGroupService>;
+  let mockLocationService: jasmine.SpyObj<LocationService>;
   let mockUnitService: jasmine.SpyObj<UnitService>;
   let mockToastService: jasmine.SpyObj<ToastService>;
   let mockRouter: jasmine.SpyObj<Router>;
@@ -28,11 +30,18 @@ describe('EditIngredientPageComponent', () => {
     toBaseFactor: 1000,
   };
   const mockUnit2 = { id: 2, name: 'Gram', shortName: 'g', type: UnitType.Weight, toBaseFactor: 1 };
+  const mockLocations = [
+    { id: 1, name: 'Pantry' },
+    { id: 2, name: 'Fridge' },
+  ];
 
   const mockIngredient = {
     id: 'ing-99',
     name: 'Basmati Rice',
     defaultUnit: mockUnit1,
+    parLevelQuantity: 2,
+    parLevelUnit: mockUnit1,
+    shelfLives: [{ id: 'sl-1', locationId: 1, locationName: 'Pantry', shelfLifeDays: 180 }],
   };
 
   let mockQueryParams: Record<string, string> = {};
@@ -47,6 +56,7 @@ describe('EditIngredientPageComponent', () => {
     mockIngredientGroupService = jasmine.createSpyObj('IngredientGroupService', [
       'getIngredientGroups',
     ]);
+    mockLocationService = jasmine.createSpyObj('LocationService', ['getLocations']);
     mockUnitService = jasmine.createSpyObj('UnitService', ['getUnits']);
     mockToastService = jasmine.createSpyObj('ToastService', [
       'showSuccess',
@@ -63,6 +73,7 @@ describe('EditIngredientPageComponent', () => {
       of(mockIngredient as unknown as Ingredient),
     );
     mockIngredientGroupService.getIngredientGroups.and.returnValue(of([]));
+    mockLocationService.getLocations.and.returnValue(of(mockLocations));
     mockUnitService.getUnits.and.returnValue(of([mockUnit1, mockUnit2]));
 
     await TestBed.configureTestingModule({
@@ -77,6 +88,7 @@ describe('EditIngredientPageComponent', () => {
         FormBuilder,
         { provide: IngredientService, useValue: mockIngredientService },
         { provide: IngredientGroupService, useValue: mockIngredientGroupService },
+        { provide: LocationService, useValue: mockLocationService },
         { provide: UnitService, useValue: mockUnitService },
         { provide: ToastService, useValue: mockToastService },
         { provide: Router, useValue: mockRouter },
@@ -217,6 +229,7 @@ describe('EditIngredientPageComponent', () => {
     // once on init, once per retry (two retries in this test)
     expect(mockIngredientService.getIngredientById).toHaveBeenCalledTimes(3);
     expect(mockIngredientGroupService.getIngredientGroups).toHaveBeenCalledTimes(3);
+    expect(mockLocationService.getLocations).toHaveBeenCalledTimes(3);
     expect(mockUnitService.getUnits).toHaveBeenCalledTimes(3);
     expect(component.loadFailed()).toBe(false);
   });
@@ -225,5 +238,30 @@ describe('EditIngredientPageComponent', () => {
     mockUnitService.getUnits.and.returnValue(throwError(() => ({ status: 500 })));
     component.retryLoad();
     expect(component.loadFailed()).toBe(true);
+  });
+
+  it('pre-populates par level and shelf lives and submits updated or cleared values', () => {
+    expect(component.ingredientForm.get('parLevelQuantity')?.value).toBe(2);
+    expect(component.shelfLivesForm.get('1')?.value).toBe(180);
+
+    component.ingredientForm.patchValue({
+      parLevelQuantity: null,
+      parLevelUnit: null,
+    });
+    component.shelfLivesForm.patchValue({
+      '1': null,
+      '2': 14,
+    });
+
+    component.onSubmit();
+
+    expect(mockIngredientService.updateIngredient).toHaveBeenCalledWith(
+      'ing-99',
+      jasmine.objectContaining({
+        parLevelQuantity: null,
+        parLevelUnitId: null,
+        shelfLives: [{ locationId: 2, shelfLifeDays: 14 }],
+      }),
+    );
   });
 });

@@ -12,6 +12,7 @@ import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { MediaService } from '@services/media.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import { ConfirmDialogService } from '@ui';
@@ -117,6 +118,10 @@ describe('InventoryComponent', () => {
         {
           provide: AuthService,
           useValue: { activeKitchen: jasmine.createSpy().and.returnValue('kitchen-1') },
+        },
+        {
+          provide: MediaService,
+          useValue: { getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)) },
         },
       ],
     }).compileComponents();
@@ -414,5 +419,25 @@ describe('InventoryComponent', () => {
     expect(mockItemService.updateItem).toHaveBeenCalledWith(
       jasmine.objectContaining({ expirationDate: new Date(2026, 8, 5) }),
     );
+  });
+
+  it('renders a thumbnail via pantry-auth-image when an item has photoUrl', () => {
+    mockItemService.getItems.and.returnValue(
+      of([
+        {
+          ...mockItem1,
+          photoId: 'item-photo-7',
+          photoUrl: '/api/v1/media/item-photo-7',
+        },
+      ]),
+    );
+    component.retryLoad();
+    fixture.detectChanges();
+
+    const thumb = fixture.nativeElement.querySelector(
+      'tbody tr pantry-auth-image img',
+    ) as HTMLImageElement;
+    expect(thumb).not.toBeNull();
+    expect(thumb.getAttribute('src')).toBe('blob:mock:/api/v1/media/item-photo-7');
   });
 });

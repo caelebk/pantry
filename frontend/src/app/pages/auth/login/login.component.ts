@@ -42,7 +42,7 @@ import { ToastService } from '../../../services/toast.service';
   ],
   template: `
     <div
-      class="relative min-h-full w-full flex text-surface-900 dark:text-surface-50 font-sans transition-colors duration-300 overflow-hidden">
+      class="relative min-h-dvh w-full flex text-surface-900 dark:text-surface-50 font-sans transition-colors duration-300 overflow-hidden">
       <!-- Top-Right Floating Theme Toggle -->
       <div class="absolute top-5 right-5 z-30">
         <button
@@ -195,8 +195,16 @@ import { ToastService } from '../../../services/toast.service';
                 </div>
               </pantry-form-field>
 
+              <div class="flex justify-end -mt-2 -mb-1">
+                <a
+                  routerLink="/auth/forgot-password"
+                  class="inline-flex items-center min-h-[42px] px-1 text-sm font-medium text-primary-700 hover:text-primary-800 dark:text-primary-400 dark:hover:text-primary-300 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 transition-colors">
+                  {{ 'auth.forgotPassword' | transloco }}
+                </a>
+              </div>
+
               <!-- Submit Button -->
-              <button type="submit" [disabled]="isSubmitting()" class="btn-primary w-full mt-2">
+              <button type="submit" [disabled]="isSubmitting()" class="btn-primary w-full">
                 @if (isSubmitting()) {
                   <pantry-spinner [announce]="false" size="xs" color="white" />
                   <span>{{ 'auth.signingIn' | transloco }}</span>

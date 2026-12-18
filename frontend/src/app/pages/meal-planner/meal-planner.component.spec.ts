@@ -8,6 +8,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { PlannedMeal } from '@models/meal-planner.model';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { RecipeService } from '@services/recipe.service';
+import { StoreService } from '@services/store.service';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import translations from '../../../../public/i18n/en.json';
@@ -32,8 +33,11 @@ describe('MealPlannerComponent', () => {
     toggleCooked: ReturnType<typeof vi.fn>;
     addMissingToShoppingList: ReturnType<typeof vi.fn>;
     addAllMissingToShoppingList: ReturnType<typeof vi.fn>;
+    getShoppingDiff: ReturnType<typeof vi.fn>;
+    syncToShoppingList: ReturnType<typeof vi.fn>;
   };
   let mockRecipeService: unknown;
+  let mockStoreService: { getStores: ReturnType<typeof vi.fn> };
   let mockRouter: Router;
   let meals: PlannedMeal[];
   let stock: Map<string, { ingredientId: string; name: string }[]> | null;
@@ -90,11 +94,34 @@ describe('MealPlannerComponent', () => {
       toggleCooked: vi.fn(),
       addMissingToShoppingList: vi.fn(),
       addAllMissingToShoppingList: vi.fn(),
+      getShoppingDiff: vi.fn().mockReturnValue(
+        of({
+          startDate: '2026-11-30',
+          endDate: '2026-12-06',
+          mealPlanCount: 1,
+          items: [],
+        }),
+      ),
+      syncToShoppingList: vi.fn(),
+    };
+    mockStoreService = {
+      getStores: vi.fn().mockReturnValue(of([])),
     };
 
     mockRecipeService = {
       getRecipes: vi.fn().mockReturnValue(of([])),
       getAvailableRecipes: vi.fn().mockReturnValue(of([])),
+      previewCook: vi.fn().mockReturnValue(
+        of({
+          recipeId: 'rec-1',
+          recipeName: 'Salad',
+          baseServings: 2,
+          servingsMultiplier: 1,
+          deductions: [],
+          missingIngredients: [],
+        }),
+      ),
+      cookRecipe: vi.fn(),
     };
 
     TestBed.configureTestingModule({
@@ -110,6 +137,7 @@ describe('MealPlannerComponent', () => {
         provideHttpClientTesting(),
         { provide: MealPlannerService, useValue: mockMealPlannerService },
         { provide: RecipeService, useValue: mockRecipeService },
+        { provide: StoreService, useValue: mockStoreService },
         provideRouter([]),
       ],
     });
@@ -275,6 +303,55 @@ describe('MealPlannerComponent', () => {
       fixture.detectChanges();
       expect(el.textContent).toContain('Roast Chicken');
       expect(el.textContent).toContain('Plan again');
+    });
+
+    it('opens CookRecipeDialog with mealPlanId when cooking a planned meal with recipeId and refreshes on cooked', () => {
+      const { fixture, el } = render('2026-11-30');
+      const cookBtn = el.querySelector('[aria-label="Mark Salad as cooked"]') as HTMLButtonElement;
+      expect(cookBtn).toBeTruthy();
+
+      cookBtn.click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.cookDialogVisible()).toBe(true);
+      expect(fixture.componentInstance.cookingMeal()?.id).toBe('mp-1');
+      expect(
+        (mockRecipeService as { previewCook: ReturnType<typeof vi.fn> }).previewCook,
+      ).toHaveBeenCalledWith('rec-1', 1);
+
+      mockMealPlannerService.loadStock.mockClear();
+      mockMealPlannerService.loadMealsFromBackend.mockClear();
+      fixture.componentInstance.onMealCooked();
+      expect(mockMealPlannerService.loadMealsFromBackend).toHaveBeenCalledTimes(1);
+      expect(mockMealPlannerService.loadStock).toHaveBeenCalledTimes(1);
+
+      fixture.componentInstance.onCookDialogVisibleChange(false);
+      fixture.detectChanges();
+    });
+
+    it('opens the MealPlanSyncDialog from the toolbar Sync to shopping list button for the displayed week', () => {
+      const { fixture, el } = render('2026-11-30');
+      const syncBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Sync to shopping list'),
+      );
+      expect(syncBtn).toBeTruthy();
+
+      syncBtn!.click();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.syncDialogVisible()).toBe(true);
+      expect(mockMealPlannerService.getShoppingDiff).toHaveBeenCalledWith(
+        '2026-11-30',
+        '2026-12-06',
+        false,
+      );
+
+      mockMealPlannerService.loadStock.mockClear();
+      fixture.componentInstance.onShoppingListSynced();
+      expect(mockMealPlannerService.loadStock).toHaveBeenCalledTimes(1);
+
+      fixture.componentInstance.onSyncDialogVisibleChange(false);
+      fixture.detectChanges();
     });
   });
 });

@@ -10,16 +10,21 @@
       </h1>
     </div>
 
-    @if (draftItems().length > 0) {
-      <div class="page-header__actions">
+    <div class="page-header__actions">
+      <button type="button" (click)="openReceiptImportDialog()" class="btn-secondary">
+        <i class="pi pi-camera text-sm" aria-hidden="true"></i>
+        <span>{{ 'RECEIPT_IMPORT.SCAN_BUTTON' | transloco }}</span>
+      </button>
+
+      @if (draftItems().length > 0) {
         <button type="button" (click)="toggleAll(true)" class="btn-ghost">
           {{ 'restockReview.selectAllItems' | transloco }}
         </button>
         <button type="button" (click)="toggleAll(false)" class="btn-ghost">
           {{ 'restockReview.deselectAllItems' | transloco }}
         </button>
-      </div>
-    }
+      }
+    </div>
   </header>
 
   <!-- Summary Banner -->
@@ -339,4 +344,8 @@
       </button>
     </div>
   }
+
+  <pantry-receipt-import-dialog
+    [(visible)]="receiptDialogVisible"
+    (candidatesConfirmed)="onReceiptCandidatesConfirmed($event)" />
 </div>

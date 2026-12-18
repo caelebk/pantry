@@ -5,8 +5,9 @@ import { FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { Item } from '@models/items.model';
 import { Location } from '@models/location.model';
+import { PhotoSelectionChange } from '@models/media.model';
 import { Unit } from '@models/unit.model';
-import { BadgeComponent, CardComponent, FormFieldComponent } from '@ui';
+import { BadgeComponent, CardComponent, FormFieldComponent, PhotoPickerComponent } from '@ui';
 import { createItemForm, ItemFormControls, toItem } from '@utility/itemUtility/ItemFormUtility';
 import { DatePicker } from 'primeng/datepicker';
 import { InputNumber } from 'primeng/inputnumber';
@@ -32,6 +33,7 @@ import { Ingredient } from '@models/ingredient.model';
     BadgeComponent,
     CardComponent,
     FormFieldComponent,
+    PhotoPickerComponent,
   ],
   templateUrl: './add-item-form.component.html',
 })
@@ -89,11 +91,20 @@ export class AddItemFormComponent {
           openedDate: null,
           expirationDate: null,
           notes: '',
+          photoId: null,
+          photoUrl: null,
         });
       }
     } else {
       this.addItemForm.markAllAsTouched();
     }
+  }
+
+  onPhotoChange(change: PhotoSelectionChange): void {
+    this.addItemForm.patchValue({
+      photoId: change.photoId,
+      photoUrl: change.photoUrl,
+    });
   }
 
   setExpirationDaysOffset(days: number): void {

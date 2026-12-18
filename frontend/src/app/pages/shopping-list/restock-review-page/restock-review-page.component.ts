@@ -12,6 +12,7 @@ import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService, ItemSimilarityCandidate } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { ReceiptImportCandidate } from '@services/receipt-import.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import {
@@ -30,6 +31,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+import { ReceiptImportDialogComponent } from './receipt-import-dialog/receipt-import-dialog.component';
 
 export interface MatchCandidateOption {
   label: string;
@@ -38,6 +40,7 @@ export interface MatchCandidateOption {
 
 export interface RestockDraftItem {
   shoppingId: string;
+  fromShoppingList?: boolean;
   ingredientId?: string;
   name: string;
   category: string;
@@ -75,6 +78,7 @@ export interface RestockDraftItem {
     SegmentedControlComponent,
     SpinnerComponent,
     TranslocoPipe,
+    ReceiptImportDialogComponent,
   ],
   templateUrl: './restock-review-page.component.html',
 })
@@ -93,6 +97,7 @@ export class RestockReviewPageComponent implements OnInit {
 
   readonly draftItems = signal<RestockDraftItem[]>([]);
   readonly isSubmitting = signal<boolean>(false);
+  readonly receiptDialogVisible = signal<boolean>(false);
 
   readonly pantryItems = signal<IngredientItem[]>([]);
   readonly availableIngredients = signal<Ingredient[]>([]);
@@ -256,6 +261,8 @@ export class RestockReviewPageComponent implements OnInit {
 
     if (item?.ingredientId) {
       linkedIng = ingredients.find((i) => i.id === item.ingredientId);
+    } else if (draft.ingredientId) {
+      linkedIng = ingredients.find((i) => i.id === draft.ingredientId);
     } else if (draft.name) {
       linkedIng = ingredients.find((i) => i.name.toLowerCase() === draft.name.trim().toLowerCase());
     }
@@ -511,7 +518,9 @@ export class RestockReviewPageComponent implements OnInit {
     forkJoin(restockRequests).subscribe({
       next: (results) => {
         results.forEach((result, index) => {
-          if (result) this.shoppingListService.removeItem(itemsToRestock[index].shoppingId);
+          if (result && itemsToRestock[index].fromShoppingList !== false) {
+            this.shoppingListService.removeItem(itemsToRestock[index].shoppingId);
+          }
         });
 
         this.isSubmitting.set(false);
@@ -530,6 +539,108 @@ export class RestockReviewPageComponent implements OnInit {
         this.toastService.showError(this.transloco.translate('restockReview.toasts.failure'));
       },
     });
+  }
+
+  openReceiptImportDialog(): void {
+    this.receiptDialogVisible.set(true);
+  }
+
+  onReceiptCandidatesConfirmed(candidates: ReceiptImportCandidate[]): void {
+    if (!candidates || candidates.length === 0) return;
+
+    const units = this.availableUnits();
+    const locations = this.availableLocations();
+    const ingredients = this.availableIngredients();
+    const fallbackUnit = this.unitsOptions()[0] || 'pcs';
+    const defaultExpMs = 14 * 86400000;
+
+    const newDrafts: RestockDraftItem[] = candidates.map((candidate, index) => {
+      const matchedIngredient = candidate.ingredientId
+        ? ingredients.find((ing) => ing.id === candidate.ingredientId)
+        : undefined;
+      const category =
+        candidate.ingredientGroupName || matchedIngredient?.ingredientGroup?.name || 'General';
+
+      const resolvedUnit =
+        (candidate.unitId !== null ? units.find((u) => u.id === candidate.unitId) : undefined) ??
+        this.findUnit(candidate.unitShortName || candidate.unitName || '') ??
+        matchedIngredient?.defaultUnit;
+      const unitLabel =
+        resolvedUnit?.shortName ||
+        resolvedUnit?.name ||
+        candidate.unitShortName ||
+        candidate.unitName ||
+        fallbackUnit;
+
+      const resolvedLoc =
+        (candidate.locationId !== null
+          ? locations.find((l) => l.id === candidate.locationId)
+          : undefined) ??
+        (candidate.locationName
+          ? locations.find((l) => l.name.toLowerCase() === candidate.locationName!.toLowerCase())
+          : undefined);
+      const locationLabel =
+        resolvedLoc?.name || candidate.locationName || this.getDefaultLocationForCategory(category);
+
+      const expirationDate = this.parseCalendarDateOrFallback(
+        candidate.suggestedExpirationDate,
+        defaultExpMs,
+      );
+      const quantity = candidate.quantity > 0 ? candidate.quantity : 1;
+
+      const draft: RestockDraftItem = {
+        shoppingId: `receipt-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        fromShoppingList: false,
+        ingredientId: candidate.ingredientId ?? undefined,
+        name: candidate.ingredientName || candidate.rawName,
+        category,
+        quantity,
+        unit: unitLabel,
+        location: locationLabel,
+        expirationDate,
+        notes: this.transloco.translate('RECEIPT_IMPORT.DRAFT_NOTE', {
+          rawName: candidate.rawName,
+        }),
+        included: true,
+        actionMode: 'create',
+        matchedItemId: null,
+        matchCandidates: [],
+        bestMatch: null,
+        matchTier: 'none',
+        isUnitLocked: false,
+        sourceQuantity: quantity,
+        sourceUnit: unitLabel,
+      };
+
+      return draft;
+    });
+
+    this.draftItems.update((existing) => [...existing, ...newDrafts]);
+    newDrafts.forEach((draft) => this.fetchBackendSimilarityForDraft(draft));
+
+    this.toastService.showSuccess(
+      this.transloco.translate(
+        newDrafts.length === 1
+          ? 'RECEIPT_IMPORT.IMPORTED_TOAST_ONE'
+          : 'RECEIPT_IMPORT.IMPORTED_TOAST_OTHER',
+        { count: newDrafts.length },
+      ),
+      this.transloco.translate('RECEIPT_IMPORT.IMPORTED_TOAST_TITLE'),
+    );
+  }
+
+  private parseCalendarDateOrFallback(dateStr: string | null, fallbackOffsetMs: number): Date {
+    if (dateStr) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+      if (match) {
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      }
+      const parsed = new Date(dateStr);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed;
+      }
+    }
+    return new Date(Date.now() + fallbackOffsetMs);
   }
 
   goBack(): void {

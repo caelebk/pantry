@@ -74,6 +74,18 @@ describe('ItemMapper', () => {
       expect(item.expirationDate).toBeUndefined();
       expect(item.openedDate).toBeUndefined();
       expect(item.notes).toBe('');
+      expect(item.photoId).toBeNull();
+      expect(item.photoUrl).toBeNull();
+    });
+
+    it('maps photoId and derives photoUrl when present', () => {
+      const item = mapItemDTOToItem(
+        { ...mockItemDTO, photoId: 'photo-1', photoUrl: '/api/v1/media/photo-1' },
+        unitMap,
+        locationMap,
+      );
+      expect(item.photoId).toBe('photo-1');
+      expect(item.photoUrl).toBe('/api/v1/media/photo-1');
     });
 
     it('should throw an error if unit or location is missing from map', () => {
@@ -136,6 +148,22 @@ describe('ItemMapper', () => {
       expect(updateDTO.quantity).toBe(0);
       expect(updateDTO.expirationDate).toBeNull();
       expect(updateDTO.notes).toBeUndefined();
+    });
+
+    it('preserves photoId: null when clearing item photo in UpdateItemDTO', () => {
+      const item: Item = {
+        id: 'item-uuid-4',
+        name: 'Milk',
+        quantity: 1,
+        unit: mockUnit,
+        location: mockLocation,
+        purchaseDate: new Date('2026-08-01'),
+        notes: '',
+        photoId: null,
+      };
+
+      const updateDTO = mapItemToUpdateItemDTO(item);
+      expect(updateDTO.photoId).toBeNull();
     });
   });
 });

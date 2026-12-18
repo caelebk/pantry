@@ -1,0 +1,186 @@
+.wake-lock-active {
+  background-color: rgba(var(--color-primary-rgb), 0.1);
+  border-color: rgba(var(--color-primary-rgb), 0.35);
+  color: var(--color-primary-800);
+
+  &:hover:not(:disabled) {
+    background-color: rgba(var(--color-primary-rgb), 0.16);
+  }
+}
+
+:where(.dark, .dark *) .wake-lock-active {
+  background-color: rgba(var(--color-primary-rgb), 0.2);
+  border-color: rgba(var(--color-primary-rgb), 0.45);
+  color: var(--color-primary-300);
+
+  &:hover:not(:disabled) {
+    background-color: rgba(var(--color-primary-rgb), 0.28);
+  }
+}
+
+.cooking-progress-fill {
+  background-color: var(--color-primary-700);
+}
+
+:where(.dark, .dark *) .cooking-progress-fill {
+  background-color: var(--color-primary-500);
+}
+
+.timer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-surface-200);
+  background-color: var(--color-surface-100);
+  color: var(--color-surface-800);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-duration-control, 180ms) ease,
+    border-color var(--motion-duration-control, 180ms) ease,
+    color var(--motion-duration-control, 180ms) ease,
+    transform var(--motion-duration-instant, 120ms) ease;
+
+  &:hover {
+    border-color: var(--color-surface-300);
+    background-color: var(--color-surface-200);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: var(--color-primary-500);
+    box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.25);
+  }
+}
+
+:where(.dark, .dark *) .timer-chip {
+  border-color: var(--color-surface-700);
+  background-color: var(--color-surface-800);
+  color: var(--color-surface-100);
+
+  &:hover {
+    border-color: var(--color-surface-600);
+    background-color: var(--color-surface-700);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.35);
+  }
+}
+
+.timer-chip--running {
+  background-color: rgba(var(--color-primary-rgb), 0.12);
+  border-color: rgba(var(--color-primary-rgb), 0.4);
+  color: var(--color-primary-800);
+
+  &:hover {
+    background-color: rgba(var(--color-primary-rgb), 0.18);
+    border-color: rgba(var(--color-primary-rgb), 0.5);
+  }
+}
+
+:where(.dark, .dark *) .timer-chip--running {
+  background-color: rgba(var(--color-primary-rgb), 0.22);
+  border-color: rgba(var(--color-primary-rgb), 0.45);
+  color: var(--color-primary-300);
+
+  &:hover {
+    background-color: rgba(var(--color-primary-rgb), 0.3);
+    border-color: rgba(var(--color-primary-rgb), 0.55);
+  }
+}
+
+.timer-chip--paused {
+  background-color: var(--color-surface-200);
+  border-color: var(--color-surface-300);
+  color: var(--color-surface-900);
+}
+
+:where(.dark, .dark *) .timer-chip--paused {
+  background-color: var(--color-surface-700);
+  border-color: var(--color-surface-600);
+  color: #ffffff;
+}
+
+.timer-chip--finished {
+  background-color: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: var(--color-amber-700);
+
+  &:hover {
+    background-color: rgba(245, 158, 11, 0.2);
+  }
+}
+
+:where(.dark, .dark *) .timer-chip--finished {
+  background-color: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: var(--color-amber-300);
+
+  &:hover {
+    background-color: rgba(245, 158, 11, 0.28);
+  }
+}
+
+.timer-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-surface-200);
+  background-color: transparent;
+  color: var(--color-surface-600);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-control, 180ms) ease,
+    border-color var(--motion-duration-control, 180ms) ease,
+    color var(--motion-duration-control, 180ms) ease,
+    transform var(--motion-duration-instant, 120ms) ease;
+
+  &:hover {
+    background-color: var(--color-surface-100);
+    color: var(--color-surface-900);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-color: var(--color-primary-500);
+    box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.25);
+  }
+}
+
+:where(.dark, .dark *) .timer-reset-btn {
+  border-color: var(--color-surface-700);
+  color: var(--color-surface-300);
+
+  &:hover {
+    background-color: var(--color-surface-800);
+    color: #ffffff;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-chip,
+  .timer-reset-btn {
+    transition: none;
+  }
+
+  .timer-chip:active,
+  .timer-reset-btn:active {
+    transform: none;
+  }
+}

@@ -199,4 +199,13 @@ describe('Profile kitchen actions', () => {
       expect(document.documentElement.dataset['palette']).toBe('ember');
     });
   });
+
+  it('mounts the digest notification preferences card in the profile layout', () => {
+    const fixture = TestBed.createComponent(ProfileComponent);
+    fixture.detectChanges();
+    const card = (fixture.nativeElement as HTMLElement).querySelector(
+      'pantry-notification-preferences-card',
+    );
+    expect(card).not.toBeNull();
+  });
 });

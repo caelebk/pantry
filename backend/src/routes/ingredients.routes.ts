@@ -1,14 +1,19 @@
 import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
 import { IngredientMessages } from '../messages/ingredient.messages.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateIngredientDTO,
   UpdateIngredientDTO,
 } from '../models/data-models/ingredient.model.ts';
 import { ingredientService } from '../services/ingredients.service.ts';
 import { ingredientItemService } from '../services/ingredient-item.service.ts';
+import { barcodeService } from '../services/barcode.service.ts';
+import { shelfLifeService } from '../services/shelf-life.service.ts';
 import { substitutionService } from '../services/substitution.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
 import { isValidUUID } from '../utils/validators.ts';
+import { isValidSaveBarcodeMappingDTO } from '../validators/barcode.validator.ts';
 import {
   isValidCreateIngredientDTO,
   isValidReconcileUnitsDTO,
@@ -23,21 +28,18 @@ ingredients.use('*', authMiddleware);
 ingredients.use('*', requireEditorForMutations);
 
 /**
- * GET /api/ingredients
+ * GET /api/v1/ingredients
  * @summary Get all ingredients
- * @returns {object} 200 - An array of ingredients
- * @example response - 200 - success
- * {
- *   "status": "200",
- *   "data": []
- * }
  */
 ingredients.get('/', async (c: Context) => {
   try {
     const activeKitchenId = c.get('activeKitchenId') || '';
     const ingredients = await ingredientService.getAllIngredients(activeKitchenId);
     return c.json(successResponse(ingredients), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(IngredientMessages.DB_RETRIEVE_ITEMS_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
@@ -46,16 +48,49 @@ ingredients.get('/', async (c: Context) => {
 });
 
 /**
- * GET /api/ingredients/:id
+ * GET /api/v1/ingredients/low-stock
+ * @summary Get staple ingredients whose usable stock is below their par level
+ */
+ingredients.get('/low-stock', async (c: Context) => {
+  try {
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const lowStock = await shelfLifeService.getLowStockIngredients(activeKitchenId);
+    return c.json(successResponse(lowStock), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    return c.json(
+      errorResponse('Failed to retrieve low-stock ingredients.'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+/**
+ * GET /api/v1/ingredients/by-barcode/:code
+ * @summary Lookup an ingredient barcode in kitchen memory or OpenFoodFacts
+ */
+ingredients.get('/by-barcode/:code', async (c: Context) => {
+  try {
+    const code = c.req.param('code')!;
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const result = await barcodeService.lookupByBarcode(code, activeKitchenId);
+    return c.json(successResponse(result), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    return c.json(
+      errorResponse('Failed to look up barcode.'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+/**
+ * GET /api/v1/ingredients/:id
  * @summary Get ingredient by ID
- * @param {string} id.path - The ID of the ingredient to retrieve
- * @returns {object} 200 - The ingredient with the specified ID
- * @returns {object} 404 - Ingredient not found
- * @example response - 200 - success
- * {
- *   "status": "200",
- *   "data": { "id": "123", "name": "Flour" }
- * }
  */
 ingredients.get('/:id', async (c: Context) => {
   try {
@@ -69,7 +104,10 @@ ingredients.get('/:id', async (c: Context) => {
       return c.json(errorResponse(IngredientMessages.NOT_FOUND), HttpStatusCode.NOT_FOUND);
     }
     return c.json(successResponse(ingredient), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(IngredientMessages.DB_RETRIEVE_ITEM_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
@@ -78,20 +116,46 @@ ingredients.get('/:id', async (c: Context) => {
 });
 
 /**
- * POST /api/ingredients
+ * GET /api/v1/ingredients/:id/suggested-expiry?locationId=<id>&baseDate=<YYYY-MM-DD>
+ * @summary Get suggested expiration date for an ingredient at a storage location
+ */
+ingredients.get('/:id/suggested-expiry', async (c: Context) => {
+  try {
+    const id = c.req.param('id')!;
+    if (!isValidUUID(id)) {
+      return c.json(errorResponse(IngredientMessages.INVALID_ID), HttpStatusCode.BAD_REQUEST);
+    }
+    const locationIdRaw = c.req.query('locationId');
+    const locationId = locationIdRaw ? Number(locationIdRaw) : NaN;
+    if (!locationIdRaw || !Number.isInteger(locationId) || locationId <= 0) {
+      return c.json(
+        errorResponse('Valid positive integer locationId query parameter is required.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    const baseDate = c.req.query('baseDate');
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const suggestion = await shelfLifeService.getSuggestedExpiryDate(
+      id,
+      locationId,
+      activeKitchenId,
+      baseDate || undefined,
+    );
+    return c.json(successResponse(suggestion), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    return c.json(
+      errorResponse('Failed to calculate suggested expiration date.'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+/**
+ * POST /api/v1/ingredients
  * @summary Create a new ingredient
- * @param {IngredientDTO} request.body.required - The ingredient to create
- * @returns {object} 200 - The created ingredient
- * @returns {object} 400 - Invalid request body
- * @example request - example payload
- * {
- *   "name": "Sugar"
- * }
- * @example response - 200 - success
- * {
- *   "status": "200",
- *   "data": { "id": "124", "name": "Sugar" }
- * }
  */
 ingredients.post('/', async (c: Context) => {
   try {
@@ -103,7 +167,10 @@ ingredients.post('/', async (c: Context) => {
     const userId = c.get('user').userId;
     const ingredient = await ingredientService.createIngredient(body, activeKitchenId, userId);
     return c.json(successResponse(ingredient), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(IngredientMessages.DB_CREATE_ITEM_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
@@ -112,22 +179,8 @@ ingredients.post('/', async (c: Context) => {
 });
 
 /**
- * PUT /api/ingredients/:id
+ * PUT /api/v1/ingredients/:id
  * @summary Update an existing ingredient
- * @param {string} id.path - The ID of the ingredient to update
- * @param {IngredientDTO} request.body.required - The updated ingredient data
- * @returns {object} 200 - The updated ingredient
- * @returns {object} 400 - Invalid request body
- * @returns {object} 404 - Ingredient not found
- * @example request - example payload
- * {
- *   "name": "Brown Sugar"
- * }
- * @example response - 200 - success
- * {
- *   "status": "200",
- *   "data": { "id": "124", "name": "Brown Sugar" }
- * }
  */
 ingredients.put('/:id', async (c: Context) => {
   try {
@@ -146,7 +199,10 @@ ingredients.put('/:id', async (c: Context) => {
       return c.json(errorResponse(IngredientMessages.NOT_FOUND), HttpStatusCode.NOT_FOUND);
     }
     return c.json(successResponse(ingredient), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(IngredientMessages.DB_UPDATE_ITEM_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
@@ -277,6 +333,92 @@ ingredients.post('/:id/reconcile-units', async (c: Context) => {
   } catch (_error: unknown) {
     return c.json(
       errorResponse('Failed to reconcile ingredient units.'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+/**
+ * GET /api/v1/ingredients/:id/barcodes
+ * @summary List saved barcode mappings for an ingredient
+ */
+ingredients.get('/:id/barcodes', async (c: Context) => {
+  try {
+    const id = c.req.param('id')!;
+    if (!isValidUUID(id)) {
+      return c.json(errorResponse(IngredientMessages.INVALID_ID), HttpStatusCode.BAD_REQUEST);
+    }
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const barcodes = await barcodeService.listBarcodesForIngredient(id, activeKitchenId);
+    return c.json(successResponse(barcodes), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    return c.json(
+      errorResponse('Failed to retrieve barcode mappings.'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+/**
+ * POST /api/v1/ingredients/:id/barcodes
+ * @summary Upsert a barcode mapping for an ingredient in the active kitchen
+ */
+ingredients.post('/:id/barcodes', async (c: Context) => {
+  try {
+    const id = c.req.param('id')!;
+    if (!isValidUUID(id)) {
+      return c.json(errorResponse(IngredientMessages.INVALID_ID), HttpStatusCode.BAD_REQUEST);
+    }
+    const body = await c.req.json();
+    if (!isValidSaveBarcodeMappingDTO(body)) {
+      return c.json(
+        errorResponse('Invalid barcode mapping payload.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const saved = await barcodeService.saveBarcodeMapping(activeKitchenId, id, body);
+    return c.json(successResponse(saved), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON body.'), HttpStatusCode.BAD_REQUEST);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    return c.json(
+      errorResponse('Failed to save barcode mapping.'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
+});
+
+/**
+ * DELETE /api/v1/ingredients/:id/barcodes/:barcodeId
+ * @summary Delete a barcode mapping for an ingredient in the active kitchen
+ */
+ingredients.delete('/:id/barcodes/:barcodeId', async (c: Context) => {
+  try {
+    const id = c.req.param('id')!;
+    const barcodeId = c.req.param('barcodeId')!;
+    if (!isValidUUID(id) || !isValidUUID(barcodeId)) {
+      return c.json(errorResponse(IngredientMessages.INVALID_ID), HttpStatusCode.BAD_REQUEST);
+    }
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const deleted = await barcodeService.deleteBarcodeMapping(barcodeId, id, activeKitchenId);
+    if (!deleted) {
+      return c.json(errorResponse('Barcode mapping not found.'), HttpStatusCode.NOT_FOUND);
+    }
+    return c.json(successResponse(true), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    return c.json(
+      errorResponse('Failed to delete barcode mapping.'),
       HttpStatusCode.INTERNAL_SERVER_ERROR,
     );
   }

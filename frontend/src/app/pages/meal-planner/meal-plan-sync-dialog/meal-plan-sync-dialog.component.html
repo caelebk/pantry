@@ -1,0 +1,240 @@
+<p-dialog
+  [visible]="visible()"
+  (visibleChange)="onDialogVisibleChange($event)"
+  [modal]="true"
+  [closable]="!isSubmitting()"
+  [closeOnEscape]="!isSubmitting()"
+  [dismissableMask]="!isSubmitting()"
+  [style]="{ width: '92vw', maxWidth: '720px' }"
+  [header]="'MEAL_PLAN_SYNC.DIALOG_TITLE' | transloco"
+  appendTo="body">
+  <div class="space-y-5 pt-1">
+    <!-- Date range controls + include cooked toggle -->
+    <div class="space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <pantry-form-field
+          #startField
+          forId="sync-start-date"
+          [label]="'MEAL_PLAN_SYNC.START_DATE' | transloco"
+          [error]="dateRangeError()">
+          <p-datepicker
+            inputId="sync-start-date"
+            [ariaLabelledBy]="startField.labelId()"
+            [ngModel]="startDate()"
+            (ngModelChange)="onStartDateChange($event)"
+            [showIcon]="true"
+            [disabled]="isSubmitting()"
+            class="w-full"
+            appendTo="body" />
+        </pantry-form-field>
+
+        <pantry-form-field
+          #endField
+          forId="sync-end-date"
+          [label]="'MEAL_PLAN_SYNC.END_DATE' | transloco">
+          <p-datepicker
+            inputId="sync-end-date"
+            [ariaLabelledBy]="endField.labelId()"
+            [ngModel]="endDate()"
+            (ngModelChange)="onEndDateChange($event)"
+            [showIcon]="true"
+            [disabled]="isSubmitting()"
+            class="w-full"
+            appendTo="body" />
+        </pantry-form-field>
+      </div>
+
+      <label class="inline-flex min-h-[42px] items-center gap-2.5 cursor-pointer select-none">
+        <p-checkbox
+          [binary]="true"
+          [ngModel]="includeCooked()"
+          (ngModelChange)="onIncludeCookedChange($event)"
+          [disabled]="isSubmitting()" />
+        <span class="type-label text-surface-700 dark:text-surface-200">
+          {{ 'MEAL_PLAN_SYNC.INCLUDE_COOKED' | transloco }}
+        </span>
+      </label>
+    </div>
+
+    @if (isLoading()) {
+      <div class="py-10 flex items-center justify-center">
+        <pantry-spinner size="md" [label]="'MEAL_PLAN_SYNC.LOADING' | transloco" layout="stacked" />
+      </div>
+    } @else if (diffError()) {
+      <div class="space-y-4">
+        <pantry-alert variant="danger">
+          {{ 'MEAL_PLAN_SYNC.DIFF_ERROR' | transloco }}
+        </pantry-alert>
+        <div class="flex justify-end gap-3">
+          <button type="button" class="btn-secondary" (click)="closeDialog()">
+            {{ 'MEAL_PLAN_SYNC.CANCEL' | transloco }}
+          </button>
+          <button type="button" class="btn-primary" (click)="loadDiff()">
+            <i class="pi pi-refresh text-xs" aria-hidden="true"></i>
+            <span>{{ 'MEAL_PLAN_SYNC.RETRY' | transloco }}</span>
+          </button>
+        </div>
+      </div>
+    } @else if (rows().length === 0) {
+      <pantry-empty-state
+        variant="plain"
+        icon="pi pi-check-circle"
+        [title]="'MEAL_PLAN_SYNC.EMPTY_TITLE' | transloco"
+        [description]="
+          ((diffResponse()?.mealPlanCount ?? 0) === 0
+            ? 'MEAL_PLAN_SYNC.NO_MEALS_DESCRIPTION'
+            : 'MEAL_PLAN_SYNC.EMPTY_DESCRIPTION'
+          ) | transloco
+        " />
+
+      <div class="flex justify-end pt-4 border-t border-surface-200/80 dark:border-surface-700/70">
+        <button type="button" class="btn-secondary" (click)="closeDialog()">
+          {{ 'MEAL_PLAN_SYNC.CANCEL' | transloco }}
+        </button>
+      </div>
+    } @else {
+      <section class="space-y-2.5" aria-labelledby="sync-missing-summary">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p id="sync-missing-summary" class="type-label text-surface-700 dark:text-surface-200">
+            {{
+              ((diffResponse()?.mealPlanCount ?? 0) === 1
+                ? 'MEAL_PLAN_SYNC.SUMMARY_ONE'
+                : 'MEAL_PLAN_SYNC.SUMMARY_OTHER'
+              )
+                | transloco
+                  : {
+                      meals: diffResponse()?.mealPlanCount ?? 0,
+                      selected: selectedCount(),
+                      total: rows().length,
+                    }
+            }}
+          </p>
+          <button type="button" class="btn-ghost" [disabled]="isSubmitting()" (click)="toggleAll()">
+            {{
+              (allSelected() ? 'MEAL_PLAN_SYNC.DESELECT_ALL' : 'MEAL_PLAN_SYNC.SELECT_ALL')
+                | transloco
+            }}
+          </button>
+        </div>
+
+        <ul
+          class="divide-y divide-surface-200/80 dark:divide-surface-700/70 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50/70 dark:bg-surface-900/40 max-h-80 overflow-y-auto">
+          @for (row of rows(); track row.ingredientId) {
+            <li class="flex flex-col md:flex-row md:items-center justify-between gap-3 px-3 py-2.5">
+              <div class="flex items-start gap-2 min-w-0 flex-1">
+                <label
+                  class="flex h-[42px] w-[42px] -ml-1.5 -my-1 shrink-0 cursor-pointer items-center justify-center rounded-xl">
+                  <p-checkbox
+                    [binary]="true"
+                    [ngModel]="row.selected"
+                    (ngModelChange)="toggleRow(row.ingredientId, $event)"
+                    [disabled]="isSubmitting()"
+                    [ariaLabel]="
+                      'MEAL_PLAN_SYNC.SELECT_ITEM_ARIA' | transloco: { name: row.ingredientName }
+                    " />
+                </label>
+
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="type-label text-surface-900 dark:text-white break-words">
+                      {{ row.ingredientName }}
+                    </span>
+                    @if (row.ingredientGroupName) {
+                      <pantry-badge variant="neutral" size="sm">
+                        {{ row.ingredientGroupName }}
+                      </pantry-badge>
+                    }
+                  </div>
+                  <p class="type-meta text-surface-500 dark:text-surface-400 tabular-nums">
+                    {{
+                      'MEAL_PLAN_SYNC.ITEM_BREAKDOWN'
+                        | transloco
+                          : {
+                              required: row.requiredQuantity | number: '1.0-3',
+                              unit: row.unitShortName || row.unitName,
+                              onHand: row.onHandQuantity | number: '1.0-3',
+                              onList: row.alreadyOnListQuantity | number: '1.0-3',
+                            }
+                    }}
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 pl-9 md:pl-0">
+                <div class="flex items-center gap-1.5">
+                  <p-inputnumber
+                    [inputId]="'sync-qty-' + row.ingredientId"
+                    [ngModel]="row.quantityToBuy"
+                    (ngModelChange)="updateRowQuantity(row.ingredientId, $event)"
+                    [disabled]="!row.selected || isSubmitting()"
+                    [min]="0.01"
+                    [maxFractionDigits]="3"
+                    [ariaLabel]="
+                      'MEAL_PLAN_SYNC.QUANTITY_ARIA' | transloco: { name: row.ingredientName }
+                    "
+                    class="w-24 sm:w-28"
+                    styleClass="w-full"
+                    inputStyleClass="w-full text-right tabular-nums" />
+                  <span
+                    class="type-meta text-surface-600 dark:text-surface-300 w-10 truncate"
+                    aria-hidden="true">
+                    {{ row.unitShortName || row.unitName }}
+                  </span>
+                </div>
+
+                <p-select
+                  [options]="stores()"
+                  [ngModel]="row.storeId"
+                  (ngModelChange)="updateRowStore(row.ingredientId, $event)"
+                  optionLabel="name"
+                  optionValue="id"
+                  [showClear]="true"
+                  [filter]="true"
+                  filterBy="name"
+                  [filterPlaceholder]="'MEAL_PLAN_SYNC.STORE_FILTER_PLACEHOLDER' | transloco"
+                  [placeholder]="'MEAL_PLAN_SYNC.STORE_PLACEHOLDER' | transloco"
+                  [ariaLabel]="
+                    'MEAL_PLAN_SYNC.STORE_ARIA' | transloco: { name: row.ingredientName }
+                  "
+                  [disabled]="!row.selected || isSubmitting()"
+                  class="w-full sm:w-44"
+                  appendTo="body" />
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+
+      @if (submitError()) {
+        <pantry-alert variant="danger">
+          {{ submitError() }}
+        </pantry-alert>
+      }
+
+      <div
+        class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-700/70">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="isSubmitting()"
+          (click)="closeDialog()">
+          {{ 'MEAL_PLAN_SYNC.CANCEL' | transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn-primary"
+          [disabled]="!canSubmit()"
+          [attr.aria-busy]="isSubmitting()"
+          (click)="confirmSync()">
+          @if (isSubmitting()) {
+            <pantry-spinner [announce]="false" size="xs" color="white" />
+            <span>{{ 'MEAL_PLAN_SYNC.ADDING_PROGRESS' | transloco }}</span>
+          } @else {
+            <i class="pi pi-shopping-cart text-xs" aria-hidden="true"></i>
+            <span>{{ 'MEAL_PLAN_SYNC.ADD_BUTTON' | transloco }}</span>
+          }
+        </button>
+      </div>
+    }
+  </div>
+</p-dialog>

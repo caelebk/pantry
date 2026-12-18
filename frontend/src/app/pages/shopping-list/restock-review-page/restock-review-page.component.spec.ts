@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
@@ -12,11 +13,42 @@ import { ItemService, ItemSimilarityCandidate } from '@services/inventory/item.s
 
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { MediaService } from '@services/media.service';
+import { ReceiptImportCandidate, ReceiptImportService } from '@services/receipt-import.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import { of } from 'rxjs';
 import translations from '../../../../../public/i18n/en.json';
 import { RestockReviewPageComponent } from './restock-review-page.component';
+
+const RECEIPT_IMPORT_TRANSLATIONS = {
+  SCAN_BUTTON: 'Scan receipt / haul',
+  DIALOG_TITLE: 'Scan receipt or grocery haul',
+  DIALOG_DESCRIPTION:
+    'Upload a photo of a grocery receipt or countertop haul to extract items and add them to restock review.',
+  PHOTO_LABEL: 'Receipt or grocery haul photo',
+  PHOTO_HINT: 'Supports JPEG, PNG, or WebP images up to 5 MB.',
+  SCAN_PHOTO: 'Scan photo',
+  SCANNING: 'Scanning photo for grocery items...',
+  SCAN_ANOTHER: 'Scan another photo',
+  CANCEL: 'Cancel',
+  NO_ITEMS_TITLE: 'No grocery items detected',
+  NO_ITEMS_DESCRIPTION: 'Try a clearer, well-lit photo of your receipt or grocery haul.',
+  SUMMARY_ONE: 'Found 1 item ({{selected}} selected)',
+  SUMMARY_OTHER: 'Found {{total}} items ({{selected}} selected)',
+  SELECT_ALL: 'Select all',
+  DESELECT_ALL: 'Deselect all',
+  SELECT_ITEM_ARIA: 'Include {{name}} in restock review',
+  MATCHED_INGREDIENT: 'Matched: {{name}}',
+  NEW_INGREDIENT: 'New ingredient',
+  EXPIRES_ON: 'Suggested expiry: {{date}}',
+  ADD_TO_REVIEW: 'Add {{count}} to review',
+  PARSE_ERROR: 'Could not scan this photo. Check your AI provider settings and try again.',
+  DRAFT_NOTE: 'Imported from receipt: {{rawName}}',
+  IMPORTED_TOAST_ONE: 'Added 1 item from receipt to restock review.',
+  IMPORTED_TOAST_OTHER: 'Added {{count}} items from receipt to restock review.',
+  IMPORTED_TOAST_TITLE: 'Items added',
+};
 
 describe('RestockReviewPageComponent', () => {
   let component: RestockReviewPageComponent;
@@ -29,6 +61,12 @@ describe('RestockReviewPageComponent', () => {
   let mockLocationService: jasmine.SpyObj<LocationService>;
   let mockIngredientService: jasmine.SpyObj<IngredientService>;
   let mockToastService: jasmine.SpyObj<ToastService>;
+  let mockReceiptImportService: { parseReceipt: jasmine.Spy };
+  let mockMediaService: {
+    uploadPhoto: jasmine.Spy;
+    deletePhoto: jasmine.Spy;
+    getObjectUrl: jasmine.Spy;
+  };
   let itemsSignal: ReturnType<typeof signal<ShoppingItem[]>>;
 
   const mockUnits: Unit[] = [
@@ -167,16 +205,26 @@ describe('RestockReviewPageComponent', () => {
       'showError',
     ]);
 
+    mockReceiptImportService = {
+      parseReceipt: jasmine.createSpy('parseReceipt'),
+    };
+    mockMediaService = {
+      uploadPhoto: jasmine.createSpy('uploadPhoto'),
+      deletePhoto: jasmine.createSpy('deletePhoto').and.returnValue(of(undefined)),
+      getObjectUrl: jasmine.createSpy('getObjectUrl').and.returnValue(of('blob:mock')),
+    };
+
     await TestBed.configureTestingModule({
       imports: [
         RestockReviewPageComponent,
         TranslocoTestingModule.forRoot({
-          langs: { en: translations },
+          langs: { en: { ...translations, RECEIPT_IMPORT: RECEIPT_IMPORT_TRANSLATIONS } },
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
           preloadLangs: true,
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         { provide: Router, useValue: mockRouter },
         { provide: ShoppingListService, useValue: mockShoppingListService },
         { provide: ItemService, useValue: mockItemService },
@@ -184,6 +232,8 @@ describe('RestockReviewPageComponent', () => {
         { provide: UnitService, useValue: mockUnitService },
         { provide: LocationService, useValue: mockLocationService },
         { provide: ToastService, useValue: mockToastService },
+        { provide: ReceiptImportService, useValue: mockReceiptImportService },
+        { provide: MediaService, useValue: mockMediaService },
       ],
     }).compileComponents();
 
@@ -409,12 +459,13 @@ describe('RestockReviewPageComponent', () => {
       imports: [
         RestockReviewPageComponent,
         TranslocoTestingModule.forRoot({
-          langs: { en: translations },
+          langs: { en: { ...translations, RECEIPT_IMPORT: RECEIPT_IMPORT_TRANSLATIONS } },
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
           preloadLangs: true,
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         { provide: Router, useValue: mockRouter },
         {
           provide: ActivatedRoute,
@@ -426,6 +477,8 @@ describe('RestockReviewPageComponent', () => {
         { provide: UnitService, useValue: mockUnitService },
         { provide: LocationService, useValue: mockLocationService },
         { provide: ToastService, useValue: mockToastService },
+        { provide: ReceiptImportService, useValue: mockReceiptImportService },
+        { provide: MediaService, useValue: mockMediaService },
       ],
     }).compileComponents();
 
@@ -549,5 +602,94 @@ describe('RestockReviewPageComponent', () => {
 
     expect(component.locationsOptions()).toEqual(['Fridge', 'Pantry Shelf']);
     expect(component.unitsOptions()).toEqual(['pcs', 'kg']);
+  });
+
+  it('should render Scan receipt / haul button and open receipt import dialog on click', () => {
+    itemsSignal.set([]);
+    fixture = TestBed.createComponent(RestockReviewPageComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const scanBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((b) => b.textContent?.includes('Scan receipt / haul'));
+    expect(scanBtn).toBeDefined();
+    expect(component.receiptDialogVisible()).toBeFalse();
+
+    scanBtn!.click();
+    fixture.detectChanges();
+    expect(component.receiptDialogVisible()).toBeTrue();
+  });
+
+  it('should append confirmed receipt candidates into draftItems with prefilled fields and skip shoppingList removeItem on submit', () => {
+    itemsSignal.set([]);
+    fixture = TestBed.createComponent(RestockReviewPageComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const candidates: ReceiptImportCandidate[] = [
+      {
+        rawName: 'Organic Whole Milk',
+        quantity: 2,
+        unitId: 1,
+        unitName: 'pcs',
+        unitShortName: 'pcs',
+        ingredientId: 'ing-uuid-milk-123',
+        ingredientName: 'Whole Milk',
+        ingredientGroupName: 'Dairy',
+        matchConfidence: 0.92,
+        locationId: 1,
+        locationName: 'Fridge',
+        suggestedExpirationDate: '2026-12-25',
+        shelfLifeDays: 14,
+      },
+      {
+        rawName: 'Artisan Olive Focaccia',
+        quantity: 1,
+        unitId: 1,
+        unitName: 'pcs',
+        unitShortName: 'pcs',
+        ingredientId: null,
+        ingredientName: null,
+        ingredientGroupName: null,
+        matchConfidence: 0,
+        locationId: 2,
+        locationName: 'Pantry Shelf',
+        suggestedExpirationDate: null,
+        shelfLifeDays: null,
+      },
+    ];
+
+    component.onReceiptCandidatesConfirmed(candidates);
+    fixture.detectChanges();
+
+    const drafts = component.draftItems();
+    expect(drafts.length).toBe(2);
+
+    const milk = drafts[0];
+    expect(milk.name).toBe('Whole Milk');
+    expect(milk.ingredientId).toBe('ing-uuid-milk-123');
+    expect(milk.category).toBe('Dairy');
+    expect(milk.quantity).toBe(2);
+    expect(milk.unit).toBe('pcs');
+    expect(milk.location).toBe('Fridge');
+    expect(milk.expirationDate.getFullYear()).toBe(2026);
+    expect(milk.expirationDate.getMonth()).toBe(11);
+    expect(milk.expirationDate.getDate()).toBe(25);
+    expect(milk.actionMode).toBe('update');
+    expect(milk.fromShoppingList).toBeFalse();
+
+    const bread = drafts[1];
+    expect(bread.name).toBe('Artisan Olive Focaccia');
+    expect(bread.ingredientId).toBeUndefined();
+    expect(bread.location).toBe('Pantry Shelf');
+    expect(bread.actionMode).toBe('create');
+    expect(bread.fromShoppingList).toBeFalse();
+
+    component.confirmRestock();
+
+    expect(mockItemService.updateItem).toHaveBeenCalledTimes(1);
+    expect(mockItemService.addItem).toHaveBeenCalledTimes(1);
+    expect(mockShoppingListService.removeItem).not.toHaveBeenCalled();
   });
 });

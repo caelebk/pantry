@@ -53,6 +53,7 @@ export type SortOption = 'expiration' | 'name' | 'quantity' | 'purchase' | 'stat
 
 import {
   AlertComponent,
+  AuthImageComponent,
   BadgeComponent,
   ConfirmDialogService,
   DataTablePaginationComponent,
@@ -87,6 +88,7 @@ import {
     EmptyStateComponent,
     FormFieldComponent,
     DataTablePaginationComponent,
+    AuthImageComponent,
   ],
   templateUrl: './inventory.component.html',
   animations: [fadeInOut],

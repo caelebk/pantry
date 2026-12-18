@@ -9,6 +9,7 @@ import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { MediaService } from '@services/media.service';
 import { ToastService } from '@services/toast.service';
 import { ConfirmDialogService } from '@ui';
 import { ConfirmationService } from 'primeng/api';
@@ -88,6 +89,10 @@ describe('IngredientDetailPageComponent', () => {
         { provide: ItemService, useValue: itemService },
         { provide: ConfirmDialogService, useValue: confirmDialog },
         { provide: ToastService, useValue: { showSuccess: vi.fn() } },
+        {
+          provide: MediaService,
+          useValue: { getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)) },
+        },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(IngredientDetailPageComponent);
@@ -199,5 +204,25 @@ describe('IngredientDetailPageComponent', () => {
     expect(component.items()).toContain(item);
     expect(component.deleteError()).toBe(true);
     expect(component.deletingId()).toBeNull();
+  });
+
+  it('renders item photo thumbnails when items include photoUrl or photoId', () => {
+    ingredients.getItemsByIngredientId.mockReturnValue(
+      of([
+        {
+          ...dto('bag', 250),
+          photoId: 'item-img-1',
+          photoUrl: '/api/v1/media/item-img-1',
+        },
+      ]),
+    );
+    component.retry();
+    fixture.detectChanges();
+
+    const imgs = fixture.nativeElement.querySelectorAll(
+      'pantry-auth-image img',
+    ) as NodeListOf<HTMLImageElement>;
+    expect(imgs.length).toBeGreaterThan(0);
+    expect(imgs[0].getAttribute('src')).toBe('blob:mock:/api/v1/media/item-img-1');
   });
 });

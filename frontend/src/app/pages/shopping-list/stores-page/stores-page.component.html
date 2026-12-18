@@ -50,7 +50,7 @@
     <div class="flex flex-col gap-2.5">
       @for (store of stores(); track store.id) {
         <pantry-card variant="sub" padding="none">
-          <div class="flex items-center justify-between gap-3 px-4 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             @if (editingStoreId() === store.id) {
               <!-- Editing Row State -->
               <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
@@ -99,8 +99,20 @@
                   aria-hidden="true"></i>
               </button>
 
-              <!-- Right Action: Archive / Restore Icon -->
-              <div class="flex items-center gap-1 shrink-0 ml-2">
+              <!-- Right Actions: Aisle order + Archive / Restore -->
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  [attr.data-aisle-order-id]="store.id"
+                  (click)="openAisleOrder(store)"
+                  [attr.aria-label]="
+                    'STORES.AISLE_ORDER.OPEN_ARIA' | transloco: { name: store.name }
+                  "
+                  class="btn-secondary shrink-0">
+                  <i class="pi pi-sort-alt text-xs" aria-hidden="true"></i>
+                  <span>{{ 'STORES.AISLE_ORDER.BUTTON' | transloco }}</span>
+                </button>
+
                 <button
                   type="button"
                   (click)="archive(store)"
@@ -130,3 +142,121 @@
     </div>
   </pantry-card>
 </div>
+
+<p-dialog
+  [visible]="aisleDialogVisible()"
+  (visibleChange)="onAisleDialogVisibleChange($event)"
+  (onHide)="onAisleDialogHide()"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [blockScroll]="true"
+  [closable]="!isSavingOrder()"
+  [closeOnEscape]="!isSavingOrder()"
+  [header]="'STORES.AISLE_ORDER.DIALOG_TITLE' | transloco: { name: aisleStore()?.name || '' }"
+  [style]="{ width: 'min(34rem, calc(100vw - 2rem))', maxHeight: 'calc(100dvh - 2rem)' }"
+  appendTo="body">
+  <div class="space-y-4 pt-1">
+    @if (isLoadingOrder()) {
+      <div class="py-10 flex items-center justify-center">
+        <pantry-spinner size="md" />
+      </div>
+    } @else if (aisleLoadError()) {
+      <div class="space-y-4">
+        <pantry-alert variant="danger">{{ aisleLoadError() }}</pantry-alert>
+        <div class="flex justify-end gap-3">
+          <button type="button" class="btn-secondary" (click)="onAisleDialogVisibleChange(false)">
+            {{ 'STORES.AISLE_ORDER.CANCEL' | transloco }}
+          </button>
+          <button type="button" class="btn-primary" (click)="retryLoadAisleOrder()">
+            <i class="pi pi-refresh text-xs" aria-hidden="true"></i>
+            <span>{{ 'STORES.AISLE_ORDER.RETRY' | transloco }}</span>
+          </button>
+        </div>
+      </div>
+    } @else if (orderedGroups().length === 0) {
+      <pantry-empty-state
+        variant="plain"
+        icon="pi pi-tags"
+        [title]="'STORES.AISLE_ORDER.EMPTY_GROUPS' | transloco"
+        [description]="'STORES.AISLE_ORDER.EMPTY_GROUPS_DESC' | transloco" />
+    } @else {
+      <p class="type-meta text-surface-600 dark:text-surface-300">
+        {{ 'STORES.AISLE_ORDER.HINT' | transloco }}
+      </p>
+
+      <ol
+        class="divide-y divide-surface-200/80 dark:divide-surface-700/70 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50/70 dark:bg-surface-900/40 max-h-80 overflow-y-auto">
+        @for (group of orderedGroups(); track group.id) {
+          <li class="flex items-center justify-between gap-3 px-3 py-2 min-h-[54px]">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <span
+                class="type-label tabular-nums text-surface-500 dark:text-surface-400 w-5 text-right shrink-0">
+                {{ $index + 1 }}
+              </span>
+              <span class="type-body font-medium text-surface-900 dark:text-white truncate">
+                {{ group.name }}
+              </span>
+              @if (group.ingredientCategoryName) {
+                <pantry-badge variant="neutral" size="sm" class="hidden sm:inline-flex shrink-0">
+                  {{ group.ingredientCategoryName }}
+                </pantry-badge>
+              }
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                class="btn-icon"
+                [attr.data-move-up-id]="group.id"
+                [disabled]="$index === 0 || isSavingOrder()"
+                [attr.aria-label]="
+                  'STORES.AISLE_ORDER.MOVE_UP_ARIA' | transloco: { name: group.name }
+                "
+                (click)="moveGroup($index, -1)">
+                <i class="pi pi-arrow-up text-xs" aria-hidden="true"></i>
+              </button>
+              <button
+                type="button"
+                class="btn-icon"
+                [attr.data-move-down-id]="group.id"
+                [disabled]="$index === orderedGroups().length - 1 || isSavingOrder()"
+                [attr.aria-label]="
+                  'STORES.AISLE_ORDER.MOVE_DOWN_ARIA' | transloco: { name: group.name }
+                "
+                (click)="moveGroup($index, 1)">
+                <i class="pi pi-arrow-down text-xs" aria-hidden="true"></i>
+              </button>
+            </div>
+          </li>
+        }
+      </ol>
+
+      @if (aisleSaveError()) {
+        <pantry-alert variant="danger">{{ aisleSaveError() }}</pantry-alert>
+      }
+
+      <div
+        class="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-surface-200/80 dark:border-surface-700/70">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="isSavingOrder()"
+          (click)="onAisleDialogVisibleChange(false)">
+          {{ 'STORES.AISLE_ORDER.CANCEL' | transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn-primary"
+          [disabled]="isSavingOrder()"
+          [attr.aria-busy]="isSavingOrder()"
+          (click)="saveAisleOrder()">
+          @if (isSavingOrder()) {
+            <pantry-spinner [announce]="false" size="xs" color="white" />
+          }
+          <span>{{ 'STORES.AISLE_ORDER.SAVE' | transloco }}</span>
+        </button>
+      </div>
+    }
+  </div>
+</p-dialog>

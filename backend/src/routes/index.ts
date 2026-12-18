@@ -13,6 +13,7 @@ import ingredientItems from './ingredient-items.routes.ts';
 import ingredients from './ingredients.routes.ts';
 import locations from './locations.routes.ts';
 import mealPlans from './meal-plans.routes.ts';
+import media from './media.routes.ts';
 import recipes from './recipes.routes.ts';
 import shoppingList from './shopping-list.routes.ts';
 import stores from './stores.routes.ts';
@@ -22,6 +23,7 @@ import { kitchenRoutes } from './kitchen.routes.ts';
 import { apiTokenRoutes } from './api-tokens.routes.ts';
 import { mcpRoutes } from './mcp.routes.ts';
 import { aiRoutes } from './ai.routes.ts';
+import { notificationRoutes } from './notifications.routes.ts';
 
 const api = new Hono();
 const v1 = new Hono();
@@ -32,6 +34,7 @@ v1.route('/kitchens', kitchenRoutes);
 v1.route('/tokens', apiTokenRoutes);
 v1.route('/mcp', mcpRoutes);
 v1.route('/ai', aiRoutes);
+v1.route('/notifications', notificationRoutes);
 v1.route('/', authRoutes); // Exposes /me/profile, /me/password, /me/sessions under /v1/me/*
 
 // Domain route modules
@@ -45,6 +48,7 @@ v1.route('/locations', locations);
 v1.route('/meal-plans', mealPlans);
 v1.route('/shopping-list', shoppingList);
 v1.route('/stores', stores);
+v1.route('/media', media);
 
 // Mount /v1 sub-router onto /api/v1
 api.route('/v1', v1);

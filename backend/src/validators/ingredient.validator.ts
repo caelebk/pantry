@@ -1,8 +1,46 @@
 import {
   CreateIngredientDTO,
+  ShelfLifeInputDTO,
   UpdateIngredientDTO,
 } from '../models/data-models/ingredient.model.ts';
 import { isNonEmptyString, isPositiveNumber, isValidUUID } from '../utils/validators.ts';
+
+function isValidOptionalPositiveNumber(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isValidOptionalPositiveInteger(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
+export function isValidShelfLivesInput(shelfLives: unknown): shelfLives is ShelfLifeInputDTO[] {
+  if (shelfLives === undefined) return true;
+  if (!Array.isArray(shelfLives)) return false;
+
+  const seenLocations = new Set<number>();
+  for (const entry of shelfLives) {
+    if (!entry || typeof entry !== 'object') return false;
+    const { locationId, shelfLifeDays } = entry as {
+      locationId?: unknown;
+      shelfLifeDays?: unknown;
+    };
+    if (typeof locationId !== 'number' || !Number.isInteger(locationId) || locationId <= 0) {
+      return false;
+    }
+    if (
+      typeof shelfLifeDays !== 'number' || !Number.isInteger(shelfLifeDays) || shelfLifeDays <= 0
+    ) {
+      return false;
+    }
+    if (seenLocations.has(locationId)) {
+      return false;
+    }
+    seenLocations.add(locationId);
+  }
+  return true;
+}
 
 /**
  * Validate Create Ingredient (using IngredientDTO for now)
@@ -15,6 +53,10 @@ export function isValidCreateIngredientDTO(data: Partial<CreateIngredientDTO>): 
     return false;
   }
   if (data.defaultUnitId === undefined || !isPositiveNumber(data.defaultUnitId)) return false;
+
+  if (!isValidOptionalPositiveNumber(data.parLevelQuantity)) return false;
+  if (!isValidOptionalPositiveInteger(data.parLevelUnitId)) return false;
+  if (!isValidShelfLivesInput(data.shelfLives)) return false;
 
   return true;
 }
@@ -35,6 +77,10 @@ export function isValidUpdateIngredientDTO(data: Partial<UpdateIngredientDTO>): 
     return false;
   }
   if (data.defaultUnitId !== undefined && !isPositiveNumber(data.defaultUnitId)) return false;
+
+  if (!isValidOptionalPositiveNumber(data.parLevelQuantity)) return false;
+  if (!isValidOptionalPositiveInteger(data.parLevelUnitId)) return false;
+  if (!isValidShelfLivesInput(data.shelfLives)) return false;
 
   return true;
 }

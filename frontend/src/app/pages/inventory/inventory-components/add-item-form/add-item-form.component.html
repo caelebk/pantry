@@ -200,6 +200,13 @@
             [placeholder]="'addItemForm.notesPlaceholder' | transloco"
             class="w-full"></textarea>
         </pantry-form-field>
+        <pantry-form-field [label]="'addItemForm.photo' | transloco" forId="add-photo">
+          <pantry-photo-picker
+            [photoId]="addItemForm.controls.photoId.value"
+            [photoUrl]="addItemForm.controls.photoUrl.value"
+            (photoChange)="onPhotoChange($event)"
+            [label]="'addItemForm.photo' | transloco" />
+        </pantry-form-field>
       </div>
     </div>
 

@@ -27,6 +27,7 @@ export interface ShoppingListItemRow {
   updated_by_username?: string | null;
   updated_by_full_name?: string | null;
   ingredient_name?: string | null;
+  ingredient_group_id?: number | string | null;
   ingredient_group_name?: string | null;
   ingredient_category_name?: string | null;
   ingredient_unit_short_name?: string | null;
@@ -260,6 +261,10 @@ export class ShoppingListBackendService {
     return {
       id: row.id,
       ingredientId: row.ingredient_id || undefined,
+      ingredientGroupId: row.ingredient_group_id !== null && row.ingredient_group_id !== undefined
+        ? String(row.ingredient_group_id)
+        : undefined,
+      ingredientGroupName: row.ingredient_group_name || undefined,
       name: row.ingredient_name || row.name,
       category: row.ingredient_category_name || row.ingredient_group_name || row.category,
       quantity: row.quantity,
@@ -290,7 +295,7 @@ export class ShoppingListBackendService {
   }
 
   private selectSql(predicate: string): string {
-    return `SELECT sli.*, i.name AS ingredient_name, ig.name AS ingredient_group_name,
+    return `SELECT sli.*, i.name AS ingredient_name, ig.id AS ingredient_group_id, ig.name AS ingredient_group_name,
       ic.name AS ingredient_category_name, u.short_name AS ingredient_unit_short_name,
       s.name AS canonical_store_name,
       u_c.username AS created_by_username, p_c.full_name AS created_by_full_name,

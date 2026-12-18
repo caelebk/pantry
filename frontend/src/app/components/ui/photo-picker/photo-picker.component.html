@@ -1,0 +1,133 @@
+<div class="pantry-photo-picker space-y-2.5" *transloco="let t">
+  <input
+    #fileInput
+    type="file"
+    [accept]="accept()"
+    [disabled]="disabled() || isBusy()"
+    (change)="onFileSelected($event)"
+    class="sr-only"
+    [attr.aria-label]="label() || t('photoPicker.choosePhoto')" />
+
+  @if (allowCamera()) {
+    <input
+      #cameraInput
+      type="file"
+      [accept]="accept()"
+      capture="environment"
+      [disabled]="disabled() || isBusy()"
+      (change)="onFileSelected($event)"
+      class="sr-only"
+      [attr.aria-label]="t('photoPicker.takePhoto')" />
+  }
+
+  @if (hasPhoto() || uploading()) {
+    <div
+      class="pantry-photo-picker__surface flex flex-col sm:flex-row sm:items-center gap-4 p-3 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-100/80 dark:bg-surface-800/60">
+      <div
+        class="relative w-full sm:w-28 h-40 sm:h-28 rounded-xl overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-900">
+        @if (uploading()) {
+          <div class="flex h-full w-full items-center justify-center">
+            <pantry-spinner size="sm" [label]="t('photoPicker.uploading')" layout="stacked" />
+          </div>
+        } @else if (effectivePreviewUrl(); as previewUrl) {
+          <pantry-auth-image [src]="previewUrl" [alt]="label() || t('photoPicker.previewAlt')" />
+        }
+      </div>
+
+      <div class="flex flex-col gap-2.5 min-w-0 flex-1">
+        @if (hint()) {
+          <p class="type-meta text-surface-600 dark:text-surface-300">{{ hint() }}</p>
+        } @else {
+          <p class="type-meta text-surface-600 dark:text-surface-300">
+            {{ t('photoPicker.formatsHint') }}
+          </p>
+        }
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="btn-secondary"
+            [disabled]="disabled() || isBusy()"
+            (click)="triggerFileSelect()"
+            [attr.aria-label]="t('photoPicker.replacePhotoAria')">
+            <i class="pi pi-refresh text-xs" aria-hidden="true"></i>
+            <span>{{ t('photoPicker.replacePhoto') }}</span>
+          </button>
+
+          @if (allowCamera()) {
+            <button
+              type="button"
+              class="btn-secondary sm:hidden"
+              [disabled]="disabled() || isBusy()"
+              (click)="triggerCameraCapture()"
+              [attr.aria-label]="t('photoPicker.takePhotoAria')">
+              <i class="pi pi-camera text-xs" aria-hidden="true"></i>
+              <span>{{ t('photoPicker.takePhoto') }}</span>
+            </button>
+          }
+
+          <button
+            type="button"
+            class="btn-danger"
+            [disabled]="disabled() || isBusy()"
+            (click)="removePhoto()"
+            [attr.aria-label]="t('photoPicker.removePhotoAria')">
+            @if (removing()) {
+              <pantry-spinner [announce]="false" size="xs" color="surface" />
+            } @else {
+              <i class="pi pi-trash text-xs" aria-hidden="true"></i>
+            }
+            <span>{{ t('photoPicker.removePhoto') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <div
+      class="pantry-photo-picker__empty flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-dashed border-surface-300 dark:border-surface-600 bg-surface-100/50 dark:bg-surface-800/40">
+      <div class="flex items-center gap-3 min-w-0">
+        <div
+          class="w-[42px] h-[42px] rounded-xl bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-surface-500 dark:text-surface-400 flex items-center justify-center shrink-0"
+          aria-hidden="true">
+          <i class="pi pi-image text-base"></i>
+        </div>
+        <div class="min-w-0">
+          <p class="type-label text-surface-700 dark:text-surface-200">
+            {{ t('photoPicker.emptyTitle') }}
+          </p>
+          <p class="type-meta text-surface-500 dark:text-surface-400">
+            {{ hint() || t('photoPicker.formatsHint') }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="disabled() || isBusy()"
+          (click)="triggerFileSelect()"
+          [attr.aria-label]="t('photoPicker.choosePhotoAria')">
+          <i class="pi pi-upload text-xs" aria-hidden="true"></i>
+          <span>{{ t('photoPicker.choosePhoto') }}</span>
+        </button>
+
+        @if (allowCamera()) {
+          <button
+            type="button"
+            class="btn-secondary sm:hidden"
+            [disabled]="disabled() || isBusy()"
+            (click)="triggerCameraCapture()"
+            [attr.aria-label]="t('photoPicker.takePhotoAria')">
+            <i class="pi pi-camera text-xs" aria-hidden="true"></i>
+            <span>{{ t('photoPicker.takePhoto') }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+
+  @if (errorMessage(); as error) {
+    <pantry-alert variant="danger">{{ error }}</pantry-alert>
+  }
+</div>

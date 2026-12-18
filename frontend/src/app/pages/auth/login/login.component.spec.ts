@@ -88,16 +88,16 @@ describe('LoginComponent', () => {
     expect(component.showPassword()).toBe(true);
   });
 
-  it('should not render a forgot password control (no reset flow exists)', () => {
+  it('should render a link to the forgot password page', () => {
     const fixture = TestBed.createComponent(LoginComponent);
     fixture.detectChanges();
-    const buttons = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    const links = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a'),
     );
-    expect(buttons.some((button) => /forgot/i.test(button.textContent ?? ''))).toBe(false);
-    expect(buttons.some((button) => button.textContent?.includes('auth.forgotPassword'))).toBe(
-      false,
+    const forgotLink = links.find((link) =>
+      link.getAttribute('href')?.includes('/auth/forgot-password'),
     );
+    expect(forgotLink).toBeTruthy();
   });
 
   it('should focus the first invalid input when submitting an invalid form', async () => {

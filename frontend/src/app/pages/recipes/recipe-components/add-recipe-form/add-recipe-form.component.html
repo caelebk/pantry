@@ -73,6 +73,23 @@
     </div>
   }
 
+  <!-- Imported Recipe Draft Notice -->
+  @if (importedDraftSource(); as draftSource) {
+    <div class="w-full max-w-3xl">
+      <pantry-alert
+        variant="info"
+        [title]="'RECIPE_IMPORT.IMPORTED_BANNER_TITLE' | transloco"
+        [dismissible]="true"
+        (dismissed)="dismissImportedDraftBanner()">
+        @if (draftSource.sourceUrl) {
+          {{ 'RECIPE_IMPORT.IMPORTED_BANNER_URL' | transloco: { source: draftSource.sourceUrl } }}
+        } @else {
+          {{ 'RECIPE_IMPORT.IMPORTED_BANNER_PHOTO' | transloco }}
+        }
+      </pantry-alert>
+    </div>
+  }
+
   @if (isLoadingRecipe()) {
     <div
       class="w-full max-w-3xl flex flex-col gap-6"
@@ -123,6 +140,19 @@
               name="description"
               [placeholder]="'addRecipeForm.descriptionExample' | transloco"
               class="w-full"></textarea>
+          </pantry-form-field>
+
+          <!-- Photo -->
+          <pantry-form-field
+            [label]="'addRecipeForm.photoLabel' | transloco"
+            forId="recipe-photo"
+            [badge]="'addRecipeForm.optional' | transloco">
+            <pantry-photo-picker
+              [(photoId)]="photoId"
+              [(photoUrl)]="photoUrl"
+              [disabled]="isSubmitting"
+              [label]="'addRecipeForm.photoLabel' | transloco"
+              [hint]="'addRecipeForm.photoHint' | transloco" />
           </pantry-form-field>
 
           <!-- Difficulty -->
@@ -207,6 +237,56 @@
             </button>
           </div>
         </div>
+
+        @if (unmatchedImportedIngredients().length > 0) {
+          <div class="mt-3">
+            <pantry-alert
+              variant="info"
+              [title]="'RECIPE_IMPORT.UNMATCHED_ALERT_TITLE' | transloco"
+              [dismissible]="true"
+              [dismissLabel]="'RECIPE_IMPORT.DISMISS_ALL_SUGGESTIONS' | transloco"
+              (dismissed)="dismissAllUnmatchedIngredients()">
+              <p class="text-surface-600 dark:text-surface-300 mb-2">
+                {{ 'RECIPE_IMPORT.UNMATCHED_ALERT_HINT' | transloco }}
+              </p>
+              <ul class="space-y-1.5">
+                @for (item of unmatchedImportedIngredients(); track item.id) {
+                  <li class="flex flex-wrap items-center justify-between gap-2 py-1">
+                    <div class="min-w-0">
+                      <span class="type-label text-surface-900 dark:text-white">
+                        {{ item.suggestedName }}
+                      </span>
+                      @if (item.rawText && item.rawText !== item.suggestedName) {
+                        <span class="type-meta text-surface-500 dark:text-surface-400 ml-1.5">
+                          ({{ item.rawText }})
+                        </span>
+                      }
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        class="btn-secondary"
+                        (click)="openQuickCreateForImported(item)">
+                        <i class="pi pi-plus-circle text-xs" aria-hidden="true"></i>
+                        <span>{{ 'RECIPE_IMPORT.QUICK_CREATE_ACTION' | transloco }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-icon-sm"
+                        (click)="dismissUnmatchedIngredient(item.id)"
+                        [attr.aria-label]="
+                          'RECIPE_IMPORT.DISMISS_SUGGESTION'
+                            | transloco: { name: item.suggestedName }
+                        ">
+                        <i class="pi pi-times text-xs" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </pantry-alert>
+          </div>
+        }
 
         <div class="divide-y divide-surface-200/70 dark:divide-surface-700/60 mt-1">
           @for (row of recipeIngredients; track row.id; let i = $index) {

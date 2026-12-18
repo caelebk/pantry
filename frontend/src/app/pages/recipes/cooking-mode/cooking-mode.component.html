@@ -1,0 +1,445 @@
+<div class="page-layout">
+  <div
+    class="sr-only"
+    data-testid="timer-live-region"
+    role="alert"
+    aria-live="assertive"
+    aria-atomic="true">
+    {{ liveAnnouncement() }}
+  </div>
+
+  @if (isLoading()) {
+    <pantry-card padding="lg">
+      <div class="py-12 flex items-center justify-center">
+        <pantry-spinner size="lg" layout="stacked" [label]="'COOKING_MODE.LOADING' | transloco" />
+      </div>
+    </pantry-card>
+  } @else if (loadFailed()) {
+    <header class="page-header">
+      <div class="min-w-0">
+        <a routerLink="/recipes" class="btn-ghost mb-2">
+          <i class="pi pi-arrow-left" aria-hidden="true"></i>
+          <span>{{ 'COOKING_MODE.BACK_TO_RECIPES' | transloco }}</span>
+        </a>
+      </div>
+    </header>
+    <pantry-card>
+      <div class="space-y-4">
+        <pantry-alert variant="danger" [title]="'COOKING_MODE.LOAD_ERROR_TITLE' | transloco">
+          {{ 'COOKING_MODE.LOAD_ERROR_DESCRIPTION' | transloco }}
+        </pantry-alert>
+        <div>
+          <button type="button" class="btn-primary" (click)="retryLoad()">
+            <i class="pi pi-refresh" aria-hidden="true"></i>
+            <span>{{ 'COOKING_MODE.RETRY' | transloco }}</span>
+          </button>
+        </div>
+      </div>
+    </pantry-card>
+  } @else if (notFound() || !recipe()) {
+    <header class="page-header">
+      <div class="min-w-0">
+        <a routerLink="/recipes" class="btn-ghost mb-2">
+          <i class="pi pi-arrow-left" aria-hidden="true"></i>
+          <span>{{ 'COOKING_MODE.BACK_TO_RECIPES' | transloco }}</span>
+        </a>
+      </div>
+    </header>
+    <pantry-empty-state
+      icon="pi pi-exclamation-triangle"
+      [title]="'COOKING_MODE.NOT_FOUND_TITLE' | transloco"
+      [description]="'COOKING_MODE.NOT_FOUND_DESCRIPTION' | transloco"
+      [actionText]="'COOKING_MODE.BACK_TO_RECIPES' | transloco"
+      actionIcon="pi pi-arrow-left"
+      (actionClick)="goBackToRecipes()" />
+  } @else {
+    @let currentRecipe = recipe()!;
+
+    <!-- Top Navigation & Hands-Free Controls Bar -->
+    <header class="page-header">
+      <div class="min-w-0">
+        <a [routerLink]="['/recipes', currentRecipe.id]" class="btn-ghost mb-2">
+          <i class="pi pi-arrow-left" aria-hidden="true"></i>
+          <span>{{ 'COOKING_MODE.BACK_TO_RECIPE' | transloco }}</span>
+        </a>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h1 class="type-page-title text-surface-900 dark:text-white break-words">
+            {{ currentRecipe.name }}
+          </h1>
+          <pantry-badge variant="neutral" size="sm" icon="pi pi-clock">
+            {{ 'COOKING_MODE.TITLE_BADGE' | transloco }}
+          </pantry-badge>
+        </div>
+      </div>
+
+      <div class="page-header__actions shrink-0">
+        <button
+          type="button"
+          data-testid="wake-lock-toggle"
+          class="btn-secondary"
+          [class.wake-lock-active]="wakeLockService.isActive()"
+          [disabled]="!wakeLockService.isSupported()"
+          [attr.aria-pressed]="wakeLockService.isActive()"
+          [attr.aria-label]="'COOKING_MODE.WAKE_LOCK_ARIA' | transloco"
+          (click)="toggleWakeLock()">
+          <i
+            class="pi"
+            [class.pi-sun]="wakeLockService.isSupported() && wakeLockService.isActive()"
+            [class.pi-moon]="wakeLockService.isSupported() && !wakeLockService.isActive()"
+            [class.pi-eye-slash]="!wakeLockService.isSupported()"
+            aria-hidden="true"></i>
+          <span>
+            @if (!wakeLockService.isSupported()) {
+              {{ 'COOKING_MODE.WAKE_LOCK_UNSUPPORTED' | transloco }}
+            } @else if (wakeLockService.isActive()) {
+              {{ 'COOKING_MODE.WAKE_LOCK_ON' | transloco }}
+            } @else {
+              {{ 'COOKING_MODE.WAKE_LOCK_OFF' | transloco }}
+            }
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Serving Scaler Bar -->
+    <pantry-card padding="sm">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="type-label text-surface-700 dark:text-surface-200">
+            {{ 'COOKING_MODE.SERVINGS_LABEL' | transloco }}
+          </span>
+          @if (scaledServings(); as count) {
+            <pantry-badge variant="neutral" size="md">
+              {{
+                (count === 1 ? 'COOKING_MODE.SCALED_SERVINGS_ONE' : 'COOKING_MODE.SCALED_SERVINGS')
+                  | transloco: { count }
+              }}
+            </pantry-badge>
+          }
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <pantry-segmented-control
+            [options]="presetOptions()"
+            [value]="selectedPreset()"
+            (valueChange)="onPresetSelected($event)"
+            [ariaLabel]="'COOKING_MODE.SCALER_PRESETS_ARIA' | transloco" />
+
+          <div class="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="scaler-decrease"
+              class="btn-icon"
+              [disabled]="multiplier() <= minMultiplier"
+              [attr.aria-label]="'COOKING_MODE.DECREASE_SERVINGS' | transloco"
+              (click)="adjustMultiplier(-multiplierStep)">
+              <i class="pi pi-minus text-xs" aria-hidden="true"></i>
+            </button>
+
+            <span
+              class="type-label tabular-nums min-w-[3.25rem] text-center text-surface-900 dark:text-white">
+              {{ 'COOKING_MODE.MULTIPLIER_VALUE' | transloco: { multiplier: multiplier() } }}
+            </span>
+
+            <button
+              type="button"
+              data-testid="scaler-increase"
+              class="btn-icon"
+              [disabled]="multiplier() >= maxMultiplier"
+              [attr.aria-label]="'COOKING_MODE.INCREASE_SERVINGS' | transloco"
+              (click)="adjustMultiplier(multiplierStep)">
+              <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </pantry-card>
+
+    <!-- Finished Timer Alert Banner(s) -->
+    @if (finishedAlerts().length > 0) {
+      <div class="space-y-2">
+        @for (alert of finishedAlerts(); track alert.id) {
+          <pantry-alert
+            data-testid="timer-finished-alert"
+            variant="warning"
+            [dismissible]="true"
+            [title]="'COOKING_MODE.TIMER_FINISHED_TITLE' | transloco"
+            [dismissLabel]="'COOKING_MODE.TIMER_DISMISS' | transloco"
+            (dismissed)="dismissFinishedAlert(alert.id)">
+            {{
+              'COOKING_MODE.TIMER_FINISHED_MESSAGE'
+                | transloco: { label: alert.label, step: alert.stepNumber }
+            }}
+          </pantry-alert>
+        }
+      </div>
+    }
+
+    <!-- Collapsible Ingredients Prep Panel -->
+    <section aria-labelledby="cooking-ingredients-heading">
+      <pantry-card padding="md">
+        <button
+          type="button"
+          data-testid="ingredients-toggle"
+          class="w-full min-h-[48px] flex items-center justify-between gap-3 text-left rounded-xl px-1 -mx-1 hover:bg-surface-100/70 dark:hover:bg-surface-700/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 cursor-pointer"
+          [attr.aria-expanded]="ingredientsExpanded()"
+          aria-controls="cooking-ingredients-panel"
+          [attr.aria-label]="'COOKING_MODE.INGREDIENTS_TOGGLE_ARIA' | transloco"
+          (click)="toggleIngredientsPanel()">
+          <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h2
+              id="cooking-ingredients-heading"
+              class="type-section-title text-surface-900 dark:text-white">
+              {{ 'COOKING_MODE.INGREDIENTS_TITLE' | transloco }}
+            </h2>
+            <pantry-badge variant="neutral" size="sm">
+              @if (checkedIngredientsCount() > 0 && ingredients().length > 0) {
+                {{
+                  'COOKING_MODE.INGREDIENTS_CHECKED_SUMMARY'
+                    | transloco: { checked: checkedIngredientsCount(), total: ingredients().length }
+                }}
+              } @else {
+                {{
+                  (ingredients().length === 1
+                    ? 'COOKING_MODE.INGREDIENTS_COUNT_ONE'
+                    : 'COOKING_MODE.INGREDIENTS_COUNT'
+                  ) | transloco: { count: ingredients().length }
+                }}
+              }
+            </pantry-badge>
+          </div>
+
+          <i
+            class="pi text-surface-500 dark:text-surface-400 shrink-0 transition-transform duration-[180ms] motion-reduce:transition-none"
+            [class.pi-chevron-up]="ingredientsExpanded()"
+            [class.pi-chevron-down]="!ingredientsExpanded()"
+            aria-hidden="true"></i>
+        </button>
+
+        @if (ingredientsExpanded()) {
+          <div
+            id="cooking-ingredients-panel"
+            data-testid="ingredients-panel"
+            class="pt-3 mt-3 border-t border-surface-200/80 dark:border-surface-700/70">
+            @if (ingredients().length === 0) {
+              <p class="type-body text-surface-500 dark:text-surface-400">
+                {{ 'COOKING_MODE.NO_INGREDIENTS' | transloco }}
+              </p>
+            } @else {
+              <ul class="divide-y divide-surface-200/70 dark:divide-surface-700/60">
+                @for (ing of ingredients(); track ingredientRowKey(ing, $index); let i = $index) {
+                  @let rowKey = ingredientRowKey(ing, i);
+                  @let checked = isIngredientChecked(rowKey);
+                  <li>
+                    <label
+                      class="flex items-center gap-3 min-h-[48px] px-2 py-1.5 -mx-2 rounded-xl cursor-pointer hover:bg-surface-100/70 dark:hover:bg-surface-700/40 transition-colors">
+                      <p-checkbox
+                        [binary]="true"
+                        [ngModel]="checked"
+                        (onChange)="toggleIngredient(rowKey)"
+                        [ariaLabel]="
+                          (checked
+                            ? 'COOKING_MODE.MARK_INGREDIENT_UNPREPPED'
+                            : 'COOKING_MODE.MARK_INGREDIENT_PREPPED'
+                          ) | transloco: { name: getIngredientName(ing) }
+                        " />
+
+                      <span class="type-body flex-1 min-w-0 break-words">
+                        <span
+                          class="tabular-nums font-semibold mr-1.5"
+                          [class.text-surface-700]="!checked"
+                          [class.dark:text-surface-200]="!checked"
+                          [class.line-through]="checked"
+                          [class.text-surface-500]="checked"
+                          [class.dark:text-surface-400]="checked">
+                          {{ getScaledIngredientAmount(ing) }}
+                        </span>
+                        <span
+                          class="font-medium"
+                          [class.text-surface-900]="!checked"
+                          [class.dark:text-white]="!checked"
+                          [class.line-through]="checked"
+                          [class.text-surface-500]="checked"
+                          [class.dark:text-surface-400]="checked">
+                          {{ getIngredientName(ing) }}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </pantry-card>
+    </section>
+
+    <!-- Steps Progress Bar -->
+    <section aria-labelledby="cooking-steps-heading" class="space-y-4">
+      <pantry-card padding="sm">
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <h2
+                id="cooking-steps-heading"
+                class="type-section-title text-surface-900 dark:text-white">
+                {{ 'COOKING_MODE.STEPS_TITLE' | transloco }}
+              </h2>
+              <span class="type-label tabular-nums text-surface-600 dark:text-surface-300">
+                {{
+                  'COOKING_MODE.STEPS_PROGRESS'
+                    | transloco: { completed: completedStepsCount(), total: steps().length }
+                }}
+              </span>
+            </div>
+
+            @if (hasProgress()) {
+              <button type="button" class="btn-ghost" (click)="clearProgress()">
+                <i class="pi pi-undo text-xs" aria-hidden="true"></i>
+                <span>{{ 'COOKING_MODE.CLEAR_PROGRESS' | transloco }}</span>
+              </button>
+            }
+          </div>
+
+          <div
+            class="progress-track h-2.5"
+            role="progressbar"
+            [attr.aria-valuenow]="completedStepsCount()"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="steps().length"
+            [attr.aria-label]="'COOKING_MODE.STEPS_PROGRESS_ARIA' | transloco">
+            <div
+              class="cooking-progress-fill h-full rounded-full transition-[width] duration-[220ms] ease-out motion-reduce:transition-none"
+              [style.width.%]="progressPercent()"></div>
+          </div>
+        </div>
+      </pantry-card>
+
+      @if (steps().length === 0) {
+        <pantry-empty-state
+          icon="pi pi-list-check"
+          [title]="'COOKING_MODE.NO_STEPS_TITLE' | transloco"
+          [description]="'COOKING_MODE.NO_STEPS_DESCRIPTION' | transloco" />
+      } @else {
+        <ol class="space-y-4">
+          @for (step of steps(); track step.stepNumber; let i = $index) {
+            @let stepDone = isStepChecked(i);
+            @let stepTimers = timersByStep().get(i) ?? [];
+            <li
+              pantryCard
+              [variant]="stepDone ? 'sub' : 'glass'"
+              padding="md"
+              data-testid="step-card"
+              class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <label
+                  data-testid="step-checkbox-label"
+                  class="inline-flex items-center gap-3 min-h-[48px] px-2 -ml-2 rounded-xl cursor-pointer select-none hover:bg-surface-100/70 dark:hover:bg-surface-700/40 transition-colors">
+                  <p-checkbox
+                    [binary]="true"
+                    [ngModel]="stepDone"
+                    (onChange)="toggleStep(i)"
+                    [ariaLabel]="
+                      (stepDone
+                        ? 'COOKING_MODE.MARK_STEP_INCOMPLETE'
+                        : 'COOKING_MODE.MARK_STEP_COMPLETE'
+                      ) | transloco: { number: i + 1 }
+                    " />
+                  <span class="type-section-title tabular-nums text-surface-900 dark:text-white">
+                    {{ 'COOKING_MODE.STEP_NUMBER' | transloco: { number: i + 1 } }}
+                  </span>
+                </label>
+
+                @if (stepDone) {
+                  <pantry-badge variant="neutral" size="sm" icon="pi pi-check">
+                    {{ 'COOKING_MODE.STEP_DONE' | transloco }}
+                  </pantry-badge>
+                }
+              </div>
+
+              <p
+                class="text-base sm:text-lg leading-relaxed max-w-[65ch] whitespace-pre-line transition-colors"
+                [class.text-surface-900]="!stepDone"
+                [class.dark:text-white]="!stepDone"
+                [class.line-through]="stepDone"
+                [class.text-surface-500]="stepDone"
+                [class.dark:text-surface-400]="stepDone">
+                {{ step.instructionText }}
+              </p>
+
+              @if (stepTimers.length > 0) {
+                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                  @for (timer of stepTimers; track timer.id) {
+                    <div class="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="step-timer-btn"
+                        class="timer-chip min-h-[48px]"
+                        [class.timer-chip--running]="timer.status === 'running'"
+                        [class.timer-chip--paused]="timer.status === 'paused'"
+                        [class.timer-chip--finished]="timer.status === 'finished'"
+                        [attr.aria-label]="timerAriaLabel(timer)"
+                        (click)="onTimerChipClick(timer.id)">
+                        <i
+                          class="pi text-sm"
+                          [class.pi-clock]="timer.status === 'idle'"
+                          [class.pi-pause]="timer.status === 'running'"
+                          [class.pi-play]="timer.status === 'paused'"
+                          [class.pi-bell]="timer.status === 'finished'"
+                          aria-hidden="true"></i>
+                        <span class="type-label">{{ timer.label }}</span>
+                        <span class="type-label tabular-nums font-semibold">
+                          {{ formatClock(timer.remainingSeconds) }}
+                        </span>
+                      </button>
+
+                      @if (timer.status !== 'idle') {
+                        <button
+                          type="button"
+                          data-testid="step-timer-reset"
+                          class="timer-reset-btn min-h-[48px] min-w-[48px]"
+                          [attr.aria-label]="
+                            'COOKING_MODE.TIMER_RESET' | transloco: { label: timer.label }
+                          "
+                          (click)="resetTimer(timer.id)">
+                          <i class="pi pi-refresh text-sm" aria-hidden="true"></i>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      }
+    </section>
+
+    <!-- Final CTA Footer -->
+    <pantry-card padding="md">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="space-y-1">
+          <p class="type-section-title text-surface-900 dark:text-white">
+            {{ currentRecipe.name }}
+          </p>
+          <p class="type-body tabular-nums text-surface-600 dark:text-surface-300">
+            {{
+              'COOKING_MODE.STEPS_PROGRESS'
+                | transloco: { completed: completedStepsCount(), total: steps().length }
+            }}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          data-testid="finish-cooking-btn"
+          class="btn-primary w-full sm:w-auto"
+          (click)="finishAndMarkCooked()">
+          <i class="pi pi-check-circle" aria-hidden="true"></i>
+          <span>{{ 'COOKING_MODE.FINISH_AND_COOK' | transloco }}</span>
+        </button>
+      </div>
+    </pantry-card>
+  }
+</div>
