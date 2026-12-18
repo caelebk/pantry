@@ -5,43 +5,6 @@
     </div>
   </header>
 
-  <section aria-labelledby="inventory-guide">
-    <h2 id="inventory-guide" class="type-section-title select-none">{{ t('help') }}</h2>
-    <div class="grid grid-cols-2 items-start lg:flex lg:items-start gap-3 lg:gap-2 mt-4">
-      @for (level of ['category', 'group', 'ingredient', 'item']; track level; let index = $index) {
-        <div class="glass-card rounded-xl p-3 sm:p-4 pb-1.5 sm:pb-2 min-w-0 lg:flex-1">
-          <p class="type-label text-surface-900 dark:text-white break-words">
-            <span class="text-surface-400 mr-1.5" aria-hidden="true">{{ index + 1 }}.</span
-            >{{ t(level) }}
-          </p>
-          <p class="type-meta text-surface-600 dark:text-surface-300 mt-1 break-words">
-            {{ t(level + 'Example') }}
-          </p>
-          <details class="mt-1">
-            <summary
-              [attr.aria-label]="t('explainTermFor', { term: t(level) })"
-              class="inventory-guide-toggle min-h-[42px] inline-flex items-center gap-1.5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden type-meta font-medium text-surface-700 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white focus-visible:text-surface-900 dark:focus-visible:text-white rounded-lg px-1 -mx-1 focus-visible:outline-2 focus-visible:outline-primary-500">
-              <span>{{ t('explainTerm') }}</span>
-              <i
-                class="inventory-guide-toggle__caret pi pi-angle-down shrink-0"
-                aria-hidden="true"></i>
-            </summary>
-            <p class="type-meta text-surface-600 dark:text-surface-300 pb-2 break-words">
-              {{ t(level + 'Help') }}
-            </p>
-          </details>
-        </div>
-        @if (index < 3) {
-          <div
-            class="hidden lg:flex items-center justify-center shrink-0 text-surface-400 dark:text-surface-500 px-1 lg:mt-8"
-            aria-hidden="true">
-            <i class="pi pi-arrow-right text-sm"></i>
-          </div>
-        }
-      }
-    </div>
-  </section>
-
   @if (isLoading()) {
     <div role="status" [attr.aria-label]="t('loading')">
       <pantry-skeleton variant="card" height="200px" />
@@ -308,5 +271,65 @@
         <i class="pi pi-arrow-right text-surface-400 shrink-0 ml-auto" aria-hidden="true"></i>
       </a>
     </nav>
+  </section>
+
+  <section aria-labelledby="inventory-guide">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="inventory-guide" class="type-section-title select-none">{{ t('help') }}</h2>
+      <button
+        type="button"
+        class="btn-secondary"
+        [attr.aria-expanded]="guideOpen()"
+        aria-controls="inventory-guide-panel"
+        (click)="guideOpen.set(!guideOpen())">
+        <span>{{ t(guideOpen() ? 'hideGuide' : 'showGuide') }}</span>
+        <i
+          class="pi text-xs"
+          [class.pi-chevron-down]="!guideOpen()"
+          [class.pi-chevron-up]="guideOpen()"
+          aria-hidden="true"></i>
+      </button>
+    </div>
+    @if (guideOpen()) {
+      <div
+        id="inventory-guide-panel"
+        class="grid grid-cols-2 items-start lg:flex lg:items-start gap-3 lg:gap-2 mt-4">
+        @for (
+          level of ['category', 'group', 'ingredient', 'item'];
+          track level;
+          let index = $index
+        ) {
+          <div class="glass-card rounded-xl p-3 sm:p-4 pb-1.5 sm:pb-2 min-w-0 lg:flex-1">
+            <p class="type-label text-surface-900 dark:text-white break-words">
+              <span class="text-surface-400 mr-1.5" aria-hidden="true">{{ index + 1 }}.</span
+              >{{ t(level) }}
+            </p>
+            <p class="type-meta text-surface-600 dark:text-surface-300 mt-1 break-words">
+              {{ t(level + 'Example') }}
+            </p>
+            <details class="mt-1">
+              <summary
+                [attr.aria-label]="t('explainTermFor', { term: t(level) })"
+                class="inventory-guide-toggle min-h-[42px] inline-flex items-center gap-1.5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden type-meta font-medium text-surface-700 dark:text-surface-300 hover:text-surface-900 dark:hover:text-white focus-visible:text-surface-900 dark:focus-visible:text-white rounded-lg px-1 -mx-1 focus-visible:outline-2 focus-visible:outline-primary-500">
+                <span>{{ t('explainTerm') }}</span>
+                <i
+                  class="inventory-guide-toggle__caret pi pi-angle-down shrink-0"
+                  aria-hidden="true"></i>
+              </summary>
+              <p class="type-meta text-surface-600 dark:text-surface-300 pb-2 break-words">
+                {{ t(level + 'Help') }}
+              </p>
+            </details>
+          </div>
+          @if (index < 3) {
+            <div
+              class="hidden lg:flex items-center justify-center shrink-0 text-surface-400 dark:text-surface-500 px-1 lg:mt-8"
+              aria-hidden="true">
+              <i class="pi pi-arrow-right text-sm"></i>
+            </div>
+          }
+        }
+      </div>
+    }
   </section>
 </div>

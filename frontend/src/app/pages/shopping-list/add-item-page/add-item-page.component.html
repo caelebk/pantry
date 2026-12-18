@@ -271,7 +271,17 @@
       </div>
 
       <div
-        class="flex justify-end gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-800/80">
+        class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-800/80">
+        @if (editingId()) {
+          <button
+            type="button"
+            (click)="deleteItem()"
+            [disabled]="isSaving() || isDeleting()"
+            class="btn-danger mr-auto">
+            <i class="pi pi-trash text-xs" aria-hidden="true"></i>
+            <span>{{ 'shoppingList.actions.delete' | transloco }}</span>
+          </button>
+        }
         <button type="button" (click)="goBack()" class="btn-secondary">
           {{ 'shoppingList.form.cancel' | transloco }}
         </button>

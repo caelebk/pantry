@@ -112,29 +112,24 @@
 
     @if (stockKnown() && totalPlannedCount() > 0 && weekIncludesUpcoming()) {
       @if (missingMealsCount() > 0) {
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="type-label text-surface-600 dark:text-surface-300">
-            {{
-              'mealPlanner.footer.missingSummary'
-                | transloco
-                  : {
-                      ingredients:
-                        (missingItemsCount() === 1
-                          ? 'mealPlanner.footer.ingredientCountOne'
-                          : 'mealPlanner.footer.ingredientCountOther'
-                        ) | transloco: { count: missingItemsCount() },
-                      meals:
-                        (missingMealsCount() === 1
-                          ? 'mealPlanner.weekly.mealCountOne'
-                          : 'mealPlanner.weekly.mealCountOther'
-                        ) | transloco: { count: missingMealsCount() },
-                    }
-            }}
-          </p>
-          <button type="button" class="btn-secondary" (click)="syncAllMissingToShoppingList()">
-            {{ 'mealPlanner.footer.addToShoppingList' | transloco }}
-          </button>
-        </div>
+        <p class="type-label text-surface-600 dark:text-surface-300">
+          {{
+            'mealPlanner.footer.missingSummary'
+              | transloco
+                : {
+                    ingredients:
+                      (missingItemsCount() === 1
+                        ? 'mealPlanner.footer.ingredientCountOne'
+                        : 'mealPlanner.footer.ingredientCountOther'
+                      ) | transloco: { count: missingItemsCount() },
+                    meals:
+                      (missingMealsCount() === 1
+                        ? 'mealPlanner.weekly.mealCountOne'
+                        : 'mealPlanner.weekly.mealCountOther'
+                      ) | transloco: { count: missingMealsCount() },
+                  }
+          }}
+        </p>
       } @else {
         <p class="type-meta text-surface-500 dark:text-surface-400">
           {{ 'mealPlanner.footer.allInStock' | transloco }}

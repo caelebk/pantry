@@ -1,9 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
 import { MediaService } from '../../../services/media.service';
+import { ConfirmDialogService } from '../confirm-dialog/confirm-dialog.service';
 import { AuthImageComponent } from './auth-image.component';
 import { PhotoPickerComponent } from './photo-picker.component';
 
@@ -60,6 +62,8 @@ describe('AuthImageComponent', () => {
     expect(img).not.toBeNull();
     expect(img.getAttribute('src')).toBe('blob:http://localhost/photo-abc');
     expect(img.getAttribute('alt')).toBe('Pasta dish');
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(img.getAttribute('decoding')).toBe('async');
   });
 
   it('shows fallback placeholder when authenticated fetch errors', () => {
@@ -84,11 +88,18 @@ describe('PhotoPickerComponent', () => {
     getObjectUrl: ReturnType<typeof vi.fn>;
   };
 
+  let mockConfirmDialog: {
+    confirm: ReturnType<typeof vi.fn>;
+  };
+
   beforeEach(async () => {
     mockMediaService = {
       uploadPhoto: vi.fn(),
       deletePhoto: vi.fn(() => of(undefined)),
       getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)),
+    };
+    mockConfirmDialog = {
+      confirm: vi.fn(() => Promise.resolve(true)),
     };
 
     await TestBed.configureTestingModule({
@@ -100,7 +111,11 @@ describe('PhotoPickerComponent', () => {
           preloadLangs: true,
         }),
       ],
-      providers: [{ provide: MediaService, useValue: mockMediaService }],
+      providers: [
+        provideNoopAnimations(),
+        { provide: MediaService, useValue: mockMediaService },
+        { provide: ConfirmDialogService, useValue: mockConfirmDialog },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PhotoPickerComponent);
@@ -171,7 +186,7 @@ describe('PhotoPickerComponent', () => {
     expect(fixture.nativeElement.querySelector('button.btn-danger')).not.toBeNull();
   });
 
-  it('clears photo on remove and deletes newly uploaded unlinked asset', () => {
+  it('confirms before removing photo and deletes newly uploaded unlinked asset when accepted', async () => {
     mockMediaService.uploadPhoto.mockReturnValue(
       of({
         id: 'media-new',
@@ -190,12 +205,36 @@ describe('PhotoPickerComponent', () => {
     fileInput.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
+    mockConfirmDialog.confirm.mockResolvedValueOnce(false);
     const removeBtn = fixture.nativeElement.querySelector('button.btn-danger') as HTMLButtonElement;
     removeBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.photoId()).toBe('media-new');
+    expect(mockMediaService.deletePhoto).not.toHaveBeenCalled();
+
+    mockConfirmDialog.confirm.mockResolvedValueOnce(true);
+    removeBtn.click();
+    await fixture.whenStable();
     fixture.detectChanges();
 
     expect(component.photoId()).toBeNull();
     expect(component.photoUrl()).toBeNull();
     expect(mockMediaService.deletePhoto).toHaveBeenCalledWith('media-new');
+  });
+
+  it('opens the image lightbox when clicking the photo preview', () => {
+    component.photoUrl.set('/api/v1/media/media-1');
+    fixture.detectChanges();
+
+    const previewButton = fixture.nativeElement.querySelector(
+      'button.cursor-zoom-in',
+    ) as HTMLButtonElement;
+    expect(previewButton).not.toBeNull();
+    previewButton.click();
+    fixture.detectChanges();
+
+    expect(component.lightboxVisible()).toBe(true);
   });
 });

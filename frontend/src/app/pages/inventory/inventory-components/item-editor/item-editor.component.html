@@ -117,7 +117,7 @@
           #expirationDateField
           forId="expirationDate"
           [label]="t('itemEditor.expiry')"
-          [required]="true"
+          [badge]="t('itemEditor.optional')"
           [error]="fieldError('expirationDate', 'expiryError')">
           <p-datepicker
             inputId="expirationDate"

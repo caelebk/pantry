@@ -12,6 +12,7 @@ import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { MediaService } from '@services/media.service';
 import { ToastService } from '@services/toast.service';
+import { ConfirmDialogService } from '@ui';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
@@ -27,6 +28,7 @@ describe('EditItemPageComponent', () => {
   let mockUnitService: jasmine.SpyObj<UnitService>;
   let mockToastService: jasmine.SpyObj<ToastService>;
   let mockRouter: jasmine.SpyObj<Router>;
+  let mockConfirmDialog: { confirm: ReturnType<typeof vi.fn> };
 
   const mockUnit1 = { id: 1, name: 'Gram', shortName: 'g', type: UnitType.Weight, toBaseFactor: 1 };
   const mockUnit2 = {
@@ -54,7 +56,12 @@ describe('EditItemPageComponent', () => {
 
   beforeEach(async () => {
     mockQueryParams = {};
-    mockItemService = jasmine.createSpyObj('ItemService', ['getItemById', 'updateItem']);
+    mockItemService = jasmine.createSpyObj('ItemService', [
+      'getItemById',
+      'updateItem',
+      'removeIngredientItem',
+    ]);
+    mockConfirmDialog = { confirm: vi.fn().mockResolvedValue(true) };
     mockIngredientService = jasmine.createSpyObj('IngredientService', [
       'getIngredients',
       'createIngredient',
@@ -88,6 +95,7 @@ describe('EditItemPageComponent', () => {
     mockLocationService.getLocations.and.returnValue(of([{ id: 1, name: 'Pantry' }]));
     mockUnitService.getUnits.and.returnValue(of([mockUnit1, mockUnit2]));
     mockItemService.updateItem.and.returnValue(of(mockItemDTO as unknown as Item));
+    mockItemService.removeIngredientItem.and.returnValue(of(undefined));
 
     await TestBed.configureTestingModule({
       imports: [
@@ -107,6 +115,7 @@ describe('EditItemPageComponent', () => {
         { provide: LocationService, useValue: mockLocationService },
         { provide: UnitService, useValue: mockUnitService },
         { provide: ToastService, useValue: mockToastService },
+        { provide: ConfirmDialogService, useValue: mockConfirmDialog },
         { provide: Router, useValue: mockRouter },
         {
           provide: MediaService,
@@ -254,5 +263,47 @@ describe('EditItemPageComponent', () => {
     expect(mockItemService.updateItem).toHaveBeenCalledWith(
       jasmine.objectContaining({ photoId: null }),
     );
+  });
+
+  it('deletes the item after confirmation, shows a success toast, and navigates back', async () => {
+    const deleteBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '.page-header button.btn-danger',
+    ) as HTMLButtonElement | null;
+    expect(deleteBtn).not.toBeNull();
+
+    mockQueryParams['returnTo'] = '/inventory/ingredients/ing-1';
+    deleteBtn!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockConfirmDialog.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ destructive: true }),
+    );
+    expect(mockItemService.removeIngredientItem).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'item-100', name: 'Whole Wheat Flour' }),
+    );
+    expect(mockToastService.showSuccess).toHaveBeenCalled();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/ingredients/ing-1']);
+  });
+
+  it('does not delete the item when confirmation is cancelled', async () => {
+    mockConfirmDialog.confirm.mockResolvedValueOnce(false);
+    await component.onDelete();
+
+    expect(mockItemService.removeIngredientItem).not.toHaveBeenCalled();
+    expect(component.isDeleting()).toBeFalse();
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  it('shows an error and resets deleting state if item deletion fails', async () => {
+    mockItemService.removeIngredientItem.and.returnValue(
+      throwError(() => new Error('delete failed')),
+    );
+    await component.onDelete();
+
+    expect(component.isDeleting()).toBeFalse();
+    expect(component.submitError()).toBeTruthy();
+    expect(mockToastService.showError).toHaveBeenCalled();
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
   });
 });

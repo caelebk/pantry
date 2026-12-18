@@ -248,16 +248,18 @@ describe('MealPlannerComponent', () => {
       return { fixture, el: fixture.nativeElement as HTMLElement };
     };
 
-    it('shows the meal count and the shopping list footer when ingredients are missing', () => {
+    it('shows the meal count, missing summary footer, and single Sync to shopping list action', () => {
       const { el } = render();
       expect(el.querySelector('h1')?.textContent).toContain('Meal planner');
       expect(el.textContent).toContain('2 meals planned');
       expect(el.textContent).toContain('1 ingredient missing across 1 meal');
-      expect(el.textContent).toContain('Add to shopping list');
-      el.querySelectorAll('button').forEach((button) => {
-        if (button.textContent?.includes('Add to shopping list')) button.click();
-      });
-      expect(mockMealPlannerService.addAllMissingToShoppingList).toHaveBeenCalledTimes(1);
+      expect(el.textContent).not.toContain('Add to shopping list');
+      const syncButtons = Array.from(el.querySelectorAll('button')).filter(
+        (b) =>
+          b.textContent?.includes('Sync to shopping list') ||
+          b.textContent?.includes('Add to shopping list'),
+      );
+      expect(syncButtons).toHaveLength(1);
     });
 
     it('shows a quiet in-stock line when nothing is missing', () => {

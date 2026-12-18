@@ -139,7 +139,7 @@
       #expirationDateField
       [label]="'addItemForm.expirationDate' | transloco"
       forId="add-expirationDate"
-      [required]="true"
+      [badge]="'itemEditor.optional' | transloco"
       [error]="fieldError('expirationDate', 'expiryError')">
       <p-datepicker
         inputId="add-expirationDate"

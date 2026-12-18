@@ -30,7 +30,19 @@
             <pantry-spinner size="sm" [label]="t('photoPicker.uploading')" layout="stacked" />
           </div>
         } @else if (effectivePreviewUrl(); as previewUrl) {
-          <pantry-auth-image [src]="previewUrl" [alt]="label() || t('photoPicker.previewAlt')" />
+          <button
+            type="button"
+            (click)="openLightbox($event)"
+            class="group relative block h-full w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
+            [attr.aria-label]="t('photoPicker.viewPhotoAria')">
+            <pantry-auth-image [src]="previewUrl" [alt]="label() || t('photoPicker.previewAlt')" />
+            <span
+              class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-950/0 group-hover:bg-surface-950/30 transition-colors"
+              aria-hidden="true">
+              <i
+                class="pi pi-search-plus text-white text-sm opacity-0 group-hover:opacity-100 transition-opacity"></i>
+            </span>
+          </button>
         }
       </div>
 
@@ -130,4 +142,10 @@
   @if (errorMessage(); as error) {
     <pantry-alert variant="danger">{{ error }}</pantry-alert>
   }
+
+  <pantry-image-lightbox
+    [(visible)]="lightboxVisible"
+    [src]="effectivePreviewUrl()"
+    [title]="label() || t('photoPicker.previewAlt')"
+    [alt]="label() || t('photoPicker.previewAlt')" />
 </div>

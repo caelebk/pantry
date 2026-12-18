@@ -66,7 +66,7 @@ describe('Home recipe metadata', () => {
             en: {
               home: {
                 cookSpotlight: {
-                  title: 'Recipes Available',
+                  title: 'Recipes available',
                   useItUpHint: 'Top picks prioritize ingredients expiring soon',
                 },
                 recipe: {

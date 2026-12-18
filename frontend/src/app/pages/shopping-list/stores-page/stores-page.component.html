@@ -43,7 +43,10 @@
         <span>{{ 'stores.yourStores' | transloco }}</span>
       </h2>
       <pantry-badge variant="neutral" size="sm">
-        {{ stores().length }} {{ stores().length === 1 ? 'store' : 'stores' }}
+        {{
+          (stores().length === 1 ? 'stores.storeCountOne' : 'stores.storeCountOther')
+            | transloco: { count: stores().length }
+        }}
       </pantry-badge>
     </div>
 

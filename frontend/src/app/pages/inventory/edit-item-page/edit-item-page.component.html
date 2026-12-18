@@ -6,7 +6,7 @@
           type="button"
           class="btn-ghost hover:!bg-transparent mb-2"
           (click)="onCancel()"
-          [disabled]="isSubmitting()"
+          [disabled]="isSubmitting() || isDeleting()"
           [attr.aria-label]="t('itemEditor.back')">
           <i class="pi pi-arrow-left" aria-hidden="true"></i>
           <span>{{ t('nav.back') }}</span>
@@ -18,6 +18,22 @@
           {{ t('itemEditor.editSubtitle') }}
         </p>
       </div>
+      @if (!isLoading() && !loadFailed()) {
+        <div class="page-header__actions">
+          <button
+            type="button"
+            class="btn-danger"
+            [disabled]="isSubmitting() || isDeleting()"
+            (click)="onDelete()">
+            @if (isDeleting()) {
+              <pantry-spinner [announce]="false" size="xs" color="surface" />
+            } @else {
+              <i class="pi pi-trash text-sm" aria-hidden="true"></i>
+            }
+            <span>{{ t('shoppingList.actions.delete') }}</span>
+          </button>
+        </div>
+      }
     </header>
     @if (isLoading()) {
       <pantry-skeleton variant="card" height="480px" />
@@ -36,7 +52,7 @@
         [ingredients]="ingredients()"
         [units]="units()"
         [locations]="locations()"
-        [submitting]="isSubmitting()"
+        [submitting]="isSubmitting() || isDeleting()"
         [error]="submitError()"
         [editing]="true"
         (save)="onSubmit()"

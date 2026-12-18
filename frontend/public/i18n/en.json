@@ -76,7 +76,7 @@
       "recipes": "available"
     },
     "locations": {
-      "title": "Storage Locations",
+      "title": "Storage locations",
       "fridge": "Refrigerator",
       "pantry": "Pantry Cabinet",
       "freezer": "Freezer",
@@ -86,7 +86,7 @@
       "noDistribution": "No location distribution available"
     },
     "cookSpotlight": {
-      "title": "Recipes Available",
+      "title": "Recipes available",
       "cookBtn": "View Recipe",
       "noRecipes": "No fully-matched recipes yet. Add more ingredients.",
       "useItUpHint": "Top picks prioritize ingredients expiring soon"
@@ -161,12 +161,12 @@
       "recipes": "recipes"
     },
     "expiredItems": {
-      "title": "Expired Items",
+      "title": "Expired items",
       "moreItems": "more expired items",
       "moreItems_one": "more expired item"
     },
     "expiringSoonItems": {
-      "title": "Expiring Soon",
+      "title": "Expiring soon",
       "moreItems": "more items",
       "moreItems_one": "more item"
     },
@@ -807,6 +807,11 @@
     "expirationDate": "Expiration date",
     "presetShort": "+{{count}}d",
     "presetLabel": "Add {{count}} days",
+    "noLocation": "No location",
+    "expandDetails": "Show details for {{name}}",
+    "collapseDetails": "Hide details for {{name}}",
+    "updatingBadge": "Merging",
+    "creatingBadge": "New entry",
     "confirm": "Confirm restock ({{updated}} updated, {{created}} new)",
     "toasts": {
       "selectOne": "Select at least one item to restock.",
@@ -1132,7 +1137,10 @@
       "manageStores": "Stores",
       "more": "More actions",
       "restock": "Restock",
-      "delete": "Delete"
+      "delete": "Delete",
+      "quickAddPlaceholder": "Quick add item (e.g. Milk, Eggs)...",
+      "quickAddAria": "Quick add item name",
+      "quickAddSubmit": "Add"
     },
     "table": {
       "uncategorized": "Uncategorized"
@@ -1175,6 +1183,9 @@
       "ingredientGroup": "Ingredient group",
       "defaultUnit": "Default unit",
       "createAndSelect": "Create and select",
+      "deleteConfirmTitle": "Delete shopping item?",
+      "deleteConfirmMessage": "Remove \"{{name}}\" from your shopping list?",
+      "deleteError": "Unable to delete shopping item.",
       "errors": {
         "loadItem": "Shopping item could not be loaded.",
         "ingredientRequired": "Ingredient name, group, and default unit are required.",
@@ -1199,6 +1210,8 @@
       "addedMissing": "Added {{count}} missing ingredient(s) to shopping list",
       "addManyFailed": "Failed to add items to shopping list on server.",
       "removed": "Removed \"{{name}}\" from shopping list",
+      "checkedOff": "Moved \"{{name}}\" to cart",
+      "undo": "Undo",
       "cleared": "Cleared {{count}} completed item(s)",
       "nothingToRestock": "No checked items to restock",
       "restocked": "Restocked {{count}} item(s) directly into your pantry inventory!",
@@ -1214,7 +1227,10 @@
     "row": {
       "markBought": "Mark {{name}} as bought",
       "markNotBought": "Move {{name}} back to the list",
-      "forRecipe": "For {{name}}"
+      "forRecipe": "For {{name}}",
+      "decreaseQty": "Decrease quantity of {{name}}",
+      "increaseQty": "Increase quantity of {{name}}",
+      "removeItem": "Remove {{name}} from shopping list"
     },
     "cart": {
       "title": "In cart",
@@ -1239,6 +1255,8 @@
     "storeNamePlaceholder": "Enter store name (e.g. Trader Joe's, Costco...)",
     "addStoreBtn": "Add Store",
     "yourStores": "Your Stores",
+    "storeCountOne": "{{count}} store",
+    "storeCountOther": "{{count}} stores",
     "noStoresTitle": "No stores added yet",
     "noStoresDesc": "Add your first store above to organize your shopping trips.",
     "archivedBadge": "Archived",
@@ -1321,6 +1339,8 @@
     "allStock": "All batches",
     "locations": "Stock by location",
     "help": "How inventory is organized",
+    "showGuide": "Show guide",
+    "hideGuide": "Hide guide",
     "explainTerm": "Explain this term",
     "explainTermFor": "Explain this term: {{term}}",
     "category": "Ingredient Category",
@@ -1750,6 +1770,10 @@
     "replacePhotoAria": "Replace current photo",
     "removePhoto": "Remove",
     "removePhotoAria": "Remove current photo",
+    "removeConfirmTitle": "Remove photo?",
+    "removeConfirmMessage": "This will remove the attached photo from this item.",
+    "viewPhotoAria": "View full-size photo",
+    "viewItemPhotoAria": "View photo of {{name}}",
     "uploading": "Uploading photo…",
     "previewAlt": "Selected photo preview",
     "formatsHint": "JPEG, PNG, or WebP up to 5 MB",

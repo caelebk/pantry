@@ -17,6 +17,7 @@ import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
+  ConfirmDialogService,
   EmptyStateComponent,
   FormFieldComponent,
   SkeletonComponent,
@@ -58,14 +59,17 @@ export class EditItemPageComponent implements OnInit {
   private readonly locationService = inject(LocationService);
   private readonly unitService = inject(UnitService);
   private readonly toastService = inject(ToastService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
   private previousIngredientName: string | null = null;
   public quickCreateError = signal<string | null>(null);
 
   public itemId = signal<string | null>(null);
+  public loadedItem = signal<Item | null>(null);
   public isLoading = signal<boolean>(true);
   public loadFailed = signal<boolean>(false);
   public isSubmitting = signal<boolean>(false);
+  public isDeleting = signal<boolean>(false);
   public submitError = signal<string | null>(null);
 
   public ingredients = signal<Ingredient[]>([]);
@@ -154,6 +158,7 @@ export class EditItemPageComponent implements OnInit {
         } else if (itemId && this.isLoading()) {
           this.itemService.getItemById(itemId).subscribe({
             next: (item) => {
+              this.loadedItem.set(item);
               const matchedIngredient = ings.find((ing) => ing.id === item.ingredientId) || null;
 
               this.editItemForm.patchValue({
@@ -200,7 +205,7 @@ export class EditItemPageComponent implements OnInit {
   }
 
   openQuickCreateIngredient(): void {
-    if (this.isSubmitting()) return;
+    if (this.isSubmitting() || this.isDeleting()) return;
     this.quickCreateError.set(null);
     this.newIngredientName.set(this.editItemForm.controls.name.value || '');
     this.newIngredientGroup.set(null);
@@ -248,7 +253,7 @@ export class EditItemPageComponent implements OnInit {
   }
 
   onSubmit(): void {
-    if (this.isSubmitting()) return;
+    if (this.isSubmitting() || this.isDeleting()) return;
     if (this.editItemForm.invalid) {
       this.editItemForm.markAllAsTouched();
       this.submitError.set(this.transloco.translate('itemEditor.requiredError'));
@@ -285,7 +290,39 @@ export class EditItemPageComponent implements OnInit {
   }
 
   onCancel(): void {
-    if (this.isSubmitting()) return;
+    if (this.isSubmitting() || this.isDeleting()) return;
     this.router.navigate([this.returnTo ?? '/inventory/items']);
+  }
+
+  async onDelete(): Promise<void> {
+    const item = this.loadedItem();
+    if (!item || this.isSubmitting() || this.isDeleting()) return;
+
+    this.isDeleting.set(true);
+    const confirmed = await this.confirmDialog.confirm({
+      title: this.transloco.translate('ingredientDetail.deleteItem', { name: item.name }),
+      message: this.transloco.translate('ingredientDetail.deleteConfirm', { name: item.name }),
+      acceptLabel: this.transloco.translate('shoppingList.actions.delete'),
+      destructive: true,
+    });
+    if (!confirmed) {
+      this.isDeleting.set(false);
+      return;
+    }
+
+    this.submitError.set(null);
+    this.itemService.removeIngredientItem(item).subscribe({
+      next: () => {
+        this.toastService.showSuccess(this.transloco.translate('ingredientDetail.deleteSuccess'));
+        this.router.navigate([this.returnTo ?? '/inventory/items']);
+      },
+      error: (err) => {
+        console.error('Error deleting item:', err);
+        this.isDeleting.set(false);
+        const message = this.transloco.translate('ingredientDetail.deleteError');
+        this.submitError.set(message);
+        this.toastService.showError(message);
+      },
+    });
   }
 }

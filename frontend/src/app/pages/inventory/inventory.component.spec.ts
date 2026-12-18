@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { ActivatedRoute, Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
 import { Item } from '@models/items.model';
@@ -113,8 +113,7 @@ describe('InventoryComponent', () => {
           useValue: { showSuccess: () => undefined, showError: () => undefined },
         },
 
-        { provide: ActivatedRoute, useValue: { queryParams: of({}) } },
-        { provide: Router, useValue: { navigate: jasmine.createSpy('navigate') } },
+        provideRouter([]),
         {
           provide: AuthService,
           useValue: { activeKitchen: jasmine.createSpy().and.returnValue('kitchen-1') },
@@ -439,5 +438,74 @@ describe('InventoryComponent', () => {
     ) as HTMLImageElement;
     expect(thumb).not.toBeNull();
     expect(thumb.getAttribute('src')).toBe('blob:mock:/api/v1/media/item-photo-7');
+  });
+
+  it('opens the image lightbox when clicking a photo thumbnail without triggering row edit', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate');
+    mockItemService.getItems.and.returnValue(
+      of([
+        {
+          ...mockItem1,
+          photoId: 'item-photo-7',
+          photoUrl: '/api/v1/media/item-photo-7',
+        },
+      ]),
+    );
+    component.retryLoad();
+    fixture.detectChanges();
+
+    const tablePhotoBtn = fixture.nativeElement.querySelector(
+      'tbody tr button.cursor-zoom-in',
+    ) as HTMLButtonElement;
+    const mobilePhotoBtn = fixture.nativeElement.querySelector(
+      'ul.md\\:hidden li button.cursor-zoom-in',
+    ) as HTMLButtonElement;
+
+    expect(tablePhotoBtn).not.toBeNull();
+    expect(mobilePhotoBtn).not.toBeNull();
+
+    tablePhotoBtn.click();
+    fixture.detectChanges();
+
+    expect(component.lightboxVisible()).toBeTrue();
+    expect(component.lightboxSrc()).toBe('/api/v1/media/item-photo-7');
+    expect(component.lightboxTitle()).toBe('Milk');
+    expect(component.lightboxCaption()).toBe('Fridge · 2 L');
+    expect(navSpy).not.toHaveBeenCalled();
+
+    component.lightboxVisible.set(false);
+    mobilePhotoBtn.click();
+    fixture.detectChanges();
+
+    expect(component.lightboxVisible()).toBeTrue();
+    expect(navSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders mobile stacked cards with 42px touch targets and removes dead add-item dialog', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('pantry-add-item-form')).toBeNull();
+
+    const tableWrapper = root.querySelector('table')?.parentElement;
+    expect(tableWrapper?.classList.contains('hidden')).toBe(true);
+    expect(tableWrapper?.classList.contains('md:block')).toBe(true);
+
+    const mobileCards = root.querySelectorAll('ul.md\\:hidden > li');
+    expect(mobileCards.length).toBe(3);
+
+    const firstCard = mobileCards[0] as HTMLElement;
+    const editLink = firstCard.querySelector('a.btn-icon') as HTMLAnchorElement;
+    const deleteBtn = firstCard.querySelector('button.btn-icon') as HTMLButtonElement;
+    expect(editLink).not.toBeNull();
+    expect(editLink.getAttribute('href')).toBe(
+      `/inventory/items/${component.displayedItems[0].id}/edit`,
+    );
+    expect(deleteBtn).not.toBeNull();
+  });
+
+  it('applies locationId query param to selectedLocationId filter', async () => {
+    await TestBed.inject(Router).navigate([], { queryParams: { locationId: '1' } });
+    fixture.detectChanges();
+    expect(component.selectedLocationId).toBe(1);
   });
 });

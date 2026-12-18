@@ -1,4 +1,4 @@
-<div class="page-layout">
+<div class="page-layout page-layout--form">
   <header class="page-header">
     <div class="min-w-0">
       <button type="button" (click)="goBack()" class="btn-ghost mb-2">
@@ -43,7 +43,7 @@
       tabindex="-1"
       role="region"
       aria-labelledby="recipe-validation-title"
-      class="w-full max-w-3xl rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
+      class="w-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
       <pantry-alert variant="danger">
         <h2 id="recipe-validation-title" class="font-semibold">
           {{ 'addRecipeForm.validationSummary' | transloco }}
@@ -66,7 +66,7 @@
 
   <!-- Server / Network Error Callout Banner -->
   @if (serverErrorBanner) {
-    <div class="w-full max-w-3xl">
+    <div class="w-full">
       <pantry-alert variant="danger" [title]="'addRecipeForm.serverErrorTitle' | transloco">
         {{ serverErrorBanner }}
       </pantry-alert>
@@ -75,7 +75,7 @@
 
   <!-- Imported Recipe Draft Notice -->
   @if (importedDraftSource(); as draftSource) {
-    <div class="w-full max-w-3xl">
+    <div class="w-full">
       <pantry-alert
         variant="info"
         [title]="'RECIPE_IMPORT.IMPORTED_BANNER_TITLE' | transloco"
@@ -92,7 +92,7 @@
 
   @if (isLoadingRecipe()) {
     <div
-      class="w-full max-w-3xl flex flex-col gap-6"
+      class="w-full flex flex-col gap-6"
       aria-busy="true"
       [attr.aria-label]="'addRecipeForm.loading' | transloco">
       <pantry-skeleton variant="card" height="280px"></pantry-skeleton>
@@ -102,7 +102,7 @@
     <form
       novalidate
       (submit)="$event.preventDefault(); submitForm()"
-      class="w-full max-w-3xl flex flex-col gap-6">
+      class="w-full flex flex-col gap-6">
       <!-- 1. Basics -->
       <pantry-card class="block">
         <div class="space-y-4">

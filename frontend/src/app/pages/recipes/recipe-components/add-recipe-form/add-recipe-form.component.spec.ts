@@ -616,4 +616,18 @@ describe('AddRecipeFormComponent', () => {
       draftFixture.destroy();
     });
   });
+
+  it('aligns header actions with the form measure and renders optional badges neutrally', () => {
+    const root = fixture.nativeElement.querySelector('.page-layout') as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.classList.contains('page-layout--form')).toBeTrue();
+
+    const headerActions = root?.querySelector('.page-header .page-header__actions');
+    expect(headerActions).toBeTruthy();
+
+    const optionalBadge = root?.querySelector('pantry-form-field pantry-badge');
+    expect(optionalBadge).toBeTruthy();
+    expect(optionalBadge?.textContent?.trim()).toBe('Optional');
+    expect(optionalBadge?.innerHTML).not.toContain('bg-primary-500/10');
+  });
 });

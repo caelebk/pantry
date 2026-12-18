@@ -692,4 +692,36 @@ describe('RestockReviewPageComponent', () => {
     expect(mockItemService.addItem).toHaveBeenCalledTimes(1);
     expect(mockShoppingListService.removeItem).not.toHaveBeenCalled();
   });
+
+  it('renders compact scannable rows collapsed by default and toggles merge/unit details via expandedIds', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    // Collapsed by default: at-a-glance info visible, advanced controls hidden
+    expect(root.textContent).toContain('Whole Milk');
+    expect(root.textContent).toContain('3 pcs');
+    expect(root.textContent).toContain('Fridge');
+    expect(root.querySelector('#restock-details-shop-1')).toBeNull();
+
+    const toggleBtn = root.querySelector(
+      'button[aria-controls="restock-details-shop-1"]',
+    ) as HTMLButtonElement | null;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn?.getAttribute('aria-expanded')).toBe('false');
+
+    toggleBtn!.click();
+    fixture.detectChanges();
+
+    expect(component.isExpanded('shop-1')).toBeTrue();
+    expect(toggleBtn?.getAttribute('aria-expanded')).toBe('true');
+    const details = root.querySelector('#restock-details-shop-1');
+    expect(details).not.toBeNull();
+    expect(details?.textContent).toContain('Update existing stock');
+    expect(details?.textContent).toContain('Locked to ingredient unit');
+
+    toggleBtn!.click();
+    fixture.detectChanges();
+    expect(component.isExpanded('shop-1')).toBeFalse();
+    expect(root.querySelector('#restock-details-shop-1')).toBeNull();
+  });
 });

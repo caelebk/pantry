@@ -10,7 +10,13 @@ import { SpinnerComponent } from '../spinner/spinner.component';
   host: { class: 'block h-full w-full' },
   template: `
     @if (blobUrl(); as resolvedUrl) {
-      <img [src]="resolvedUrl" [alt]="alt()" [class]="imgClass()" (error)="onImageError()" />
+      <img
+        [src]="resolvedUrl"
+        [alt]="alt()"
+        [class]="imgClass()"
+        loading="lazy"
+        decoding="async"
+        (error)="onImageError()" />
     } @else if (isLoading()) {
       <div
         class="flex h-full w-full items-center justify-center bg-surface-100 dark:bg-surface-800">

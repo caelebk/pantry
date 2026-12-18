@@ -412,4 +412,41 @@ describe('AddItemPageComponent', () => {
       'Remember barcode (049000006346) for this ingredient',
     );
   });
+
+  it('allows submitting without an expirationDate for non-perishable staples and shows neutral optional badges', () => {
+    createComponent();
+    component.addItemForm.patchValue({
+      name: 'Sea Salt',
+      ingredient: mockIngredient,
+      location: { id: 1, name: 'Pantry' },
+      quantity: 1,
+      unit: mockUnit,
+      purchaseDate: new Date(),
+      expirationDate: null,
+    });
+    fixture.detectChanges();
+
+    expect(component.addItemForm.valid).toBeTrue();
+    const expiryLabel = fixture.nativeElement.querySelector('#expirationDate-label');
+    expect(expiryLabel?.textContent).not.toContain('*');
+
+    const optionalBadges = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        'pantry-form-field pantry-badge span',
+      ) as NodeListOf<HTMLElement>,
+    );
+    expect(optionalBadges.length).toBeGreaterThanOrEqual(2);
+    for (const badge of optionalBadges) {
+      expect(badge.className).not.toContain('bg-primary-500/10');
+      expect(badge.className).toContain('bg-surface-100');
+    }
+
+    component.onSubmit();
+    expect(mockItemService.addItem).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        name: 'Sea Salt',
+        expirationDate: undefined,
+      }),
+    );
+  });
 });

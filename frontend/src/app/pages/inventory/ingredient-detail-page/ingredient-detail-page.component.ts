@@ -29,6 +29,7 @@ import {
   CardComponent,
   ConfirmDialogService,
   EmptyStateComponent,
+  ImageLightboxComponent,
   SkeletonComponent,
 } from '@ui';
 import { mapItemDTOToItem } from '@utility/itemUtility/ItemMapper';
@@ -49,6 +50,7 @@ import { AuthService } from '../../../core/services/auth.service';
     EmptyStateComponent,
     SkeletonComponent,
     AuthImageComponent,
+    ImageLightboxComponent,
   ],
   templateUrl: './ingredient-detail-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +75,10 @@ export class IngredientDetailPageComponent {
 
   readonly deletingId = signal<string | null>(null);
   readonly deleteError = signal(false);
+  readonly lightboxVisible = signal(false);
+  readonly lightboxSrc = signal<string | null>(null);
+  readonly lightboxTitle = signal('');
+  readonly lightboxCaption = signal<string | null>(null);
   readonly ingredient = signal<Ingredient | null>(null);
   readonly items = signal<IngredientItem[]>([]);
   readonly state = signal<'loading' | 'ready' | 'error' | 'not-found' | 'no-kitchen'>('loading');
@@ -166,6 +172,18 @@ export class IngredientDetailPageComponent {
         this.deletion?.unsubscribe();
       });
     });
+  }
+
+  openItemPhoto(event: Event, item: IngredientItem): void {
+    event.stopPropagation();
+    const url = item.photoUrl || (item.photoId ? `/api/v1/media/${item.photoId}` : null);
+    if (!url) return;
+    this.lightboxSrc.set(url);
+    this.lightboxTitle.set(item.name);
+    this.lightboxCaption.set(
+      `${item.location.name} · ${item.quantity} ${item.unit.shortName || item.unit.name}`,
+    );
+    this.lightboxVisible.set(true);
   }
 
   retry(): void {

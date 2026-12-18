@@ -9,6 +9,7 @@ import {
   input,
 } from '@angular/core';
 import { NgControl } from '@angular/forms';
+import { BadgeComponent } from '../badge/badge.component';
 
 let nextFieldId = 0;
 
@@ -27,7 +28,7 @@ let nextFieldId = 0;
   selector: 'pantry-form-field',
   standalone: true,
   host: { class: 'block', '[class.pantry-field--icon]': '!!icon()' },
-  imports: [CommonModule],
+  imports: [CommonModule, BadgeComponent],
   template: `
     <div class="space-y-1.5 w-full">
       @if (label() || badge()) {
@@ -45,10 +46,7 @@ let nextFieldId = 0;
             </label>
           }
           @if (badge()) {
-            <span
-              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs font-medium bg-primary-500/10 text-primary-600 dark:text-primary-400 border border-primary-500/20">
-              {{ badge() }}
-            </span>
+            <pantry-badge variant="neutral" size="sm" class="shrink-0">{{ badge() }}</pantry-badge>
           }
         </div>
       }

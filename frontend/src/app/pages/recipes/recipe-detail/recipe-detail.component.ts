@@ -26,6 +26,7 @@ import {
   CardSurfaceDirective,
   ConfirmDialogService,
   EmptyStateComponent,
+  ImageLightboxComponent,
   SkeletonComponent,
   SpinnerComponent,
 } from '@ui';
@@ -57,6 +58,7 @@ import { CookRecipeDialogComponent } from '../recipe-components/cook-recipe-dial
     CardSurfaceDirective,
     SkeletonComponent,
     AuthImageComponent,
+    ImageLightboxComponent,
     CookRecipeDialogComponent,
   ],
   templateUrl: './recipe-detail.component.html',
@@ -90,6 +92,7 @@ export class RecipeDetailComponent implements OnInit {
   isLoadingSubstitutions = false;
 
   readonly cookDialogVisible = signal<boolean>(false);
+  readonly lightboxVisible = signal<boolean>(false);
   private pendingOpenCook = false;
 
   readonly checkedIngredients = signal<Set<string>>(new Set());
@@ -354,6 +357,12 @@ export class RecipeDetailComponent implements OnInit {
     if (this.recipe.photoUrl) return this.recipe.photoUrl;
     if (this.recipe.photoId) return `/api/v1/media/${this.recipe.photoId}`;
     return null;
+  }
+
+  openHeroPhoto(event: Event): void {
+    event.stopPropagation();
+    if (!this.resolvedPhotoUrl) return;
+    this.lightboxVisible.set(true);
   }
 
   goBack(): void {
