@@ -34,7 +34,6 @@ import {
   CardSurfaceDirective,
   ConfirmDialogService,
   EmptyStateComponent,
-  FormFieldComponent,
   SkeletonComponent,
 } from '@ui';
 import {
@@ -87,7 +86,6 @@ const compareByName = (a: ShoppingItem, b: ShoppingItem): number => a.name.local
     BadgeComponent,
     CardSurfaceDirective,
     EmptyStateComponent,
-    FormFieldComponent,
     SkeletonComponent,
   ],
   templateUrl: './shopping-list.component.html',

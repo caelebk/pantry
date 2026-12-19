@@ -1,89 +1,135 @@
-<div class="page-layout shopping-page">
-  <div class="w-full max-w-3xl mx-auto flex flex-col gap-6" [class.pb-28]="cartItems().length > 0">
-    <header class="page-header">
-      <div>
-        <h1 class="type-page-title text-surface-900 dark:text-white">
-          {{ 'shoppingList.title' | transloco }}
-        </h1>
-      </div>
+<div
+  class="page-layout shopping-page"
+  [class.pb-28]="cartItems().length > 0"
+  [class.lg:pb-0]="cartItems().length > 0">
+  <header class="page-header">
+    <div>
+      <h1 class="type-page-title text-surface-900 dark:text-white">
+        {{ 'shoppingList.title' | transloco }}
+      </h1>
+    </div>
 
-      <div class="page-header__actions">
-        <div class="hidden md:flex items-center gap-3">
-          <button type="button" (click)="goToStoreManagement()" class="btn-secondary">
-            <i class="pi pi-map-marker text-sm" aria-hidden="true"></i>
-            <span>{{ 'shoppingList.actions.manageStores' | transloco }}</span>
-          </button>
+    <div class="page-header__actions">
+      <div class="hidden md:flex items-center gap-3">
+        <button type="button" (click)="goToStoreManagement()" class="btn-secondary">
+          <i class="pi pi-map-marker text-sm" aria-hidden="true"></i>
+          <span>{{ 'shoppingList.actions.manageStores' | transloco }}</span>
+        </button>
 
-          <button type="button" (click)="autoFillFromMealPlanner()" class="btn-secondary">
-            <i class="pi pi-sync text-sm" aria-hidden="true"></i>
-            <span>{{ 'shoppingList.actions.syncMealPlan' | transloco }}</span>
-          </button>
-        </div>
-
-        <div class="md:hidden">
-          <button
-            type="button"
-            class="btn-icon"
-            aria-haspopup="menu"
-            [attr.aria-expanded]="menuOpen()"
-            [attr.aria-label]="'shoppingList.actions.more' | transloco"
-            (click)="moreMenu.toggle($event)">
-            <i class="pi pi-ellipsis-h text-sm" aria-hidden="true"></i>
-          </button>
-        </div>
-        <p-menu
-          #moreMenu
-          [model]="moreActions()"
-          [popup]="true"
-          appendTo="body"
-          (onShow)="menuOpen.set(true)"
-          (onHide)="menuOpen.set(false)" />
-
-        <button type="button" (click)="goToAddItemPage()" class="btn-primary">
-          <i class="pi pi-plus text-sm" aria-hidden="true"></i>
-          <span>{{ 'shoppingList.actions.addItem' | transloco }}</span>
+        <button type="button" (click)="autoFillFromMealPlanner()" class="btn-secondary">
+          <i class="pi pi-sync text-sm" aria-hidden="true"></i>
+          <span>{{ 'shoppingList.actions.syncMealPlan' | transloco }}</span>
         </button>
       </div>
-    </header>
 
-    @if (
-      !offlineService.isOnline() || offlineService.isSyncing() || offlineService.pendingCount() > 0
-    ) {
-      <pantry-alert
-        data-testid="shopping-sync-alert"
-        variant="info"
-        [title]="
-          (!offlineService.isOnline()
-            ? 'SHOPPING_SYNC.OFFLINE_TITLE'
-            : 'SHOPPING_SYNC.SYNCING_TITLE'
-          ) | transloco
-        ">
-        @if (!offlineService.isOnline()) {
-          @if (offlineService.pendingCount() === 0) {
-            {{ 'SHOPPING_SYNC.OFFLINE_MESSAGE' | transloco }}
-          } @else if (offlineService.pendingCount() === 1) {
-            {{ 'SHOPPING_SYNC.OFFLINE_PENDING_ONE' | transloco }}
-          } @else {
-            {{
-              'SHOPPING_SYNC.OFFLINE_PENDING_MANY'
-                | transloco: { count: offlineService.pendingCount() }
-            }}
-          }
+      <div class="md:hidden">
+        <button
+          type="button"
+          class="btn-icon"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="menuOpen()"
+          [attr.aria-label]="'shoppingList.actions.more' | transloco"
+          (click)="moreMenu.toggle($event)">
+          <i class="pi pi-ellipsis-h text-sm" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p-menu
+        #moreMenu
+        [model]="moreActions()"
+        [popup]="true"
+        appendTo="body"
+        (onShow)="menuOpen.set(true)"
+        (onHide)="menuOpen.set(false)" />
+
+      <button type="button" (click)="goToAddItemPage()" class="btn-primary">
+        <i class="pi pi-plus text-sm" aria-hidden="true"></i>
+        <span>{{ 'shoppingList.actions.addItem' | transloco }}</span>
+      </button>
+    </div>
+  </header>
+
+  @if (
+    !offlineService.isOnline() || offlineService.isSyncing() || offlineService.pendingCount() > 0
+  ) {
+    <pantry-alert
+      data-testid="shopping-sync-alert"
+      variant="info"
+      [title]="
+        (!offlineService.isOnline() ? 'SHOPPING_SYNC.OFFLINE_TITLE' : 'SHOPPING_SYNC.SYNCING_TITLE')
+          | transloco
+      ">
+      @if (!offlineService.isOnline()) {
+        @if (offlineService.pendingCount() === 0) {
+          {{ 'SHOPPING_SYNC.OFFLINE_MESSAGE' | transloco }}
+        } @else if (offlineService.pendingCount() === 1) {
+          {{ 'SHOPPING_SYNC.OFFLINE_PENDING_ONE' | transloco }}
         } @else {
-          @if (offlineService.pendingCount() === 1) {
-            {{ 'SHOPPING_SYNC.SYNCING_ONE' | transloco }}
-          } @else {
-            {{ 'SHOPPING_SYNC.SYNCING_MANY' | transloco: { count: offlineService.pendingCount() } }}
-          }
+          {{
+            'SHOPPING_SYNC.OFFLINE_PENDING_MANY'
+              | transloco: { count: offlineService.pendingCount() }
+          }}
         }
-      </pantry-alert>
-    }
+      } @else {
+        @if (offlineService.pendingCount() === 1) {
+          {{ 'SHOPPING_SYNC.SYNCING_ONE' | transloco }}
+        } @else {
+          {{ 'SHOPPING_SYNC.SYNCING_MANY' | transloco: { count: offlineService.pendingCount() } }}
+        }
+      }
+    </pantry-alert>
+  }
 
-    @if (!shoppingListService.isLoading()) {
+  @if (shoppingListService.isLoading()) {
+    <div
+      class="flex w-full flex-col gap-4"
+      aria-busy="true"
+      [attr.aria-label]="'shoppingList.aria.loading' | transloco">
+      <pantry-skeleton variant="custom" height="42px"></pantry-skeleton>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 flex flex-col gap-4">
+          <pantry-skeleton variant="card" height="168px"></pantry-skeleton>
+          <pantry-skeleton variant="card" height="140px"></pantry-skeleton>
+        </div>
+        <div class="hidden lg:block lg:col-span-4">
+          <pantry-skeleton variant="card" height="180px"></pantry-skeleton>
+        </div>
+      </div>
+    </div>
+  } @else if (shoppingListService.items().length === 0) {
+    <form
+      data-testid="shopping-quick-add"
+      (ngSubmit)="submitQuickAdd()"
+      class="flex items-center gap-2">
+      <input
+        type="text"
+        pInputText
+        data-testid="shopping-quick-add-input"
+        name="quickAddName"
+        [ngModel]="quickAddName()"
+        (ngModelChange)="quickAddName.set($event)"
+        [placeholder]="'shoppingList.actions.quickAddPlaceholder' | transloco"
+        [attr.aria-label]="'shoppingList.actions.quickAddAria' | transloco"
+        class="flex-1 min-w-0" />
+      <button type="submit" [disabled]="!quickAddName().trim()" class="btn-primary shrink-0">
+        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+        <span>{{ 'shoppingList.actions.quickAddSubmit' | transloco }}</span>
+      </button>
+    </form>
+
+    <pantry-empty-state
+      class="block w-full"
+      icon="pi pi-shopping-bag"
+      [title]="'shoppingList.empty.title' | transloco"
+      [description]="'shoppingList.empty.description' | transloco"
+      [actionText]="'shoppingList.actions.addItem' | transloco"
+      actionIcon="pi pi-plus text-sm"
+      (actionClick)="goToAddItemPage()" />
+  } @else {
+    <div data-testid="shopping-toolbar" class="flex flex-col lg:flex-row lg:items-center gap-3">
       <form
         data-testid="shopping-quick-add"
         (ngSubmit)="submitQuickAdd()"
-        class="flex items-center gap-2">
+        class="flex items-center gap-2 flex-1 min-w-0">
         <input
           type="text"
           pInputText
@@ -99,59 +145,48 @@
           <span>{{ 'shoppingList.actions.quickAddSubmit' | transloco }}</span>
         </button>
       </form>
-    }
 
-    @if (shoppingListService.isLoading()) {
-      <div
-        class="flex w-full flex-col gap-4"
-        aria-busy="true"
-        [attr.aria-label]="'shoppingList.aria.loading' | transloco">
-        <pantry-skeleton variant="custom" height="42px"></pantry-skeleton>
-        <pantry-skeleton variant="card" height="168px"></pantry-skeleton>
-        <pantry-skeleton variant="card" height="112px"></pantry-skeleton>
+      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0">
+        <p-select
+          data-select-variant="filter"
+          inputId="shopping-store"
+          [ariaLabel]="'shoppingList.store.label' | transloco"
+          [options]="storeOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="storeFilter()"
+          (ngModelChange)="storeFilter.set($event)"
+          styleClass="w-full sm:w-56"
+          appendTo="body">
+          <ng-template pTemplate="selectedItem" let-selected>
+            @if (selected) {
+              <div class="flex items-center gap-2 min-w-0">
+                <i
+                  class="pi pi-map-marker text-xs text-surface-500 dark:text-surface-400 shrink-0"
+                  aria-hidden="true"></i>
+                <span class="truncate">{{ selected.label }}</span>
+              </div>
+            }
+          </ng-template>
+        </p-select>
+
+        @if (toBuyCount() > 0) {
+          <p
+            class="type-label tabular-nums whitespace-nowrap text-surface-600 dark:text-surface-300">
+            @if (toBuyCount() === 1) {
+              {{ 'shoppingList.store.remainingOne' | transloco }}
+            } @else {
+              {{ 'shoppingList.store.remainingMany' | transloco: { count: toBuyCount() } }}
+            }
+          </p>
+        }
       </div>
-    } @else if (shoppingListService.items().length === 0) {
-      <pantry-empty-state
-        class="block w-full"
-        icon="pi pi-shopping-bag"
-        [title]="'shoppingList.empty.title' | transloco"
-        [description]="'shoppingList.empty.description' | transloco"
-        [actionText]="'shoppingList.actions.addItem' | transloco"
-        actionIcon="pi pi-plus text-sm"
-        (actionClick)="goToAddItemPage()" />
-    } @else {
-      <div class="flex w-full flex-col gap-5">
-        <div
-          data-testid="shopping-toolbar"
-          class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <pantry-form-field
-            #storeField
-            class="w-full sm:w-72"
-            [label]="'shoppingList.store.label' | transloco"
-            forId="shopping-store">
-            <p-select
-              inputId="shopping-store"
-              [ariaLabelledBy]="storeField.labelId()"
-              [options]="storeOptions()"
-              optionLabel="label"
-              optionValue="value"
-              [ngModel]="storeFilter()"
-              (ngModelChange)="storeFilter.set($event)"
-              styleClass="w-full"
-              appendTo="body" />
-          </pantry-form-field>
+    </div>
 
-          @if (toBuyCount() > 0) {
-            <p class="type-label tabular-nums text-surface-600 sm:pb-2.5 dark:text-surface-300">
-              @if (toBuyCount() === 1) {
-                {{ 'shoppingList.store.remainingOne' | transloco }}
-              } @else {
-                {{ 'shoppingList.store.remainingMany' | transloco: { count: toBuyCount() } }}
-              }
-            </p>
-          }
-        </div>
-
+    <div
+      data-testid="shopping-workspace-grid"
+      class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-8 min-w-0 flex flex-col gap-5">
         @if (toBuyGroups().length > 0) {
           <div data-testid="shopping-store-grid" class="flex flex-col gap-5">
             @for (group of toBuyGroups(); track group.key) {
@@ -216,15 +251,21 @@
             }
           </div>
         } @else if (cartItems().length > 0) {
-          <p class="type-body px-1 text-surface-600 dark:text-surface-300">
-            @if (storeFilter() === 'all') {
-              {{ 'shoppingList.empty.allInCart' | transloco }}
-            } @else {
-              {{ 'shoppingList.empty.allInCartStore' | transloco: { store: selectedStoreName() } }}
-            }
-          </p>
+          <div pantryCard padding="md">
+            <p class="type-body text-surface-600 dark:text-surface-300">
+              @if (storeFilter() === 'all') {
+                {{ 'shoppingList.empty.allInCart' | transloco }}
+              } @else {
+                {{
+                  'shoppingList.empty.allInCartStore' | transloco: { store: selectedStoreName() }
+                }}
+              }
+            </p>
+          </div>
         }
+      </div>
 
+      <div class="lg:col-span-4 min-w-0 lg:sticky lg:top-6">
         @if (cartItems().length > 0) {
           <section
             #cartSection
@@ -287,53 +328,91 @@
                 }
               </ul>
             }
-          </section>
 
-          <div
-            @fadeInOut
-            data-testid="shopping-cart-dock"
-            role="region"
-            [attr.aria-label]="'shoppingList.aria.cart' | transloco"
-            class="shopping-cart-dock rounded-2xl border border-surface-200 transition-[box-shadow,background-color] duration-[200ms] motion-reduce:transition-none dark:border-surface-700"
-            [class.bg-white]="cartDockPinned()"
-            [class.dark:bg-surface-800]="cartDockPinned()"
-            [class.shadow-xl]="cartDockPinned()"
-            [class.bg-white/95]="!cartDockPinned()"
-            [class.dark:bg-surface-800/95]="!cartDockPinned()"
-            [class.shadow-xs]="!cartDockPinned()">
-            <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4 sm:py-3">
+            <div
+              data-testid="shopping-cart-desktop-footer"
+              class="hidden lg:flex flex-col gap-3 px-4 py-3.5 border-t border-surface-200 dark:border-surface-700 bg-surface-50/70 dark:bg-surface-900/30">
+              <p class="type-meta text-surface-600 dark:text-surface-300">
+                @if (storeFilter() === 'all') {
+                  {{ 'shoppingList.cart.readyHint' | transloco }}
+                } @else {
+                  {{
+                    'shoppingList.cart.readyStoreHint' | transloco: { store: selectedStoreName() }
+                  }}
+                }
+              </p>
               <button
                 type="button"
-                data-testid="shopping-cart-jump"
-                (click)="focusCartSection()"
-                [attr.aria-label]="'shoppingList.cart.jumpToCart' | transloco"
-                class="-ml-1 flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 text-left transition-colors hover:bg-surface-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 dark:hover:bg-surface-700/50">
-                <pantry-badge variant="fresh" icon="pi pi-check" size="md" class="shrink-0">
-                  {{ 'shoppingList.cart.count' | transloco: { count: cartItems().length } }}
-                </pantry-badge>
-                <span
-                  class="type-meta hidden min-w-0 truncate text-surface-600 sm:inline dark:text-surface-300">
-                  @if (storeFilter() === 'all') {
-                    {{ 'shoppingList.cart.readyHint' | transloco }}
-                  } @else {
-                    {{
-                      'shoppingList.cart.readyStoreHint' | transloco: { store: selectedStoreName() }
-                    }}
-                  }
-                </span>
-              </button>
-
-              <button type="button" (click)="goToRestock()" class="btn-primary shrink-0">
+                (click)="goToRestock()"
+                class="btn-primary w-full justify-center">
                 <i class="pi pi-box text-sm" aria-hidden="true"></i>
                 <span>{{ 'shoppingList.actions.restock' | transloco }}</span>
               </button>
             </div>
+          </section>
+        } @else {
+          <div data-testid="shopping-cart-empty" class="hidden lg:block">
+            <div pantryCard padding="md" class="flex flex-col items-center text-center gap-2 py-8">
+              <i
+                class="pi pi-shopping-cart text-2xl text-surface-400 dark:text-surface-500"
+                aria-hidden="true"></i>
+              <p class="type-label text-surface-700 dark:text-surface-200">
+                {{ 'shoppingList.cart.emptyTitle' | transloco }}
+              </p>
+              <p class="type-meta text-surface-500 dark:text-surface-400 max-w-[28ch]">
+                {{ 'shoppingList.cart.emptyDescription' | transloco }}
+              </p>
+            </div>
           </div>
-          <div #cartDockSentinel aria-hidden="true" class="pointer-events-none h-px w-full"></div>
         }
       </div>
+    </div>
+
+    @if (cartItems().length > 0) {
+      <div
+        @fadeInOut
+        data-testid="shopping-cart-dock"
+        role="region"
+        [attr.aria-label]="'shoppingList.aria.cart' | transloco"
+        class="shopping-cart-dock lg:hidden rounded-2xl border border-surface-200 transition-[box-shadow,background-color] duration-[200ms] motion-reduce:transition-none dark:border-surface-700"
+        [class.bg-white]="cartDockPinned()"
+        [class.dark:bg-surface-800]="cartDockPinned()"
+        [class.shadow-xl]="cartDockPinned()"
+        [class.bg-white/95]="!cartDockPinned()"
+        [class.dark:bg-surface-800/95]="!cartDockPinned()"
+        [class.shadow-xs]="!cartDockPinned()">
+        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <button
+            type="button"
+            data-testid="shopping-cart-jump"
+            (click)="focusCartSection()"
+            [attr.aria-label]="'shoppingList.cart.jumpToCart' | transloco"
+            class="-ml-1 flex min-h-[42px] min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 text-left transition-colors hover:bg-surface-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 dark:hover:bg-surface-700/50">
+            <pantry-badge variant="fresh" icon="pi pi-check" size="md" class="shrink-0">
+              {{ 'shoppingList.cart.count' | transloco: { count: cartItems().length } }}
+            </pantry-badge>
+            <span
+              class="type-meta hidden min-w-0 truncate text-surface-600 sm:inline dark:text-surface-300">
+              @if (storeFilter() === 'all') {
+                {{ 'shoppingList.cart.readyHint' | transloco }}
+              } @else {
+                {{ 'shoppingList.cart.readyStoreHint' | transloco: { store: selectedStoreName() } }}
+              }
+            </span>
+          </button>
+
+          <button type="button" (click)="goToRestock()" class="btn-primary shrink-0">
+            <i class="pi pi-box text-sm" aria-hidden="true"></i>
+            <span>{{ 'shoppingList.actions.restock' | transloco }}</span>
+          </button>
+        </div>
+      </div>
+      <div
+        #cartDockSentinel
+        aria-hidden="true"
+        class="pointer-events-none h-px w-full lg:hidden"></div>
     }
-  </div>
+  }
 </div>
 
 <ng-template #row let-item let-inCart="inCart">

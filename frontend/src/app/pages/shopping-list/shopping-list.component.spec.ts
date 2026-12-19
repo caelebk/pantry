@@ -214,11 +214,13 @@ describe('ShoppingListComponent', () => {
     expect(scss).not.toContain('shopping-rail');
   });
 
-  it('shows a compact store filter toolbar with the remaining to-buy count', () => {
+  it('shows a single-row toolbar containing quick add, store filter, and remaining to-buy count', () => {
     setup(stocked);
     const el: HTMLElement = fixture.nativeElement;
     const toolbar = el.querySelector('[data-testid="shopping-toolbar"]');
     expect(toolbar).not.toBeNull();
+    expect(toolbar?.querySelector('[data-testid="shopping-quick-add"]')).not.toBeNull();
+    expect(toolbar?.querySelector('#shopping-store')).not.toBeNull();
     expect(toolbar?.textContent).toContain('4 items left to buy');
 
     component.storeFilter.set('Costco');
@@ -226,15 +228,24 @@ describe('ShoppingListComponent', () => {
     expect(toolbar?.textContent).toContain('1 item left to buy');
   });
 
-  it('uses a centered single-column checklist layout with store headers inside each card', () => {
+  it('uses a full-width 8/4 desktop ledger with sticky cart panel and mobile-only restock dock', () => {
     setup(stocked);
     const el: HTMLElement = fixture.nativeElement;
-    const container = el.querySelector('.page-layout.shopping-page > div');
-    expect(container?.classList.contains('max-w-3xl')).toBe(true);
-    expect(container?.classList.contains('mx-auto')).toBe(true);
-    expect(container?.classList.contains('pb-28')).toBe(true);
+    const root = el.querySelector('.page-layout.shopping-page');
+    expect(root?.classList.contains('max-w-3xl')).toBe(false);
+    expect(root?.classList.contains('mx-auto')).toBe(false);
+    expect(root?.classList.contains('pb-28')).toBe(true);
+    expect(root?.classList.contains('lg:pb-0')).toBe(true);
 
-    const grid = el.querySelector('[data-testid="shopping-store-grid"]');
+    const workspaceGrid = el.querySelector('[data-testid="shopping-workspace-grid"]');
+    expect(workspaceGrid?.classList.contains('lg:grid-cols-12')).toBe(true);
+    const leftPane = workspaceGrid?.children[0];
+    const rightPane = workspaceGrid?.children[1];
+    expect(leftPane?.classList.contains('lg:col-span-8')).toBe(true);
+    expect(rightPane?.classList.contains('lg:col-span-4')).toBe(true);
+    expect(rightPane?.classList.contains('lg:sticky')).toBe(true);
+
+    const grid = leftPane?.querySelector('[data-testid="shopping-store-grid"]');
     expect(grid?.classList.contains('flex')).toBe(true);
     expect(grid?.classList.contains('flex-col')).toBe(true);
     expect(grid?.classList.contains('gap-5')).toBe(true);
@@ -246,6 +257,18 @@ describe('ShoppingListComponent', () => {
     expect(sections?.[0].querySelector('h2')?.textContent?.trim()).toBe('Costco');
     expect(sections?.[0].querySelector('pantry-badge')?.textContent?.trim()).toBe('1');
 
+    const desktopFooter = rightPane?.querySelector('[data-testid="shopping-cart-desktop-footer"]');
+    expect(desktopFooter).not.toBeNull();
+    expect(desktopFooter?.classList.contains('hidden')).toBe(true);
+    expect(desktopFooter?.classList.contains('lg:flex')).toBe(true);
+    const desktopRestockBtn = desktopFooter?.querySelector('button') as HTMLButtonElement;
+    desktopRestockBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/shopping-list/restock']);
+
+    const mobileDock = el.querySelector('[data-testid="shopping-cart-dock"]');
+    expect(mobileDock?.classList.contains('lg:hidden')).toBe(true);
+    expect(mobileDock?.parentElement).toBe(root);
+
     component.storeFilter.set('Costco');
     fixture.detectChanges();
     const filteredSections = grid?.querySelectorAll('section[aria-labelledby]');
@@ -253,7 +276,8 @@ describe('ShoppingListComponent', () => {
 
     items.set([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })]);
     fixture.detectChanges();
-    expect(container?.classList.contains('pb-28')).toBe(false);
+    expect(root?.classList.contains('pb-28')).toBe(false);
+    expect(root?.classList.contains('lg:pb-0')).toBe(false);
   });
 
   it('shows desktop header action buttons alongside the mobile overflow menu', () => {
@@ -409,11 +433,16 @@ describe('ShoppingListComponent', () => {
     expect(clearCartItems).not.toHaveBeenCalled();
   });
 
-  it('hides the inline cart section and Restock bar when nothing is in the cart', () => {
+  it('hides the inline cart section and Restock bar when nothing is in the cart, showing desktop empty placeholder', () => {
     setup([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })]);
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('#shopping-cart-section')).toBeNull();
     expect(el.querySelector('[data-testid="shopping-cart-dock"]')).toBeNull();
+    const emptyCart = el.querySelector('[data-testid="shopping-cart-empty"]');
+    expect(emptyCart).not.toBeNull();
+    expect(emptyCart?.classList.contains('hidden')).toBe(true);
+    expect(emptyCart?.classList.contains('lg:block')).toBe(true);
+    expect(emptyCart?.textContent).toContain('Cart is empty');
   });
 
   it('restocks everything without ids when all stores are shown', () => {

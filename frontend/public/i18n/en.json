@@ -1245,7 +1245,9 @@
       "clearTitleOne": "Clear 1 in-cart item?",
       "clearMessage": "They will be removed from your shopping list without adding them to your pantry.",
       "clearConfirm": "Clear items",
-      "clearCancel": "Keep"
+      "clearCancel": "Keep",
+      "emptyTitle": "Cart is empty",
+      "emptyDescription": "Check off items as you shop to review and restock them into your pantry."
     }
   },
   "stores": {
