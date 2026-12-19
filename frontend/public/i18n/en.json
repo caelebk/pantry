@@ -1155,6 +1155,7 @@
       "addTitle": "Add Shopping Ingredient",
       "editTitle": "Edit Shopping Ingredient",
       "subtitle": "Choose an ingredient, then add purchase details.",
+      "purchaseSectionTitle": "Purchase details",
       "ingredientSection": "Ingredient",
       "ingredientHint": "Category and unit come from the catalog.",
       "searchPlaceholder": "Search ingredients...",
@@ -1475,6 +1476,8 @@
   "itemEditor": {
     "addTitle": "Add ingredient item",
     "editTitle": "Edit ingredient item",
+    "stockSectionTitle": "Stock details",
+    "extrasSectionTitle": "Photo & details",
     "subtitle": "Choose an ingredient, then add its amount, storage and expiry.",
     "editSubtitle": "Update the amount, storage or expiry of this item.",
     "back": "Back to ingredient items",
@@ -1593,6 +1596,8 @@
   "groupForm": {
     "addTitle": "Add ingredient group",
     "editTitle": "Edit ingredient group",
+    "detailsSectionTitle": "Group details",
+    "ingredientsSectionTitle": "Assign ingredients",
     "name": "Group name",
     "nameError": "Group name is required (min 2 characters).",
     "namePlaceholder": "e.g. Pasta, Grains, Dairy, Bakery, Sweets",
@@ -1626,6 +1631,7 @@
   "ingredientForm": {
     "addTitle": "Add ingredient",
     "editTitle": "Edit ingredient",
+    "detailsSectionTitle": "Ingredient details",
     "name": "Ingredient name",
     "nameError": "Ingredient name is required (min 2 characters).",
     "namePlaceholder": "e.g. Spaghetti, Fuji apples, Chicken breast",

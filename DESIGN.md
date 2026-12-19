@@ -73,7 +73,6 @@ spacing:
   gutter-lg: "32px"
   section-gap: "24px"
   action-gap: "12px"
-  form-measure: "768px"
   workspace-max: "1280px"
 components:
   button-primary:
@@ -221,7 +220,7 @@ The app shell owns the outer gutters inside a 1280px workspace: 16px on phones, 
 
 - **Page layout:** full workspace width, 24px gaps between sections. The root element of a page template must not set `max-w-*` with `mx-auto`. Use `page-layout` and `page-header`.
 - **Auth pages:** the login and sign-up halves sit on the same continuous shell surface. Neither half has decorative floating drawings, a tinted or blurred side panel, or a divider. The theme toggle is opaque. The form sits inside a `pantry-card`, not directly on the surface.
-- **Form layout:** centered (`margin-inline: auto`), `48rem` (`768px`) maximum measure, for compact forms only; the page header aligns to the same centered measure. Never narrow tables or long editors.
+- **Form layout:** all Add, Edit, and management pages use the full `1280px` `.page-layout` workspace so the page header aligns flush with the shell breadcrumb edge. Multi-section forms organize related cards into `lg:grid-cols-12` two-pane desktop grids (`5 / 7`, `7 / 5`, or `4 / 8`, stacking single-column below `lg`) with a full-width bottom action footer. Compact 2-field forms arrange fields side-by-side (`md:grid-cols-2`) inside a full-width card. Never narrow page headers or cards inside a centered column on desktop.
 - **Page header:** title and context first, then actions. It stacks on phones and goes horizontal from 640px. The action group wraps with 12px gaps.
 - **Compact header:** If a page has a back link, put the back link above the title, inside the header. Align the back link flush with the left edge of the title. Do not put the back action on the same row as the title.
 - **Toolbars** wrap instead of squeezing. Search keeps a 240px minimum on desktop. Filter buttons keep 42px targets and unbroken labels.

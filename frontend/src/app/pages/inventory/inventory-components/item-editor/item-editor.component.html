@@ -1,257 +1,269 @@
 <ng-container *transloco="let t">
-  <pantry-card padding="md">
-    <form [formGroup]="form()" (ngSubmit)="onSubmit()" class="space-y-5" novalidate>
-      <fieldset
-        [attr.inert]="submitting() ? '' : null"
-        [disabled]="submitting()"
-        class="min-w-0 space-y-5">
-        <pantry-form-field
-          #ingredientField
-          forId="ingredient"
-          [label]="t('itemEditor.ingredient')"
-          [required]="true"
-          [error]="fieldError('ingredient', 'ingredientError')">
-          <p-select
-            [readonly]="submitting()"
-            inputId="ingredient"
-            [ariaLabelledBy]="ingredientField.labelId()"
-            [options]="ingredients()"
-            formControlName="ingredient"
-            optionLabel="name"
-            dataKey="id"
-            [filter]="true"
-            filterBy="name"
-            [placeholder]="t('itemEditor.ingredientPlaceholder')"
-            class="w-full"
-            appendTo="body">
-          </p-select>
-          <div class="flex items-center justify-between gap-2 mt-1">
-            @if (
-              form().controls.name.value &&
-              form().controls.name.value !== form().controls.ingredient.value?.name
-            ) {
-              <p class="type-meta text-surface-600 dark:text-surface-300 break-words">
-                {{ t('itemEditor.savedLabel', { name: form().controls.name.value }) }}
-              </p>
-            }
-            <button type="button" class="btn-ghost ml-auto" (click)="createIngredient.emit()">
-              {{ t('itemEditor.createIngredient') }}
-            </button>
-          </div>
-        </pantry-form-field>
-
-        <div class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-4">
-          <pantry-form-field
-            #quantityField
-            forId="quantity"
-            [label]="t('itemEditor.quantity')"
-            [required]="true"
-            [error]="fieldError('quantity', 'quantityError')">
-            <p-inputnumber
-              inputId="quantity"
-              [ariaLabelledBy]="quantityField.labelId()"
-              formControlName="quantity"
-              [min]="0"
-              [maxFractionDigits]="3"
-              [showButtons]="true"
-              class="w-full"
-              styleClass="w-full"
-              inputStyleClass="w-full"></p-inputnumber>
-          </pantry-form-field>
-          <pantry-form-field
-            #unitField
-            forId="unit"
-            [label]="t('itemEditor.unit')"
-            [required]="!form().controls.unit.disabled"
-            [hint]="form().controls.unit.disabled ? t('itemEditor.unitHint') : ''"
-            [error]="fieldError('unit', 'unitError')">
-            @if (form().controls.unit.disabled) {
-              <input
-                pInputText
-                id="unit"
-                readonly
-                [value]="
-                  form().controls.unit.value?.name +
-                  ' (' +
-                  form().controls.unit.value?.shortName +
-                  ')'
-                "
-                class="w-full" />
-            } @else {
+  <form [formGroup]="form()" (ngSubmit)="onSubmit()" class="space-y-6" novalidate>
+    <fieldset [attr.inert]="submitting() ? '' : null" [disabled]="submitting()" class="min-w-0">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <pantry-card padding="md" class="lg:col-span-7 min-w-0">
+          <div class="space-y-5">
+            <h2 class="type-section-title text-surface-900 dark:text-white">
+              {{ t('itemEditor.stockSectionTitle') }}
+            </h2>
+            <pantry-form-field
+              #ingredientField
+              forId="ingredient"
+              [label]="t('itemEditor.ingredient')"
+              [required]="true"
+              [error]="fieldError('ingredient', 'ingredientError')">
               <p-select
                 [readonly]="submitting()"
-                inputId="unit"
-                [ariaLabelledBy]="unitField.labelId()"
-                formControlName="unit"
-                [options]="units()"
+                inputId="ingredient"
+                [ariaLabelledBy]="ingredientField.labelId()"
+                [options]="ingredients()"
+                formControlName="ingredient"
                 optionLabel="name"
                 dataKey="id"
                 [filter]="true"
-                [placeholder]="t('itemEditor.unitPlaceholder')"
+                filterBy="name"
+                [placeholder]="t('itemEditor.ingredientPlaceholder')"
+                class="w-full"
+                appendTo="body">
+              </p-select>
+              <div class="flex items-center justify-between gap-2 mt-1">
+                @if (
+                  form().controls.name.value &&
+                  form().controls.name.value !== form().controls.ingredient.value?.name
+                ) {
+                  <p class="type-meta text-surface-600 dark:text-surface-300 break-words">
+                    {{ t('itemEditor.savedLabel', { name: form().controls.name.value }) }}
+                  </p>
+                }
+                <button type="button" class="btn-ghost ml-auto" (click)="createIngredient.emit()">
+                  {{ t('itemEditor.createIngredient') }}
+                </button>
+              </div>
+            </pantry-form-field>
+
+            <div class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-4">
+              <pantry-form-field
+                #quantityField
+                forId="quantity"
+                [label]="t('itemEditor.quantity')"
+                [required]="true"
+                [error]="fieldError('quantity', 'quantityError')">
+                <p-inputnumber
+                  inputId="quantity"
+                  [ariaLabelledBy]="quantityField.labelId()"
+                  formControlName="quantity"
+                  [min]="0"
+                  [maxFractionDigits]="3"
+                  [showButtons]="true"
+                  class="w-full"
+                  styleClass="w-full"
+                  inputStyleClass="w-full"></p-inputnumber>
+              </pantry-form-field>
+              <pantry-form-field
+                #unitField
+                forId="unit"
+                [label]="t('itemEditor.unit')"
+                [required]="!form().controls.unit.disabled"
+                [hint]="form().controls.unit.disabled ? t('itemEditor.unitHint') : ''"
+                [error]="fieldError('unit', 'unitError')">
+                @if (form().controls.unit.disabled) {
+                  <input
+                    pInputText
+                    id="unit"
+                    readonly
+                    [value]="
+                      form().controls.unit.value?.name +
+                      ' (' +
+                      form().controls.unit.value?.shortName +
+                      ')'
+                    "
+                    class="w-full" />
+                } @else {
+                  <p-select
+                    [readonly]="submitting()"
+                    inputId="unit"
+                    [ariaLabelledBy]="unitField.labelId()"
+                    formControlName="unit"
+                    [options]="units()"
+                    optionLabel="name"
+                    dataKey="id"
+                    [filter]="true"
+                    [placeholder]="t('itemEditor.unitPlaceholder')"
+                    class="w-full"
+                    appendTo="body"></p-select>
+                }
+              </pantry-form-field>
+            </div>
+
+            <pantry-form-field
+              #locationField
+              forId="location"
+              [label]="t('itemEditor.location')"
+              [required]="true"
+              [error]="fieldError('location', 'locationError')">
+              <p-select
+                [readonly]="submitting()"
+                inputId="location"
+                [ariaLabelledBy]="locationField.labelId()"
+                formControlName="location"
+                [options]="locations()"
+                optionLabel="name"
+                dataKey="id"
+                [placeholder]="t('itemEditor.locationPlaceholder')"
                 class="w-full"
                 appendTo="body"></p-select>
-            }
-          </pantry-form-field>
-        </div>
+            </pantry-form-field>
 
-        <pantry-form-field
-          #locationField
-          forId="location"
-          [label]="t('itemEditor.location')"
-          [required]="true"
-          [error]="fieldError('location', 'locationError')">
-          <p-select
-            [readonly]="submitting()"
-            inputId="location"
-            [ariaLabelledBy]="locationField.labelId()"
-            formControlName="location"
-            [options]="locations()"
-            optionLabel="name"
-            dataKey="id"
-            [placeholder]="t('itemEditor.locationPlaceholder')"
-            class="w-full"
-            appendTo="body"></p-select>
-        </pantry-form-field>
-
-        <pantry-form-field
-          #expirationDateField
-          forId="expirationDate"
-          [label]="t('itemEditor.expiry')"
-          [badge]="t('itemEditor.optional')"
-          [error]="fieldError('expirationDate', 'expiryError')">
-          <p-datepicker
-            inputId="expirationDate"
-            [ariaLabelledBy]="expirationDateField.labelId()"
-            formControlName="expirationDate"
-            [placeholder]="t('itemEditor.expiryPlaceholder')"
-            [showIcon]="true"
-            [showButtonBar]="true"
-            class="w-full"
-            appendTo="body"></p-datepicker>
-          <div class="flex flex-wrap gap-1 mt-2">
-            <button type="button" class="btn-secondary" (click)="setExpiry(3)">
-              {{ t('itemEditor.inDays', { days: 3 }) }}
-            </button>
-            <button type="button" class="btn-secondary" (click)="setExpiry(7)">
-              {{ t('itemEditor.inWeek') }}
-            </button>
-            <button type="button" class="btn-secondary" (click)="setExpiry(14)">
-              {{ t('itemEditor.inWeeks') }}
-            </button>
-            <button type="button" class="btn-secondary" (click)="setExpiry(30)">
-              {{ t('itemEditor.inMonth') }}
-            </button>
-          </div>
-        </pantry-form-field>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <pantry-form-field
-            forId="name"
-            [label]="t('itemEditor.name')"
-            [required]="true"
-            [hint]="t('itemEditor.nameHint')"
-            [error]="fieldError('name', 'nameError')">
-            <input
-              pInputText
-              id="name"
-              formControlName="name"
-              [placeholder]="t('itemEditor.namePlaceholder')"
-              class="w-full" />
-          </pantry-form-field>
-          <pantry-form-field
-            #purchaseDateField
-            forId="purchaseDate"
-            [label]="t('itemEditor.purchase')"
-            [required]="true"
-            [error]="fieldError('purchaseDate', 'purchaseError')">
-            <p-datepicker
-              inputId="purchaseDate"
-              [ariaLabelledBy]="purchaseDateField.labelId()"
-              formControlName="purchaseDate"
-              [showIcon]="true"
-              appendTo="body"
-              class="w-full"></p-datepicker>
-          </pantry-form-field>
-        </div>
-
-        <pantry-form-field
-          [label]="t('itemEditor.photo')"
-          forId="item-photo"
-          [badge]="t('itemEditor.optional')">
-          <pantry-photo-picker
-            [photoId]="form().controls.photoId.value"
-            [photoUrl]="form().controls.photoUrl.value"
-            (photoChange)="onPhotoChange($event)"
-            [disabled]="submitting()"
-            [label]="t('itemEditor.photo')"
-            [hint]="t('itemEditor.photoHint')" />
-        </pantry-form-field>
-
-        <div>
-          <button
-            type="button"
-            class="btn-ghost w-full justify-between"
-            [attr.aria-expanded]="detailsOpen()"
-            aria-controls="item-details"
-            (click)="detailsOpen.set(!detailsOpen())">
-            <span>{{ t('itemEditor.details') }}</span>
-            <i
-              class="pi"
-              [class.pi-chevron-down]="!detailsOpen()"
-              [class.pi-chevron-up]="detailsOpen()"
-              aria-hidden="true"></i>
-          </button>
-          <div id="item-details" [hidden]="!detailsOpen()" class="space-y-4 pt-4">
-            <pantry-form-field forId="openedDate" [label]="t('itemEditor.opened')">
+            <pantry-form-field
+              #expirationDateField
+              forId="expirationDate"
+              [label]="t('itemEditor.expiry')"
+              [badge]="t('itemEditor.optional')"
+              [error]="fieldError('expirationDate', 'expiryError')">
               <p-datepicker
-                inputId="openedDate"
-                formControlName="openedDate"
+                inputId="expirationDate"
+                [ariaLabelledBy]="expirationDateField.labelId()"
+                formControlName="expirationDate"
+                [placeholder]="t('itemEditor.expiryPlaceholder')"
                 [showIcon]="true"
                 [showButtonBar]="true"
-                [placeholder]="t('itemEditor.optionalDate')"
-                appendTo="body"
-                class="w-full"></p-datepicker>
+                class="w-full"
+                appendTo="body"></p-datepicker>
+              <div class="flex flex-wrap gap-1 mt-2">
+                <button type="button" class="btn-secondary" (click)="setExpiry(3)">
+                  {{ t('itemEditor.inDays', { days: 3 }) }}
+                </button>
+                <button type="button" class="btn-secondary" (click)="setExpiry(7)">
+                  {{ t('itemEditor.inWeek') }}
+                </button>
+                <button type="button" class="btn-secondary" (click)="setExpiry(14)">
+                  {{ t('itemEditor.inWeeks') }}
+                </button>
+                <button type="button" class="btn-secondary" (click)="setExpiry(30)">
+                  {{ t('itemEditor.inMonth') }}
+                </button>
+              </div>
             </pantry-form-field>
-            <pantry-form-field forId="notes" [label]="t('itemEditor.notes')">
-              <textarea
-                pTextarea
-                id="notes"
-                formControlName="notes"
-                rows="3"
-                [placeholder]="t('itemEditor.notesPlaceholder')"
-                class="w-full"></textarea>
-            </pantry-form-field>
-          </div>
-        </div>
-      </fieldset>
 
-      @if (error()) {
-        <pantry-alert variant="danger">{{ error() }}</pantry-alert>
-      }
-      <div
-        class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/40 dark:border-surface-800/40">
-        <button
-          type="button"
-          class="btn-secondary"
-          [disabled]="submitting()"
-          (click)="cancelEdit.emit()">
-          {{ t('itemEditor.cancel') }}
-        </button>
-        <button type="submit" class="btn-primary" [disabled]="submitting()">
-          @if (submitting()) {
-            <pantry-spinner [announce]="false" size="sm" color="white" />
-          }
-          {{
-            t(
-              submitting()
-                ? 'itemEditor.saving'
-                : editing()
-                  ? 'itemEditor.saveChanges'
-                  : 'itemEditor.save'
-            )
-          }}
-        </button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <pantry-form-field
+                forId="name"
+                [label]="t('itemEditor.name')"
+                [required]="true"
+                [hint]="t('itemEditor.nameHint')"
+                [error]="fieldError('name', 'nameError')">
+                <input
+                  pInputText
+                  id="name"
+                  formControlName="name"
+                  [placeholder]="t('itemEditor.namePlaceholder')"
+                  class="w-full" />
+              </pantry-form-field>
+              <pantry-form-field
+                #purchaseDateField
+                forId="purchaseDate"
+                [label]="t('itemEditor.purchase')"
+                [required]="true"
+                [error]="fieldError('purchaseDate', 'purchaseError')">
+                <p-datepicker
+                  inputId="purchaseDate"
+                  [ariaLabelledBy]="purchaseDateField.labelId()"
+                  formControlName="purchaseDate"
+                  [showIcon]="true"
+                  appendTo="body"
+                  class="w-full"></p-datepicker>
+              </pantry-form-field>
+            </div>
+          </div>
+        </pantry-card>
+
+        <pantry-card padding="md" class="lg:col-span-5 min-w-0">
+          <div class="space-y-5">
+            <h2 class="type-section-title text-surface-900 dark:text-white">
+              {{ t('itemEditor.extrasSectionTitle') }}
+            </h2>
+
+            <pantry-form-field
+              [label]="t('itemEditor.photo')"
+              forId="item-photo"
+              [badge]="t('itemEditor.optional')">
+              <pantry-photo-picker
+                [photoId]="form().controls.photoId.value"
+                [photoUrl]="form().controls.photoUrl.value"
+                (photoChange)="onPhotoChange($event)"
+                [disabled]="submitting()"
+                [label]="t('itemEditor.photo')"
+                [hint]="t('itemEditor.photoHint')" />
+            </pantry-form-field>
+
+            <div>
+              <button
+                type="button"
+                class="btn-ghost w-full justify-between"
+                [attr.aria-expanded]="detailsOpen()"
+                aria-controls="item-details"
+                (click)="detailsOpen.set(!detailsOpen())">
+                <span>{{ t('itemEditor.details') }}</span>
+                <i
+                  class="pi"
+                  [class.pi-chevron-down]="!detailsOpen()"
+                  [class.pi-chevron-up]="detailsOpen()"
+                  aria-hidden="true"></i>
+              </button>
+              <div id="item-details" [hidden]="!detailsOpen()" class="space-y-4 pt-4">
+                <pantry-form-field forId="openedDate" [label]="t('itemEditor.opened')">
+                  <p-datepicker
+                    inputId="openedDate"
+                    formControlName="openedDate"
+                    [showIcon]="true"
+                    [showButtonBar]="true"
+                    [placeholder]="t('itemEditor.optionalDate')"
+                    appendTo="body"
+                    class="w-full"></p-datepicker>
+                </pantry-form-field>
+                <pantry-form-field forId="notes" [label]="t('itemEditor.notes')">
+                  <textarea
+                    pTextarea
+                    id="notes"
+                    formControlName="notes"
+                    rows="3"
+                    [placeholder]="t('itemEditor.notesPlaceholder')"
+                    class="w-full"></textarea>
+                </pantry-form-field>
+              </div>
+            </div>
+          </div>
+        </pantry-card>
       </div>
-    </form>
-  </pantry-card>
+    </fieldset>
+
+    @if (error()) {
+      <pantry-alert variant="danger">{{ error() }}</pantry-alert>
+    }
+    <div
+      class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/60 dark:border-surface-800/60">
+      <button
+        type="button"
+        class="btn-secondary"
+        [disabled]="submitting()"
+        (click)="cancelEdit.emit()">
+        {{ t('itemEditor.cancel') }}
+      </button>
+      <button type="submit" class="btn-primary" [disabled]="submitting()">
+        @if (submitting()) {
+          <pantry-spinner [announce]="false" size="sm" color="white" />
+        }
+        {{
+          t(
+            submitting()
+              ? 'itemEditor.saving'
+              : editing()
+                ? 'itemEditor.saveChanges'
+                : 'itemEditor.save'
+          )
+        }}
+      </button>
+    </div>
+  </form>
 </ng-container>

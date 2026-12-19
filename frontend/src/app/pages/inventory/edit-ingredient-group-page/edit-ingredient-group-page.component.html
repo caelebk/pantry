@@ -1,4 +1,4 @@
-<div class="page-layout page-layout--form">
+<div class="page-layout">
   <header class="page-header">
     <div>
       <button (click)="onCancel()" type="button" class="btn-ghost hover:!bg-transparent mb-2">
@@ -30,43 +30,45 @@
     <!-- Form Card -->
     <pantry-card padding="md">
       <form [formGroup]="groupForm" (ngSubmit)="onSubmit()" class="space-y-6">
-        <!-- Name Field -->
-        <pantry-form-field
-          [label]="'groupForm.name' | transloco"
-          forId="edit-group-name"
-          [required]="true"
-          [error]="
-            groupForm.get('name')?.invalid && groupForm.get('name')?.touched
-              ? ('groupForm.nameError' | transloco)
-              : ''
-          ">
-          <input
-            pInputText
-            type="text"
-            id="edit-group-name"
-            formControlName="name"
-            [placeholder]="'groupForm.namePlaceholder' | transloco"
-            class="w-full" />
-        </pantry-form-field>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Name Field -->
+          <pantry-form-field
+            [label]="'groupForm.name' | transloco"
+            forId="edit-group-name"
+            [required]="true"
+            [error]="
+              groupForm.get('name')?.invalid && groupForm.get('name')?.touched
+                ? ('groupForm.nameError' | transloco)
+                : ''
+            ">
+            <input
+              pInputText
+              type="text"
+              id="edit-group-name"
+              formControlName="name"
+              [placeholder]="'groupForm.namePlaceholder' | transloco"
+              class="w-full" />
+          </pantry-form-field>
 
-        <!-- Parent Ingredient Category Select -->
-        <pantry-form-field
-          #categoryField
-          [label]="'groupForm.parentCategory' | transloco"
-          forId="edit-parent-category">
-          <p-select
-            inputId="edit-parent-category"
-            [ariaLabelledBy]="categoryField.labelId()"
-            [options]="ingredientCategories()"
-            formControlName="ingredientCategory"
-            dataKey="id"
-            optionLabel="name"
-            [placeholder]="'groupForm.categoryPlaceholder' | transloco"
-            [showClear]="true"
-            class="w-full"
-            appendTo="body">
-          </p-select>
-        </pantry-form-field>
+          <!-- Parent Ingredient Category Select -->
+          <pantry-form-field
+            #categoryField
+            [label]="'groupForm.parentCategory' | transloco"
+            forId="edit-parent-category">
+            <p-select
+              inputId="edit-parent-category"
+              [ariaLabelledBy]="categoryField.labelId()"
+              [options]="ingredientCategories()"
+              formControlName="ingredientCategory"
+              dataKey="id"
+              optionLabel="name"
+              [placeholder]="'groupForm.categoryPlaceholder' | transloco"
+              [showClear]="true"
+              class="w-full"
+              appendTo="body">
+            </p-select>
+          </pantry-form-field>
+        </div>
 
         <!-- Action Buttons -->
         <div
