@@ -19,8 +19,10 @@ import { MealPlannerService } from '@services/meal-planner.service';
 import { ShoppingListOfflineService } from '@services/shopping-list-offline.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { StoreService } from '@services/store.service';
+import { ToastService } from '@services/toast.service';
 import { MenuItem } from 'primeng/api';
 import { CheckboxModule } from 'primeng/checkbox';
+import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { SelectModule } from 'primeng/select';
 import { catchError, of } from 'rxjs';
@@ -32,7 +34,6 @@ import {
   CardSurfaceDirective,
   ConfirmDialogService,
   EmptyStateComponent,
-  FormFieldComponent,
   SkeletonComponent,
 } from '@ui';
 import {
@@ -78,13 +79,13 @@ const compareByName = (a: ShoppingItem, b: ShoppingItem): number => a.name.local
     RouterLink,
     TranslocoModule,
     CheckboxModule,
+    InputTextModule,
     MenuModule,
     SelectModule,
     AlertComponent,
     BadgeComponent,
     CardSurfaceDirective,
     EmptyStateComponent,
-    FormFieldComponent,
     SkeletonComponent,
   ],
   templateUrl: './shopping-list.component.html',
@@ -98,12 +99,14 @@ export class ShoppingListComponent {
   readonly mealPlannerService = inject(MealPlannerService);
   readonly offlineService = inject(ShoppingListOfflineService);
   private readonly storeService = inject(StoreService);
+  private readonly toastService = inject(ToastService);
   private readonly authService = inject(AuthService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
   private readonly lang = toSignal(this.transloco.langChanges$);
 
   readonly storeFilter = signal<string>(ALL_STORES);
+  readonly quickAddName = signal<string>('');
   readonly cartExpanded = signal(true);
   readonly cartDockPinned = signal(false);
   readonly menuOpen = signal(false);
@@ -361,8 +364,58 @@ export class ShoppingListComponent {
     this.mealPlannerService.addAllMissingToShoppingList();
   }
 
+  submitQuickAdd(): void {
+    const trimmed = this.quickAddName().trim();
+    if (!trimmed) return;
+
+    const filter = this.storeFilter();
+    const matchedStore =
+      filter !== ALL_STORES && filter !== NO_STORE
+        ? this.storesList().find((s) => s.name.trim() === filter)
+        : undefined;
+
+    this.shoppingListService.addItem({
+      name: trimmed,
+      quantity: 1,
+      unit: 'pcs',
+      category: 'General',
+      storeName: filter !== ALL_STORES && filter !== NO_STORE ? filter : '',
+      storeId: matchedStore?.id,
+      source: 'manual',
+    });
+    this.quickAddName.set('');
+  }
+
+  adjustQuantity(event: Event, item: ShoppingItem, delta: number): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const nextQty = Math.max(1, Number((item.quantity + delta).toFixed(3)));
+    if (nextQty === item.quantity) return;
+    this.shoppingListService.updateItemQuantity(item.id, nextQty);
+  }
+
+  removeRowItem(event: Event, item: ShoppingItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.shoppingListService.removeItem(item.id);
+  }
+
   toggleItem(id: string): void {
+    const existing = this.shoppingListService.items().find((i) => i.id === id);
+    const willCheck = existing ? !existing.checked : false;
     this.shoppingListService.toggleItem(id);
+
+    if (existing && willCheck) {
+      this.toastService.show({
+        type: 'info',
+        message: this.transloco.translate('shoppingList.toast.checkedOff', { name: existing.name }),
+        duration: 5000,
+        action: {
+          label: this.transloco.translate('shoppingList.toast.undo'),
+          onClick: () => this.shoppingListService.toggleItem(id),
+        },
+      });
+    }
   }
 
   toggleCart(): void {

@@ -8,6 +8,7 @@ export * from './confirm-dialog/confirm-dialog.service';
 export * from './data-table-pagination/data-table-pagination.component';
 export * from './empty-state/empty-state.component';
 export * from './form-field/form-field.component';
+export * from './image-lightbox/image-lightbox.component';
 export * from './photo-picker/auth-image.component';
 export * from './photo-picker/photo-picker.component';
 export * from './search-input/search-input.component';

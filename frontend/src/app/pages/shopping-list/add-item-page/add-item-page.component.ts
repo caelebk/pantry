@@ -17,6 +17,7 @@ import {
   AlertComponent,
   BadgeComponent,
   CardComponent,
+  ConfirmDialogService,
   FormFieldComponent,
   SpinnerComponent,
 } from '@ui';
@@ -53,6 +54,7 @@ export class AddShoppingItemPageComponent implements OnInit {
   private readonly ingredientGroupService = inject(IngredientGroupService);
   private readonly unitService = inject(UnitService);
   private readonly storeService = inject(StoreService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
 
   readonly ingredients = signal<Ingredient[]>([]);
   readonly groups = signal<IngredientGroup[]>([]);
@@ -75,6 +77,7 @@ export class AddShoppingItemPageComponent implements OnInit {
   readonly isSavingStore = signal(false);
   readonly error = signal<string | null>(null);
   readonly isSaving = signal(false);
+  readonly isDeleting = signal(false);
   readonly duplicateItem = signal<ShoppingItem | null>(null);
 
   ngOnInit(): void {
@@ -254,6 +257,27 @@ export class AddShoppingItemPageComponent implements OnInit {
         error: () =>
           this.error.set(this.transloco.translate('shoppingList.form.errors.updateExisting')),
       });
+  }
+
+  async deleteItem(): Promise<void> {
+    const id = this.editingId();
+    if (!id || this.isDeleting()) return;
+
+    const itemName = this.name().trim() || this.selectedIngredient()?.name || '';
+    const confirmed = await this.confirmDialog.confirm({
+      title: this.transloco.translate('shoppingList.form.deleteConfirmTitle'),
+      message: this.transloco.translate('shoppingList.form.deleteConfirmMessage', {
+        name: itemName,
+      }),
+      acceptLabel: this.transloco.translate('shoppingList.actions.delete'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    this.isDeleting.set(true);
+    this.shoppingListService.removeItem(id);
+    this.isDeleting.set(false);
+    this.router.navigate(['/shopping-list']);
   }
 
   goBack(): void {

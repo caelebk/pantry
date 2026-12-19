@@ -1,4 +1,4 @@
-<div class="page-layout page-layout--form">
+<div class="page-layout">
   <header class="page-header">
     <div>
       <button type="button" (click)="goBack()" class="btn-ghost mb-2">
@@ -11,136 +11,146 @@
     </div>
   </header>
 
-  <!-- Add New Store Card -->
-  <pantry-card>
-    <form (ngSubmit)="createStore()" class="flex items-end gap-2.5">
-      <pantry-form-field
-        class="flex-1 min-w-0"
-        [label]="'stores.addStore' | transloco"
-        forId="new-store-name">
-        <input
-          id="new-store-name"
-          pInputText
-          type="text"
-          [ngModel]="newStoreName()"
-          (ngModelChange)="newStoreName.set($event)"
-          name="newStoreName"
-          [placeholder]="'stores.storeNamePlaceholder' | transloco"
-          class="w-full" />
-      </pantry-form-field>
-      <button type="submit" [disabled]="!newStoreName().trim() || isCreating()" class="btn-primary">
-        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
-        <span>{{ 'stores.addStoreBtn' | transloco }}</span>
-      </button>
-    </form>
-  </pantry-card>
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Add New Store Card -->
+    <pantry-card class="lg:col-span-4 min-w-0 lg:sticky lg:top-6">
+      <form
+        (ngSubmit)="createStore()"
+        class="flex flex-col sm:flex-row lg:flex-col sm:items-end lg:items-stretch gap-3">
+        <pantry-form-field
+          class="flex-1 min-w-0"
+          [label]="'stores.addStore' | transloco"
+          forId="new-store-name">
+          <input
+            id="new-store-name"
+            pInputText
+            type="text"
+            [ngModel]="newStoreName()"
+            (ngModelChange)="newStoreName.set($event)"
+            name="newStoreName"
+            [placeholder]="'stores.storeNamePlaceholder' | transloco"
+            class="w-full" />
+        </pantry-form-field>
+        <button
+          type="submit"
+          [disabled]="!newStoreName().trim() || isCreating()"
+          class="btn-primary justify-center">
+          <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+          <span>{{ 'stores.addStoreBtn' | transloco }}</span>
+        </button>
+      </form>
+    </pantry-card>
 
-  <!-- Existing Stores List Card -->
-  <pantry-card>
-    <div class="flex items-center justify-between mb-3.5">
-      <h2 class="type-section-title text-surface-900 dark:text-white flex items-center gap-2">
-        <i class="pi pi-map-marker text-surface-500 dark:text-surface-400" aria-hidden="true"></i>
-        <span>{{ 'stores.yourStores' | transloco }}</span>
-      </h2>
-      <pantry-badge variant="neutral" size="sm">
-        {{ stores().length }} {{ stores().length === 1 ? 'store' : 'stores' }}
-      </pantry-badge>
-    </div>
+    <!-- Existing Stores List Card -->
+    <pantry-card class="lg:col-span-8 min-w-0">
+      <div class="flex items-center justify-between mb-3.5">
+        <h2 class="type-section-title text-surface-900 dark:text-white flex items-center gap-2">
+          <i class="pi pi-map-marker text-surface-500 dark:text-surface-400" aria-hidden="true"></i>
+          <span>{{ 'stores.yourStores' | transloco }}</span>
+        </h2>
+        <pantry-badge variant="neutral" size="sm">
+          {{
+            (stores().length === 1 ? 'stores.storeCountOne' : 'stores.storeCountOther')
+              | transloco: { count: stores().length }
+          }}
+        </pantry-badge>
+      </div>
 
-    <div class="flex flex-col gap-2.5">
-      @for (store of stores(); track store.id) {
-        <pantry-card variant="sub" padding="none">
-          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            @if (editingStoreId() === store.id) {
-              <!-- Editing Row State -->
-              <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-                <input
-                  data-edit-input
-                  pInputText
-                  type="text"
-                  [ngModel]="draftNames()[store.id]"
-                  (ngModelChange)="setDraftName(store.id, $event)"
-                  (keydown.enter)="save(store)"
-                  (keydown.escape)="cancelEditing()"
-                  [attr.aria-label]="'stores.editName' | transloco: { name: store.name }"
-                  class="basis-full sm:basis-0 sm:flex-1 min-w-0" />
+      <div class="flex flex-col gap-2.5">
+        @for (store of stores(); track store.id) {
+          <pantry-card variant="sub" padding="none">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              @if (editingStoreId() === store.id) {
+                <!-- Editing Row State -->
+                <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                  <input
+                    data-edit-input
+                    pInputText
+                    type="text"
+                    [ngModel]="draftNames()[store.id]"
+                    (ngModelChange)="setDraftName(store.id, $event)"
+                    (keydown.enter)="save(store)"
+                    (keydown.escape)="cancelEditing()"
+                    [attr.aria-label]="'stores.editName' | transloco: { name: store.name }"
+                    class="basis-full sm:basis-0 sm:flex-1 min-w-0" />
+                  <button
+                    type="button"
+                    (click)="save(store)"
+                    [disabled]="!draftNames()[store.id]?.trim()"
+                    class="btn-primary shrink-0">
+                    <i class="pi pi-check text-xs" aria-hidden="true"></i>
+                    <span>{{ 'stores.save' | transloco }}</span>
+                  </button>
+                  <button type="button" (click)="cancelEditing()" class="btn-secondary shrink-0">
+                    {{ 'stores.cancel' | transloco }}
+                  </button>
+                </div>
+              } @else {
+                <!-- Static Row State -->
                 <button
                   type="button"
-                  (click)="save(store)"
-                  [disabled]="!draftNames()[store.id]?.trim()"
-                  class="btn-primary shrink-0">
-                  <i class="pi pi-check text-xs" aria-hidden="true"></i>
-                  <span>{{ 'stores.save' | transloco }}</span>
-                </button>
-                <button type="button" (click)="cancelEditing()" class="btn-secondary shrink-0">
-                  {{ 'stores.cancel' | transloco }}
-                </button>
-              </div>
-            } @else {
-              <!-- Static Row State -->
-              <button
-                type="button"
-                [attr.data-rename-id]="store.id"
-                (click)="startEditing(store)"
-                class="flex items-center gap-3 flex-1 min-w-0 min-h-[42px] text-left cursor-pointer rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                <span
-                  class="type-body font-semibold text-surface-900 dark:text-white truncate"
-                  [class.line-through]="store.archived"
-                  [class.opacity-50]="store.archived">
-                  {{ store.name }}
-                </span>
-                @if (store.archived) {
-                  <pantry-badge variant="neutral" size="sm" class="shrink-0">
-                    {{ 'stores.archivedBadge' | transloco }}
-                  </pantry-badge>
-                }
-                <i
-                  class="pi pi-pencil text-xs text-surface-500 dark:text-surface-400"
-                  aria-hidden="true"></i>
-              </button>
-
-              <!-- Right Actions: Aisle order + Archive / Restore -->
-              <div class="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  [attr.data-aisle-order-id]="store.id"
-                  (click)="openAisleOrder(store)"
-                  [attr.aria-label]="
-                    'STORES.AISLE_ORDER.OPEN_ARIA' | transloco: { name: store.name }
-                  "
-                  class="btn-secondary shrink-0">
-                  <i class="pi pi-sort-alt text-xs" aria-hidden="true"></i>
-                  <span>{{ 'STORES.AISLE_ORDER.BUTTON' | transloco }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  (click)="archive(store)"
-                  [attr.aria-label]="
-                    (store.archived ? 'stores.restoreStore' : 'stores.archiveStore')
-                      | transloco: { name: store.name }
-                  "
-                  [title]="
-                    (store.archived ? 'stores.restoreTitle' : 'stores.archiveTitle') | transloco
-                  "
-                  class="btn-icon">
+                  [attr.data-rename-id]="store.id"
+                  (click)="startEditing(store)"
+                  class="flex items-center gap-3 flex-1 min-w-0 min-h-[42px] text-left cursor-pointer rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                  <span
+                    class="type-body font-semibold text-surface-900 dark:text-white truncate"
+                    [class.line-through]="store.archived"
+                    [class.opacity-50]="store.archived">
+                    {{ store.name }}
+                  </span>
+                  @if (store.archived) {
+                    <pantry-badge variant="neutral" size="sm" class="shrink-0">
+                      {{ 'stores.archivedBadge' | transloco }}
+                    </pantry-badge>
+                  }
                   <i
-                    [class]="store.archived ? 'pi pi-replay' : 'pi pi-inbox'"
+                    class="pi pi-pencil text-xs text-surface-500 dark:text-surface-400"
                     aria-hidden="true"></i>
                 </button>
-              </div>
-            }
-          </div>
-        </pantry-card>
-      } @empty {
-        <pantry-empty-state
-          variant="plain"
-          icon="pi pi-map-marker"
-          [title]="'stores.noStoresTitle' | transloco"
-          [description]="'stores.noStoresDesc' | transloco" />
-      }
-    </div>
-  </pantry-card>
+
+                <!-- Right Actions: Aisle order + Archive / Restore -->
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    [attr.data-aisle-order-id]="store.id"
+                    (click)="openAisleOrder(store)"
+                    [attr.aria-label]="
+                      'STORES.AISLE_ORDER.OPEN_ARIA' | transloco: { name: store.name }
+                    "
+                    class="btn-secondary shrink-0">
+                    <i class="pi pi-sort-alt text-xs" aria-hidden="true"></i>
+                    <span>{{ 'STORES.AISLE_ORDER.BUTTON' | transloco }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    (click)="archive(store)"
+                    [attr.aria-label]="
+                      (store.archived ? 'stores.restoreStore' : 'stores.archiveStore')
+                        | transloco: { name: store.name }
+                    "
+                    [title]="
+                      (store.archived ? 'stores.restoreTitle' : 'stores.archiveTitle') | transloco
+                    "
+                    class="btn-icon">
+                    <i
+                      [class]="store.archived ? 'pi pi-replay' : 'pi pi-inbox'"
+                      aria-hidden="true"></i>
+                  </button>
+                </div>
+              }
+            </div>
+          </pantry-card>
+        } @empty {
+          <pantry-empty-state
+            variant="plain"
+            icon="pi pi-map-marker"
+            [title]="'stores.noStoresTitle' | transloco"
+            [description]="'stores.noStoresDesc' | transloco" />
+        }
+      </div>
+    </pantry-card>
+  </div>
 </div>
 
 <p-dialog

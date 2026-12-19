@@ -41,9 +41,7 @@ export function createItemForm(): FormGroup<ItemFormControls> {
       validators: Validators.required,
     }),
     openedDate: new FormControl<Date | null>(null),
-    expirationDate: new FormControl<Date | null>(null, {
-      validators: Validators.required,
-    }),
+    expirationDate: new FormControl<Date | null>(null),
     location: new FormControl<Location | null>(null, {
       validators: Validators.required,
     }),
@@ -68,7 +66,7 @@ export function toItem(form: FormGroup<ItemFormControls>): Item | null {
     unit: formValue.unit!,
     purchaseDate: formValue.purchaseDate!,
     openedDate: formValue.openedDate || undefined,
-    expirationDate: formValue.expirationDate!,
+    expirationDate: formValue.expirationDate || undefined,
     location: formValue.location!,
     notes: formValue.notes,
     photoId: formValue.photoId ?? null,

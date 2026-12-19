@@ -53,6 +53,7 @@ export class InventoryOverviewPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   private requests = new Subscription();
   private generation = 0;
+  readonly guideOpen = signal(false);
   readonly now = signal(Date.now());
   readonly categories = signal<IngredientCategory[]>([]);
   readonly groups = signal<IngredientGroup[]>([]);

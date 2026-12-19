@@ -73,7 +73,6 @@ spacing:
   gutter-lg: "32px"
   section-gap: "24px"
   action-gap: "12px"
-  form-measure: "640px"
   workspace-max: "1280px"
 components:
   button-primary:
@@ -221,7 +220,7 @@ The app shell owns the outer gutters inside a 1280px workspace: 16px on phones, 
 
 - **Page layout:** full workspace width, 24px gaps between sections. The root element of a page template must not set `max-w-*` with `mx-auto`. Use `page-layout` and `page-header`.
 - **Auth pages:** the login and sign-up halves sit on the same continuous shell surface. Neither half has decorative floating drawings, a tinted or blurred side panel, or a divider. The theme toggle is opaque. The form sits inside a `pantry-card`, not directly on the surface.
-- **Form layout:** left-aligned, 640px maximum measure, for compact forms only. Never narrow tables or long editors.
+- **Form layout:** all Add, Edit, and management pages use the full `1280px` `.page-layout` workspace so the page header aligns flush with the shell breadcrumb edge. Multi-section forms organize related cards into `lg:grid-cols-12` two-pane desktop grids (`5 / 7`, `7 / 5`, or `4 / 8`, stacking single-column below `lg`) with a full-width bottom action footer. Compact 2-field forms arrange fields side-by-side (`md:grid-cols-2`) inside a full-width card. Never narrow page headers or cards inside a centered column on desktop.
 - **Page header:** title and context first, then actions. It stacks on phones and goes horizontal from 640px. The action group wraps with 12px gaps.
 - **Compact header:** If a page has a back link, put the back link above the title, inside the header. Align the back link flush with the left edge of the title. Do not put the back action on the same row as the title.
 - **Toolbars** wrap instead of squeezing. Search keeps a 240px minimum on desktop. Filter buttons keep 42px targets and unbroken labels.
@@ -336,7 +335,7 @@ Use it for an inline message inside a page or form: info, success, warning, or d
 ### Sizing
 
 - **Touch targets:** keep 42px as the standard target. Do not use a target smaller than 42px on phones. Pantry does not adopt the 44px platform guideline.
-- **`btn-icon-sm` (32px):** use it in dense desktop tables and card headers. Below `sm` (640px), the class grows to 42px automatically, so phones always get a full touch target.
+- **`btn-icon-sm` (32px):** use it in dense desktop tables and card headers. Below `sm` (640px) or on `@media (pointer: coarse)` touch devices (such as tablets and hybrids), the class grows to 42px automatically, so touch users always get a full touch target.
 - **Forced heights:** do not use `!h-[...]`. Use the primitive size variants or a token.
 
 ### Selects / Dropdowns
@@ -357,7 +356,7 @@ Use it for an inline message inside a page or form: info, success, warning, or d
 
 ### Dialogs
 
-Body-mounted dialogs have viewport bounds and restore focus to a visible, non-inert opener (breakpoint changes may update `returnFocusTo`). Kitchen creation always uses the shared `KitchenCreateDialogComponent` (sidebar and Profile): it owns validation, the pending request, the `KitchenService` cache update, translated success feedback, and persistent inline failure. A pending create blocks dismissal and duplicate submission.
+Body-mounted dialogs have viewport bounds and restore focus to a visible, non-inert opener (breakpoint changes may update `returnFocusTo`). Kitchen creation always uses the shared `KitchenCreateDialogComponent` (sidebar and Profile): it owns validation, the pending request, the `KitchenService` cache update, translated success feedback, and persistent inline failure. A pending create blocks dismissal and duplicate submission. Full-size photo previews use the shared `ImageLightboxComponent` (`pantry-image-lightbox` from `@ui`), a body-mounted modal dialog (`w-[94vw] max-w-4xl`) that displays authenticated images via `pantry-auth-image`, supports an optional caption, and restores focus to `returnFocusTo` or the captured opener on close.
 
 ### Confirmation (`pantry-confirm-dialog`)
 
@@ -392,22 +391,21 @@ One quiet range status and a plain page indicator with `aria-current="page"`; ev
 
 The shopping list and the meal planner follow these layout and content rules.
 
-- **Shopping list:** Uses the full `1280px` workspace (`page-layout` / `page-header`). The "Shopping at" store select (`w-full sm:w-72`) sits in a compact toolbar row alongside the remaining to-buy item count. Its default value is "All stores."
-  - Unchecked items are grouped by store, in A to Z order. "No store" is always last.
-  - On `lg` and wider, multiple store groups arrange in a 2-column grid (`lg:grid-cols-2`); a single store group spans the full workspace width (`lg:col-span-2`).
-  - Each store has a heading with its remaining count of unchecked items. Each group is one bordered list card.
-  - Each row has a checkbox in a 42px hit area. The row has a link to the item edit page.
-  - The link shows the name above a meta line. The meta line shows "For <recipe>" or the category, and the price when one is set.
-  - The quantity and unit are on the right.
-  - Checked items leave their group. They go to the inline cart section below the store grid.
-- **In-cart section & Restock dock:** checked items collect below the store grid across all viewports.
-  - When nothing is checked, no cart section or Restock bar is shown.
-  - When items are checked, an inline collapsible "In cart" section sits below the store grid (expanded by default) with a 42px disclosure toggle, item count, and a quiet `Clear` action backed by `pantry-confirm-dialog`.
+- **Shopping list:** Uses the full `1280px` workspace (`.page-layout`) aligned with the shell breadcrumb edge.
+  - Below `page-header`, a single horizontal desktop toolbar row (`flex-col lg:flex-row`) pairs the inline Quick Add bar (`input` + primary submit button) on the left with the store filter `p-select` (`data-select-variant="filter"`) and remaining to-buy item count on the right. Default store filter is "All stores."
+  - Below the toolbar, the body uses an `8 / 4` two-pane desktop grid (`lg:grid-cols-12 gap-6 items-start`):
+    - **Left pane (`lg:col-span-8`):** Unchecked items grouped by store in A to Z order ("No store" last), stacked in a single column (`flex-col gap-5`). Each group is one bordered `pantryCard` (`padding="none"`) with its store header (icon, store name, and remaining count `pantry-badge`) inside the top of the card (`border-b`); stores with a saved aisle order render aisle sub-headers inside the card.
+    - **Right pane (`lg:col-span-4 lg:sticky lg:top-6`):** On `lg+`, holds the collapsible "In cart" & Restock card (with checked items, `Clear`, ready hint, and full-width primary `Restock` footer) — or a calm empty-cart placeholder card when nothing is checked so the layout stays balanced.
+  - Each row has a checkbox in a 42px hit area and a link to the item edit page showing the name above a meta line ("For <recipe>" or the category, and the price when set).
+  - Unchecked rows show inline `-` / quantity+unit / `+` stepper controls (`btn-icon-sm`) and an inline `btn-icon-sm` remove button on the right.
+  - Checking off an item moves it to the cart section and shows an info toast with an `Undo` action (`duration: 5000`) to restore it.
+- **In-cart section & Restock dock:**
+  - When nothing is checked on `<lg`, no cart section or Restock bar is shown (on `lg+`, the calm empty-cart card holds the right pane).
+  - When items are checked, the collapsible "In cart" card is expanded by default with a 42px disclosure toggle, item count, and a quiet `Clear` action backed by `pantry-confirm-dialog`.
   - When "All stores" is selected, in-cart rows include the item's store name in their meta line so items keep their store context.
-  - Below the inline cart section, a sticky bottom Restock bar pins within the workspace while items are in the cart. It displays a Fresh Emerald `pantry-badge` (`N in cart`) that jumps to the inline cart section, plus the primary `Restock` action.
-  - At rest, the Restock bar uses a flat card border and ambient shadow; when pinned above scrolling checklist rows, it lifts with the floating overlay shadow.
+  - On `<lg` only, a sticky bottom Restock bar pins within the workspace while items are in the cart (with `pb-28` scroll clearance on the page layout, reset on `lg:pb-0`). It displays a Fresh Emerald `pantry-badge` (`N in cart`) that jumps to the inline cart section, plus the primary `Restock` action. At rest it uses a flat card border and ambient shadow; when pinned above scrolling checklist rows it lifts with the floating overlay shadow.
   - With one store selected, Restock sends only that store's checked items in the `ids` query parameter, and Clear removes only that store's checked items.
-- **Secondary actions:** Stores and Add from meal plan are in a `p-menu` popup. The popup opens from one `btn-icon` ellipsis button. This button sits before the primary button.
+- **Secondary actions:** Stores and Add from meal plan are shown as `btn-secondary` buttons in the header on `md+` and inside a `p-menu` popup (opened by a `btn-icon` ellipsis button) on `<md`.
 - **Meal planner:** The planner is one table.
   - The rows are Breakfast, Lunch, Dinner, and Snacks. The columns are the days, from Monday to Sunday.
   - Today's day name and its "Today" label are orange. Today's column header has `aria-current="date"`.

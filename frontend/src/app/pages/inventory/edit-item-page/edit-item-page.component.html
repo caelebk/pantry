@@ -1,12 +1,12 @@
 <ng-container *transloco="let t">
-  <div class="page-layout page-layout--form">
+  <div class="page-layout">
     <header class="page-header">
       <div class="min-w-0">
         <button
           type="button"
           class="btn-ghost hover:!bg-transparent mb-2"
           (click)="onCancel()"
-          [disabled]="isSubmitting()"
+          [disabled]="isSubmitting() || isDeleting()"
           [attr.aria-label]="t('itemEditor.back')">
           <i class="pi pi-arrow-left" aria-hidden="true"></i>
           <span>{{ t('nav.back') }}</span>
@@ -18,9 +18,28 @@
           {{ t('itemEditor.editSubtitle') }}
         </p>
       </div>
+      @if (!isLoading() && !loadFailed()) {
+        <div class="page-header__actions">
+          <button
+            type="button"
+            class="btn-danger"
+            [disabled]="isSubmitting() || isDeleting()"
+            (click)="onDelete()">
+            @if (isDeleting()) {
+              <pantry-spinner [announce]="false" size="xs" color="surface" />
+            } @else {
+              <i class="pi pi-trash text-sm" aria-hidden="true"></i>
+            }
+            <span>{{ t('shoppingList.actions.delete') }}</span>
+          </button>
+        </div>
+      }
     </header>
     @if (isLoading()) {
-      <pantry-skeleton variant="card" height="480px" />
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <pantry-skeleton class="lg:col-span-7" variant="card" height="440px" />
+        <pantry-skeleton class="lg:col-span-5" variant="card" height="280px" />
+      </div>
     } @else if (loadFailed()) {
       <div role="alert">
         <pantry-empty-state
@@ -36,7 +55,7 @@
         [ingredients]="ingredients()"
         [units]="units()"
         [locations]="locations()"
-        [submitting]="isSubmitting()"
+        [submitting]="isSubmitting() || isDeleting()"
         [error]="submitError()"
         [editing]="true"
         (save)="onSubmit()"

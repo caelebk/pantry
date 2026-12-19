@@ -380,14 +380,14 @@ describe('AddRecipeFormComponent', () => {
     expect(fixture.nativeElement.querySelector('#recipe-tags')).toBeNull();
   });
 
-  it('uses a single-column flow without nested sub-cards and provides bottom save actions', () => {
+  it('uses a two-pane desktop flow without nested sub-cards and provides bottom save actions', () => {
     const el: HTMLElement = fixture.nativeElement;
     const form = el.querySelector('form');
     expect(form).toBeTruthy();
     expect(form?.classList.contains('flex')).toBeTrue();
     expect(form?.classList.contains('flex-col')).toBeTrue();
     expect(form?.classList.contains('gap-6')).toBeTrue();
-    expect(form?.querySelector('.lg\\:grid-cols-12')).toBeNull();
+    expect(form?.querySelector('.lg\\:grid-cols-12')).toBeTruthy();
     expect(form?.querySelectorAll('pantry-card[variant="sub"]').length).toBe(0);
     expect(form?.querySelectorAll('.sub-card').length).toBe(0);
     form?.querySelectorAll('pantry-card').forEach((card) => {
@@ -615,5 +615,24 @@ describe('AddRecipeFormComponent', () => {
 
       draftFixture.destroy();
     });
+  });
+
+  it('uses a full-width two-pane desktop layout with aligned header actions and neutral optional badges', () => {
+    const root = fixture.nativeElement.querySelector('.page-layout') as HTMLElement | null;
+    expect(root).toBeTruthy();
+    expect(root?.classList.contains('page-layout--form')).toBeFalse();
+
+    const grid = root?.querySelector('.lg\\:grid-cols-12');
+    expect(grid).toBeTruthy();
+    expect(grid?.querySelector('.lg\\:col-span-5')).toBeTruthy();
+    expect(grid?.querySelector('.lg\\:col-span-7')).toBeTruthy();
+
+    const headerActions = root?.querySelector('.page-header .page-header__actions');
+    expect(headerActions).toBeTruthy();
+
+    const optionalBadge = root?.querySelector('pantry-form-field pantry-badge');
+    expect(optionalBadge).toBeTruthy();
+    expect(optionalBadge?.textContent?.trim()).toBe('Optional');
+    expect(optionalBadge?.innerHTML).not.toContain('bg-primary-500/10');
   });
 });

@@ -44,13 +44,13 @@
         [(value)]="availabilityFilter"
         [ariaLabel]="'recipes.yourRecipes' | transloco" />
 
-      <!-- Use It Up Quick Sort Chip -->
+      <!-- Use It Up Toggle Chip -->
       <button
         type="button"
-        (click)="toggleUseItUpSort()"
-        [attr.aria-pressed]="sortBy === 'use_it_up'"
+        (click)="toggleUseItUp()"
+        [attr.aria-pressed]="useItUp"
         class="btn-secondary shrink-0"
-        [class.use-it-up-chip--active]="sortBy === 'use_it_up'">
+        [class.use-it-up-chip--active]="useItUp">
         <i class="pi pi-clock" aria-hidden="true"></i>
         <span>{{ 'recipes.browse.useItUp' | transloco }}</span>
       </button>

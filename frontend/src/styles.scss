@@ -255,10 +255,6 @@ body {
   min-width: 0;
 }
 
-.page-layout--form {
-  max-width: 40rem;
-}
-
 .page-header {
   display: flex;
   flex-direction: column;
@@ -1422,11 +1418,12 @@ p-inputnumber {
   }
 }
 
-/* Checkbox Styling — soft neutral gray when unchecked, brand orange when checked */
+/* Checkbox Styling — crisp high-contrast border when unchecked, brand orange when checked */
 .p-checkbox-box {
-  background-color: var(--color-surface-100) !important;
-  border-color: var(--color-surface-300) !important;
-  color: var(--color-surface-500) !important;
+  background-color: #ffffff !important;
+  border-color: var(--color-surface-400) !important;
+  border-width: 1.5px !important;
+  color: var(--color-surface-600) !important;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -1435,20 +1432,20 @@ p-inputnumber {
 
 :where(.dark, .dark *) .p-checkbox-box {
   background-color: var(--color-surface-800) !important;
-  border-color: var(--color-surface-600) !important;
-  color: var(--color-surface-400) !important;
+  border-color: var(--color-surface-500) !important;
+  color: var(--color-surface-300) !important;
 }
 
 .p-checkbox-box:hover {
-  background-color: var(--color-surface-200) !important;
-  border-color: var(--color-surface-400) !important;
-  color: var(--color-surface-600) !important;
+  background-color: var(--color-surface-100) !important;
+  border-color: var(--color-surface-500) !important;
+  color: var(--color-surface-700) !important;
 }
 
 :where(.dark, .dark *) .p-checkbox-box:hover {
   background-color: var(--color-surface-700) !important;
-  border-color: var(--color-surface-500) !important;
-  color: var(--color-surface-300) !important;
+  border-color: var(--color-surface-400) !important;
+  color: var(--color-surface-200) !important;
 }
 
 @keyframes pantryCheckPop {
@@ -1967,8 +1964,8 @@ p-inputnumber {
   }
 }
 
-/* Phones get the full 42px touch target (DESIGN.md → Sizing). */
-@media (max-width: 639.98px) {
+/* Phones and coarse-pointer devices get the full 42px touch target (DESIGN.md → Sizing). */
+@media (max-width: 639.98px), (pointer: coarse) {
   .btn-icon-sm {
     height: 42px;
     width: 42px;

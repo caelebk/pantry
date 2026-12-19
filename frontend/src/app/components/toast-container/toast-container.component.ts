@@ -42,6 +42,14 @@ import { Toast, ToastService } from '../../services/toast.service';
             <p class="text-sm text-surface-600 dark:text-surface-300">
               {{ toast.message }}
             </p>
+            @if (toast.action; as action) {
+              <button
+                type="button"
+                (click)="triggerAction(toast)"
+                class="mt-2 inline-flex items-center text-sm font-semibold text-primary-700 dark:text-primary-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 rounded">
+                {{ action.label }}
+              </button>
+            }
           </div>
 
           <!-- Close Button -->
@@ -120,6 +128,11 @@ export class ToastContainerComponent implements OnInit {
       default:
         return 'pi pi-info-circle';
     }
+  }
+
+  triggerAction(toast: Toast): void {
+    toast.action?.onClick();
+    this.toastService.remove(toast.id);
   }
 
   dismiss(id: string): void {

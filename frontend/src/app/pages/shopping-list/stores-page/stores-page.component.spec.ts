@@ -108,6 +108,7 @@ describe('StoresPageComponent', () => {
     expect(component).toBeTruthy();
     expect(mockStoreService.getStores).toHaveBeenCalled();
     expect(component.stores().length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('2 stores');
   });
 
   it('should create new store and reset input field', () => {

@@ -96,6 +96,7 @@ export class RestockReviewPageComponent implements OnInit {
   readonly Math = Math;
 
   readonly draftItems = signal<RestockDraftItem[]>([]);
+  readonly expandedIds = signal<Set<string>>(new Set<string>());
   readonly isSubmitting = signal<boolean>(false);
   readonly receiptDialogVisible = signal<boolean>(false);
 
@@ -414,6 +415,19 @@ export class RestockReviewPageComponent implements OnInit {
     // Mutate in place: pending similarity callbacks hold references to these draft objects.
     this.draftItems().forEach((draft) => (draft.included = checked));
     this.refreshDrafts();
+  }
+
+  isExpanded(shoppingId: string): boolean {
+    return this.expandedIds().has(shoppingId);
+  }
+
+  toggleExpanded(shoppingId: string): void {
+    this.expandedIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(shoppingId)) next.delete(shoppingId);
+      else next.add(shoppingId);
+      return next;
+    });
   }
 
   get selectedCount(): number {

@@ -81,8 +81,14 @@ describe('HomeComponent', () => {
         home: {
           myKitchen: 'My kitchen',
           cookSpotlight: {
-            title: 'Recipes Available',
+            title: 'Recipes available',
             useItUpHint: 'Top picks prioritize ingredients expiring soon',
+          },
+          locations: {
+            title: 'Storage locations',
+            items: '{{ count }} items',
+            items_one: '{{ count }} item',
+            noDistribution: 'No location distribution available',
           },
           overview: {
             expiredCallout: 'Expired stock: {{ count }}',
@@ -184,7 +190,7 @@ describe('HomeComponent', () => {
     vi.useRealTimers();
   });
 
-  it('renders expired alert without a Review expired items button', () => {
+  it('omits the redundant top expired banner when expired items are shown in the Expired items card below', () => {
     const expiredItem: Item = {
       id: 'exp-1',
       name: 'Baby spinach',
@@ -201,12 +207,32 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    const alert = element.querySelector('pantry-alert');
-    expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain('Expired stock: 1');
-    const buttons = Array.from(alert?.querySelectorAll('button') ?? []);
-    expect(buttons.some((btn) => btn.textContent?.includes('Review expired items'))).toBe(false);
-    expect(buttons).toHaveLength(0);
+    expect(element.querySelector('pantry-alert')).toBeNull();
+    expect(element.querySelector('pantry-items-container')).not.toBeNull();
+  });
+
+  it('renders storage location rows as links filtered by locationId', () => {
+    const item: Item = {
+      id: 'loc-1',
+      name: 'Baby spinach',
+      quantity: 1,
+      unit: { id: 1, name: 'bunch', shortName: 'bunch', type: UnitType.Count, toBaseFactor: 1 },
+      location: { id: 7, name: 'Fridge' },
+      purchaseDate: new Date('2026-10-01'),
+      expirationDate: new Date('2027-01-02'),
+      notes: '',
+    };
+    mockItemService.getItems.mockReturnValue(of([item]));
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const locationLink = element.querySelector(
+      'pantry-location-overview-container a[href="/inventory/items?locationId=7"]',
+    );
+    expect(locationLink).not.toBeNull();
+    expect(locationLink?.textContent).toContain('Fridge');
   });
 
   it('keeps the Browse recipes button in the alert when only expiring soon items exist', () => {
