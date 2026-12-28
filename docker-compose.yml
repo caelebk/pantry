@@ -12,8 +12,11 @@ services:
       - PORT=8000
       # Fails fast at startup if unset — see backend/src/config/env.ts.
       - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env or stack env vars}
-      - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-24h}
       - JWT_EXPIRES_IN_SECONDS=${JWT_EXPIRES_IN_SECONDS:-900}
+      - COOKIE_SECURE=${COOKIE_SECURE:-auto}
+      - TRUST_PROXY=${TRUST_PROXY:-true}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:4200}
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:4200}
       # Optional: required in production to store encrypted cloud AI provider API keys.
       # Local keyless endpoints (e.g. Ollama via http://host.docker.internal:11434/v1) work without it.
       - AI_ENCRYPTION_KEY=${AI_ENCRYPTION_KEY:-}

@@ -44,4 +44,8 @@ export const config = {
     dir: Deno.env.get('UPLOADS_DIR') || './data/uploads',
     maxBytes: 5 * 1024 * 1024,
   },
+  cookie: {
+    secure: (Deno.env.get('COOKIE_SECURE') || 'auto').toLowerCase(),
+  },
+  trustProxy: Deno.env.get('TRUST_PROXY') === 'true',
 } as const;

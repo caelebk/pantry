@@ -103,7 +103,8 @@ export async function seedDatabase(
   db: ReturnType<typeof getDB>,
   options?: SeedOptions,
 ) {
-  const isProduction = options?.isProduction ?? (Deno.env.get('DENO_ENV') === 'production');
+  const isProduction = options?.isProduction ??
+    (Deno.env.get('ENVIRONMENT') === 'production' || Deno.env.get('DENO_ENV') === 'production');
   const ingredientIds = new Map<string, string>();
   const recipeIds = new Map<string, string>();
   const storeIds = new Map<string, string>();
