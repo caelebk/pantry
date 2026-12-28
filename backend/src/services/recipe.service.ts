@@ -211,6 +211,12 @@ export class RecipeService {
       );
 
       if (data.ingredients && data.ingredients.length > 0) {
+        const checkIng = db.prepare('SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?');
+        for (const ing of data.ingredients) {
+          if (!checkIng.get(ing.ingredientId, kitchenId)) {
+            throw new AppError(404, 'Ingredient not found.');
+          }
+        }
         const insertIngredient = db.prepare(`
           INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, ingredient_order, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -323,6 +329,12 @@ export class RecipeService {
       );
 
       if (data.ingredients) {
+        const checkIng = db.prepare('SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?');
+        for (const ing of data.ingredients) {
+          if (!checkIng.get(ing.ingredientId, kitchenId)) {
+            throw new AppError(404, 'Ingredient not found.');
+          }
+        }
         db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run(id);
         const now = new Date().toISOString();
         const insertIngredient = db.prepare(`
@@ -415,27 +427,35 @@ export class RecipeService {
       const db = getDB();
 
       // 1. Calculate available base quantities per ingredient in pantry
-      // items joined with units to get to_base_factor (excluding expired items)
+      // items joined with units to get to_base_factor and type (excluding expired and zero-qty items)
       const pantryRows = db.prepare(`
-        SELECT i.ingredient_id, i.quantity, i.expiration_date,
-               COALESCE(u.to_base_factor, 1.0) as to_base_factor
+        SELECT i.ingredient_id, i.quantity, i.expiration_date, i.unit_id,
+               COALESCE(u.to_base_factor, 1.0) as to_base_factor,
+               COALESCE(u.type, 'count') as unit_type
         FROM ingredient_items i
         LEFT JOIN units u ON i.unit_id = u.id
         WHERE i.ingredient_id IS NOT NULL
           AND i.kitchen_id = ?
+          AND i.quantity > 0
           AND (i.expiration_date IS NULL OR datetime(i.expiration_date) >= datetime('now'))
       `).all(kitchenId) as {
         ingredient_id: string;
         quantity: number;
         expiration_date: string | null;
+        unit_id: number | null;
         to_base_factor: number;
+        unit_type: string;
       }[];
+
+      const unitBucketKey = (ingId: string, unitType: string, unitId: number | null): string =>
+        unitType === 'count' ? `${ingId}:count:${unitId ?? 'none'}` : `${ingId}:${unitType}`;
 
       const availableMap = new Map<string, number>();
       const rankableItems: RankablePantryItem[] = [];
       for (const row of pantryRows) {
         const baseQty = row.quantity * row.to_base_factor;
-        availableMap.set(row.ingredient_id, (availableMap.get(row.ingredient_id) || 0) + baseQty);
+        const key = unitBucketKey(row.ingredient_id, row.unit_type, row.unit_id);
+        availableMap.set(key, (availableMap.get(key) || 0) + baseQty);
         rankableItems.push({
           ingredientId: row.ingredient_id,
           quantity: row.quantity,
@@ -443,14 +463,14 @@ export class RecipeService {
         });
       }
 
-      // 2. Fetch all recipes & unit factors
+      // 2. Fetch all recipes & unit factors/types
       const allRecipes = await this.findAll(kitchenId);
       const unitRows = db.prepare(
-        'SELECT id, COALESCE(to_base_factor, 1.0) as to_base_factor FROM units',
-      ).all() as { id: number; to_base_factor: number }[];
-      const unitFactorMap = new Map<number, number>();
+        "SELECT id, COALESCE(to_base_factor, 1.0) as to_base_factor, COALESCE(type, 'count') as unit_type FROM units",
+      ).all() as { id: number; to_base_factor: number; unit_type: string }[];
+      const unitInfoMap = new Map<number, { factor: number; type: string }>();
       for (const u of unitRows) {
-        unitFactorMap.set(u.id, u.to_base_factor);
+        unitInfoMap.set(u.id, { factor: u.to_base_factor, type: u.unit_type });
       }
 
       // 3. Filter recipes where available quantity >= required quantity for all ingredients
@@ -460,9 +480,12 @@ export class RecipeService {
         }
 
         for (const reqIng of recipe.ingredients) {
-          const factor = reqIng.unitId ? (unitFactorMap.get(reqIng.unitId) ?? 1.0) : 1.0;
+          const info = reqIng.unitId ? unitInfoMap.get(reqIng.unitId) : undefined;
+          const factor = info?.factor ?? 1.0;
+          const unitType = info?.type ?? 'count';
           const requiredBaseQty = reqIng.quantity * factor;
-          const availableBaseQty = availableMap.get(reqIng.ingredientId) || 0;
+          const key = unitBucketKey(reqIng.ingredientId, unitType, reqIng.unitId ?? null);
+          const availableBaseQty = availableMap.get(key) || 0;
 
           // Epsilon margin for floating-point comparison
           if (availableBaseQty < requiredBaseQty - 1e-6) {

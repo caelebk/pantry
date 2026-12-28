@@ -440,6 +440,10 @@ export class DigestService {
               u.email AS user_email
        FROM notification_preferences np
        INNER JOIN users u ON u.id = np.user_id
+       INNER JOIN kitchen_memberships km
+         ON km.kitchen_id = np.kitchen_id
+         AND km.user_id = np.user_id
+         AND km.status = 'active'
        WHERE np.digest_enabled = 1
          AND np.digest_hour = ?
          AND u.status = 'active'`,

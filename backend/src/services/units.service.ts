@@ -72,6 +72,10 @@ export class UnitService {
       throw new Error(UnitMessages.INVALID_CONVERSION_TYPE);
     }
 
+    if (fromUnit.type === 'count' && fromUnit.id !== toUnit.id) {
+      throw new Error(UnitMessages.INVALID_CONVERSION_TYPE);
+    }
+
     // Formula: Target = Source * (SourceFactor / TargetFactor)
     // e.g. 1000g (factor 1) -> kg (factor 1000)
     // 1000 * (1 / 1000) = 1

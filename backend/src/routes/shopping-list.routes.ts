@@ -166,48 +166,80 @@ shoppingList.post('/bulk', async (c: Context) => {
 });
 
 shoppingList.get('/:id', async (c: Context) => {
-  const item = await shoppingListBackendService.getItemById(
-    c.req.param('id')!,
-    c.get('activeKitchenId') || '',
-  );
-  return item
-    ? c.json(successResponse(item), HttpStatusCode.OK)
-    : c.json(errorResponse('Shopping list item not found'), HttpStatusCode.NOT_FOUND);
+  try {
+    const item = await shoppingListBackendService.getItemById(
+      c.req.param('id')!,
+      c.get('activeKitchenId') || '',
+    );
+    return item
+      ? c.json(successResponse(item), HttpStatusCode.OK)
+      : c.json(errorResponse('Shopping list item not found'), HttpStatusCode.NOT_FOUND);
+  } catch (error: unknown) {
+    console.error('Error fetching shopping list item:', error);
+    return c.json(
+      errorResponse('Failed to fetch shopping list item'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
+  }
 });
 
 shoppingList.put('/bulk', async (c: Context) => {
-  const body = await c.req.json<{ ids?: string[]; checked?: boolean }>();
-  if (!Array.isArray(body.ids) || body.ids.length === 0) {
-    return c.json(errorResponse('ids are required'), HttpStatusCode.BAD_REQUEST);
+  try {
+    const body = await c.req.json<{ ids?: string[]; checked?: boolean }>();
+    if (!Array.isArray(body.ids) || body.ids.length === 0) {
+      return c.json(errorResponse('ids are required'), HttpStatusCode.BAD_REQUEST);
+    }
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const checked = body.checked !== false;
+    const count = await shoppingListBackendService.markChecked(
+      body.ids,
+      checked,
+      activeKitchenId,
+      c.get('user').userId,
+    );
+    shoppingListEvents.publish(activeKitchenId, {
+      type: 'bulk_updated',
+      updatedAt: new Date().toISOString(),
+    });
+    return c.json(successResponse({ count }), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON payload'), HttpStatusCode.BAD_REQUEST);
+    }
+    console.error('Error bulk updating shopping list items:', error);
+    return c.json(
+      errorResponse('Failed to update shopping list items'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
   }
-  const activeKitchenId = c.get('activeKitchenId') || '';
-  const count = body.checked === false ? 0 : await shoppingListBackendService.markBought(
-    body.ids,
-    activeKitchenId,
-    c.get('user').userId,
-  );
-  shoppingListEvents.publish(activeKitchenId, {
-    type: 'bulk_updated',
-    updatedAt: new Date().toISOString(),
-  });
-  return c.json(successResponse({ count }), HttpStatusCode.OK);
 });
 
 shoppingList.delete('/bulk', async (c: Context) => {
-  const body = await c.req.json<{ ids?: string[] }>();
-  if (!Array.isArray(body.ids) || body.ids.length === 0) {
-    return c.json(errorResponse('ids are required'), HttpStatusCode.BAD_REQUEST);
+  try {
+    const body = await c.req.json<{ ids?: string[] }>();
+    if (!Array.isArray(body.ids) || body.ids.length === 0) {
+      return c.json(errorResponse('ids are required'), HttpStatusCode.BAD_REQUEST);
+    }
+    const activeKitchenId = c.get('activeKitchenId') || '';
+    const count = await shoppingListBackendService.deleteItems(
+      body.ids,
+      activeKitchenId,
+    );
+    shoppingListEvents.publish(activeKitchenId, {
+      type: 'bulk_deleted',
+      updatedAt: new Date().toISOString(),
+    });
+    return c.json(successResponse({ count }), HttpStatusCode.OK);
+  } catch (error: unknown) {
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON payload'), HttpStatusCode.BAD_REQUEST);
+    }
+    console.error('Error bulk deleting shopping list items:', error);
+    return c.json(
+      errorResponse('Failed to delete shopping list items'),
+      HttpStatusCode.INTERNAL_SERVER_ERROR,
+    );
   }
-  const activeKitchenId = c.get('activeKitchenId') || '';
-  const count = await shoppingListBackendService.deleteItems(
-    body.ids,
-    activeKitchenId,
-  );
-  shoppingListEvents.publish(activeKitchenId, {
-    type: 'bulk_deleted',
-    updatedAt: new Date().toISOString(),
-  });
-  return c.json(successResponse({ count }), HttpStatusCode.OK);
 });
 
 // PUT /api/shopping-list/:id - Update item

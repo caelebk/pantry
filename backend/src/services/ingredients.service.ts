@@ -115,6 +115,14 @@ export class IngredientsService {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const groupId = ingredient.ingredientGroupId ?? null;
+      if (groupId !== null) {
+        const group = db.prepare(
+          'SELECT id FROM ingredient_groups WHERE id = ? AND kitchen_id = ?',
+        ).get(groupId, kitchenId);
+        if (!group) {
+          throw new AppError(404, 'Ingredient group not found.');
+        }
+      }
       const hasParCols = this.hasParLevelColumns();
 
       if (
@@ -215,6 +223,14 @@ export class IngredientsService {
       }
 
       const groupId = ingredient.ingredientGroupId ?? null;
+      if (groupId !== null) {
+        const group = db.prepare(
+          'SELECT id FROM ingredient_groups WHERE id = ? AND kitchen_id = ?',
+        ).get(groupId, kitchenId);
+        if (!group) {
+          throw new AppError(404, 'Ingredient group not found.');
+        }
+      }
       const hasParCols = this.hasParLevelColumns();
 
       db.transaction(() => {

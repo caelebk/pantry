@@ -1,4 +1,5 @@
 import { getDB } from '../db/client.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateShoppingListItemDTO,
   ShoppingListItemDTO,
@@ -76,7 +77,7 @@ export class ShoppingListBackendService {
           data.ingredientId,
           kitchenId,
         );
-      if (!ingredient) throw new Error('Ingredient not found');
+      if (!ingredient) throw new AppError(404, 'Ingredient not found.');
 
       const duplicate = db.prepare(
         'SELECT id FROM shopping_list_items WHERE ingredient_id = ? AND kitchen_id = ? LIMIT 1',
@@ -91,6 +92,14 @@ export class ShoppingListBackendService {
         }
         throw new ShoppingListDuplicateError(duplicate.id);
       }
+    }
+
+    if (data.storeId && this.supportsLinkColumns()) {
+      const store = db.prepare('SELECT id FROM stores WHERE id = ? AND kitchen_id = ?').get(
+        data.storeId,
+        kitchenId,
+      );
+      if (!store) throw new AppError(404, 'Store not found.');
     }
 
     if (this.supportsLinkColumns()) {
@@ -174,6 +183,19 @@ export class ShoppingListBackendService {
     const existing = await this.getItemById(id, kitchenId);
     if (!existing) return null;
 
+    if (data.ingredientId) {
+      const ingredient = db.prepare('SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?')
+        .get(data.ingredientId, kitchenId);
+      if (!ingredient) throw new AppError(404, 'Ingredient not found.');
+    }
+    if (data.storeId && this.supportsLinkColumns()) {
+      const store = db.prepare('SELECT id FROM stores WHERE id = ? AND kitchen_id = ?').get(
+        data.storeId,
+        kitchenId,
+      );
+      if (!store) throw new AppError(404, 'Store not found.');
+    }
+
     const name = data.name !== undefined ? data.name : existing.name;
     const category = data.category !== undefined ? data.category : existing.category;
     const quantity = data.quantity !== undefined ? data.quantity : existing.quantity;
@@ -188,24 +210,55 @@ export class ShoppingListBackendService {
     const source = data.source !== undefined ? data.source : existing.source;
     const recipeName = data.recipeName !== undefined ? data.recipeName : existing.recipeName;
 
-    db.prepare(`
-      UPDATE shopping_list_items
-      SET name = ?, category = ?, quantity = ?, unit = ?, checked = ?, estimated_price = ?, store_name = ?, source = ?, recipe_name = ?, updated_by = ?
-      WHERE id = ? AND kitchen_id = ?
-    `).run(
-      name,
-      category,
-      quantity,
-      unit,
-      checked,
-      estimatedPrice,
-      storeName,
-      source,
-      recipeName || null,
-      userId,
-      id,
-      kitchenId,
-    );
+    if (this.supportsLinkColumns()) {
+      const nextIngredientId = data.ingredientId !== undefined
+        ? (data.ingredientId || null)
+        : (existing.ingredientId ?? null);
+      // If caller updated storeName without specifying storeId, clear store_id so canonical store name doesn't override it
+      const nextStoreId = data.storeId !== undefined
+        ? (data.storeId || null)
+        : (data.storeName !== undefined ? null : (existing.storeId ?? null));
+
+      db.prepare(`
+        UPDATE shopping_list_items
+        SET name = ?, category = ?, quantity = ?, unit = ?, checked = ?, estimated_price = ?, store_name = ?, store_id = ?, ingredient_id = ?, source = ?, recipe_name = ?, updated_by = ?
+        WHERE id = ? AND kitchen_id = ?
+      `).run(
+        name,
+        category,
+        quantity,
+        unit,
+        checked,
+        estimatedPrice,
+        storeName,
+        nextStoreId,
+        nextIngredientId,
+        source,
+        recipeName || null,
+        userId,
+        id,
+        kitchenId,
+      );
+    } else {
+      db.prepare(`
+        UPDATE shopping_list_items
+        SET name = ?, category = ?, quantity = ?, unit = ?, checked = ?, estimated_price = ?, store_name = ?, source = ?, recipe_name = ?, updated_by = ?
+        WHERE id = ? AND kitchen_id = ?
+      `).run(
+        name,
+        category,
+        quantity,
+        unit,
+        checked,
+        estimatedPrice,
+        storeName,
+        source,
+        recipeName || null,
+        userId,
+        id,
+        kitchenId,
+      );
+    }
 
     const row = db.prepare(this.selectSql('WHERE sli.id = ? AND sli.kitchen_id = ?')).get(
       id,
@@ -232,14 +285,24 @@ export class ShoppingListBackendService {
   }
 
   markBought(ids: string[], kitchenId: string, userId: string): Promise<number> {
+    return this.markChecked(ids, true, kitchenId, userId);
+  }
+
+  markChecked(
+    ids: string[],
+    checked: boolean,
+    kitchenId: string,
+    userId: string,
+  ): Promise<number> {
     const db = getDB();
     const statement = db.prepare(
-      'UPDATE shopping_list_items SET checked = 1, updated_by = ? WHERE id = ? AND kitchen_id = ?',
+      'UPDATE shopping_list_items SET checked = ?, updated_by = ? WHERE id = ? AND kitchen_id = ?',
     );
+    const checkedVal = checked ? 1 : 0;
     let count = 0;
     db.transaction(() =>
       ids.forEach((id) => {
-        count += Number(statement.run(userId, id, kitchenId));
+        count += Number(statement.run(checkedVal, userId, id, kitchenId));
       })
     )();
     return Promise.resolve(count);
@@ -265,10 +328,10 @@ export class ShoppingListBackendService {
         ? String(row.ingredient_group_id)
         : undefined,
       ingredientGroupName: row.ingredient_group_name || undefined,
-      name: row.ingredient_name || row.name,
+      name: row.name?.trim() ? row.name : (row.ingredient_name || ''),
       category: row.ingredient_category_name || row.ingredient_group_name || row.category,
       quantity: row.quantity,
-      unit: row.ingredient_unit_short_name || row.unit,
+      unit: row.unit?.trim() ? row.unit : (row.ingredient_unit_short_name || 'pcs'),
       checked: Boolean(row.checked),
       estimatedPrice: row.estimated_price,
       storeName: row.canonical_store_name || row.store_name,
@@ -301,11 +364,11 @@ export class ShoppingListBackendService {
       u_c.username AS created_by_username, p_c.full_name AS created_by_full_name,
       u_u.username AS updated_by_username, p_u.full_name AS updated_by_full_name
       FROM shopping_list_items sli
-      LEFT JOIN ingredients i ON i.id = sli.ingredient_id
-      LEFT JOIN ingredient_groups ig ON ig.id = i.ingredient_group_id
+      LEFT JOIN ingredients i ON i.id = sli.ingredient_id AND i.kitchen_id = sli.kitchen_id
+      LEFT JOIN ingredient_groups ig ON ig.id = i.ingredient_group_id AND ig.kitchen_id = sli.kitchen_id
       LEFT JOIN ingredient_categories ic ON ic.id = ig.ingredient_category_id
       LEFT JOIN units u ON u.id = i.default_unit_id
-      LEFT JOIN stores s ON s.id = sli.store_id
+      LEFT JOIN stores s ON s.id = sli.store_id AND s.kitchen_id = sli.kitchen_id
       LEFT JOIN users u_c ON sli.created_by = u_c.id
       LEFT JOIN profiles p_c ON u_c.id = p_c.user_id
       LEFT JOIN users u_u ON sli.updated_by = u_u.id

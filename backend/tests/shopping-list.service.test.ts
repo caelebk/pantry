@@ -22,7 +22,8 @@ function createTestDB(): Database {
     CREATE TABLE ingredient_groups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
-      ingredient_category_id INTEGER
+      ingredient_category_id INTEGER,
+      kitchen_id TEXT NOT NULL DEFAULT 'test-kitchen-id'
     );
     CREATE TABLE units (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,7 +34,8 @@ function createTestDB(): Database {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       ingredient_group_id INTEGER,
-      default_unit_id INTEGER
+      default_unit_id INTEGER,
+      kitchen_id TEXT NOT NULL DEFAULT 'test-kitchen-id'
     );
     CREATE TABLE stores (
       id TEXT PRIMARY KEY,
@@ -115,5 +117,40 @@ Deno.test('ShoppingListService - bulk insert and delete checked', async () => {
   for (const item of items) {
     await shoppingListBackendService.deleteItem(item.id, 'test-kitchen-id');
   }
+  db.close();
+});
+
+Deno.test('ShoppingListService - preserves explicit item name and unit when linked to an ingredient', async () => {
+  const db = createTestDB();
+  setDB(db);
+
+  db.prepare("INSERT INTO units (id, name, short_name) VALUES (1, 'Gram', 'g')").run();
+  db.prepare(
+    "INSERT INTO ingredients (id, name, default_unit_id, kitchen_id) VALUES ('ing-1', 'Baby Spinach', 1, 'test-kitchen-id')",
+  ).run();
+
+  const created = await shoppingListBackendService.createItem(
+    {
+      ingredientId: 'ing-1',
+      name: 'Organic Baby Spinach',
+      category: 'Produce',
+      quantity: 2,
+      unit: 'bags',
+    },
+    'test-kitchen-id',
+    'test-user-id',
+  );
+
+  assertEquals(created.name, 'Organic Baby Spinach');
+  assertEquals(created.unit, 'bags');
+
+  const fetched = await shoppingListBackendService.getItemById(created.id, 'test-kitchen-id');
+  assertEquals(fetched?.name, 'Organic Baby Spinach');
+  assertEquals(fetched?.unit, 'bags');
+
+  const all = await shoppingListBackendService.getAllItems('test-kitchen-id');
+  assertEquals(all[0]?.name, 'Organic Baby Spinach');
+  assertEquals(all[0]?.unit, 'bags');
+
   db.close();
 });

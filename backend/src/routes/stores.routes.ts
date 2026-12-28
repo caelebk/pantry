@@ -28,11 +28,21 @@ stores.post('/', async (c: Context) => {
       HttpStatusCode.CREATED,
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to create store';
-    return c.json(
-      errorResponse(message),
-      message.includes('UNIQUE') ? HttpStatusCode.CONFLICT : HttpStatusCode.BAD_REQUEST,
-    );
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON body.'), HttpStatusCode.BAD_REQUEST);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('UNIQUE')) {
+      return c.json(
+        errorResponse('A store with that name already exists.'),
+        HttpStatusCode.CONFLICT,
+      );
+    }
+    console.error('Error creating store:', error);
+    return c.json(errorResponse('Failed to create store.'), HttpStatusCode.INTERNAL_SERVER_ERROR);
   }
 });
 
@@ -102,11 +112,21 @@ stores.put('/:id', async (c: Context) => {
       ? c.json(successResponse(updated), HttpStatusCode.OK)
       : c.json(errorResponse('Store not found'), HttpStatusCode.NOT_FOUND);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to update store';
-    return c.json(
-      errorResponse(message),
-      message.includes('UNIQUE') ? HttpStatusCode.CONFLICT : HttpStatusCode.BAD_REQUEST,
-    );
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON body.'), HttpStatusCode.BAD_REQUEST);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('UNIQUE')) {
+      return c.json(
+        errorResponse('A store with that name already exists.'),
+        HttpStatusCode.CONFLICT,
+      );
+    }
+    console.error('Error updating store:', error);
+    return c.json(errorResponse('Failed to update store.'), HttpStatusCode.INTERNAL_SERVER_ERROR);
   }
 });
 

@@ -37,6 +37,10 @@ export function validateProviderBaseUrl(
     return { valid: false, error: 'Base URL must use http:// or https://.' };
   }
 
+  if (parsed.username || parsed.password) {
+    return { valid: false, error: 'Base URL must not contain embedded credentials.' };
+  }
+
   if (parsed.search || parsed.hash) {
     return { valid: false, error: 'Base URL must not include query parameters or hash fragments.' };
   }

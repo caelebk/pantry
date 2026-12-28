@@ -1,4 +1,5 @@
-import { Hono } from 'hono';
+import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
 import { errorResponse, successResponse } from '../utils/response.ts';
 import {
   validateCreateKitchenRequest,
@@ -22,6 +23,17 @@ export const kitchenRoutes = new Hono<{ Variables: AuthContextVars }>();
 
 kitchenRoutes.use('*', authMiddleware);
 
+function toKitchenErrorResponse(c: Context, error: unknown, fallback: string): Response {
+  if (error instanceof SyntaxError) {
+    return c.json(errorResponse('Invalid JSON body.'), 400);
+  }
+  if (error instanceof AppError) {
+    return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+  }
+  console.error('Unexpected error in kitchen route:', error);
+  return c.json(errorResponse(fallback), 500);
+}
+
 // 1. GET /api/v1/kitchens
 kitchenRoutes.get('/', (c) => {
   try {
@@ -29,8 +41,7 @@ kitchenRoutes.get('/', (c) => {
     const kitchens = getUserKitchens(user.userId);
     return c.json(successResponse(kitchens, 'Kitchens retrieved successfully'), 200);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to retrieve kitchens';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to retrieve kitchens.');
   }
 });
 
@@ -47,8 +58,7 @@ kitchenRoutes.post('/', async (c) => {
     const kitchen = createKitchen(body.name.trim(), body.description?.trim(), user.userId);
     return c.json(successResponse(kitchen, 'Kitchen created successfully'), 201);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to create kitchen';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to create kitchen.');
   }
 });
 
@@ -64,8 +74,7 @@ kitchenRoutes.get('/:kitchenId', requireKitchenRole(['owner', 'editor', 'viewer'
       200,
     );
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to retrieve kitchen details';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to retrieve kitchen details.');
   }
 });
 
@@ -84,8 +93,7 @@ kitchenRoutes.patch('/:kitchenId', requireKitchenRole(['owner', 'editor']), asyn
     const updated = updateKitchen(kitchenId, body.name?.trim(), body.description?.trim());
     return c.json(successResponse(updated, 'Kitchen updated successfully'), 200);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to update kitchen';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to update kitchen.');
   }
 });
 
@@ -98,8 +106,7 @@ kitchenRoutes.delete('/:kitchenId', requireKitchenRole(['owner']), (c) => {
     deleteKitchen(kitchenId);
     return c.body(null, 204);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to delete kitchen';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to delete kitchen.');
   }
 });
 
@@ -118,11 +125,7 @@ kitchenRoutes.post('/:kitchenId/members', requireKitchenRole(['owner']), async (
     const member = addKitchenMember(kitchenId, body.email.trim(), body.role);
     return c.json(successResponse(member, 'Kitchen member added successfully'), 201);
   } catch (error: unknown) {
-    if (error instanceof AppError) {
-      return c.json(errorResponse(error.message), error.statusCode as 400 | 409);
-    }
-    const msg = error instanceof Error ? error.message : 'Failed to add kitchen member';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to add kitchen member.');
   }
 });
 
@@ -138,7 +141,6 @@ kitchenRoutes.delete('/:kitchenId/members/:userId', requireKitchenRole(['owner']
     removeKitchenMember(kitchenId, targetUserId);
     return c.body(null, 204);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to remove kitchen member';
-    return c.json(errorResponse(msg), 500);
+    return toKitchenErrorResponse(c, error, 'Failed to remove kitchen member.');
   }
 });

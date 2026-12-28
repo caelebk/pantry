@@ -33,15 +33,29 @@ import {
 } from '../validators/auth.validator.ts';
 
 export const authRoutes = new Hono<{ Variables: AuthContextVars }>();
+export const meRoutes = new Hono<{ Variables: AuthContextVars }>();
 
-const isProduction = config.env === 'production';
-const COOKIE_NAME = isProduction ? '__Host-pantry_refresh' : 'pantry_refresh';
+const SECURE_COOKIE_NAME = '__Host-pantry_refresh';
+const PLAIN_COOKIE_NAME = 'pantry_refresh';
+
+function shouldUseSecureCookie(c: Context): boolean {
+  if (config.cookie.secure === 'true') return true;
+  if (config.cookie.secure === 'false') return false;
+  // 'auto': respect forwarded proto or direct HTTPS URL so LAN HTTP Docker works
+  return c.req.header('x-forwarded-proto') === 'https' || c.req.url.startsWith('https://');
+}
+
+function getRefreshCookie(c: Context): string | undefined {
+  return getCookie(c, SECURE_COOKIE_NAME) || getCookie(c, PLAIN_COOKIE_NAME);
+}
 
 // Helper to set RFC 6265bis compliant HTTP-only refresh cookie
 function setRefreshCookie(c: Context, refreshToken: string) {
-  setCookie(c, COOKIE_NAME, refreshToken, {
+  const secure = shouldUseSecureCookie(c);
+  const name = secure ? SECURE_COOKIE_NAME : PLAIN_COOKIE_NAME;
+  setCookie(c, name, refreshToken, {
     httpOnly: true,
-    secure: isProduction,
+    secure,
     sameSite: 'Lax',
     path: '/',
     maxAge: 7 * 24 * 60 * 60, // 7 days
@@ -49,9 +63,8 @@ function setRefreshCookie(c: Context, refreshToken: string) {
 }
 
 function clearRefreshCookie(c: Context) {
-  deleteCookie(c, COOKIE_NAME, { path: '/', secure: isProduction });
-  deleteCookie(c, 'pantry_refresh', { path: '/' });
-  deleteCookie(c, '__Host-pantry_refresh', { path: '/', secure: true });
+  deleteCookie(c, PLAIN_COOKIE_NAME, { path: '/', secure: false });
+  deleteCookie(c, SECURE_COOKIE_NAME, { path: '/', secure: true });
 }
 
 /**
@@ -93,7 +106,7 @@ authRoutes.post('/signup', rateLimitMiddleware(10, 15), async (c) => {
 });
 
 // 2. POST /api/v1/auth/login
-authRoutes.post('/login', rateLimitMiddleware(5, 15), async (c) => {
+authRoutes.post('/login', rateLimitMiddleware(5, 15, { resetOnSuccess: true }), async (c) => {
   try {
     const body = await c.req.json();
     const validation = validateLoginRequest(body);
@@ -180,8 +193,7 @@ authRoutes.post('/reset-password', rateLimitMiddleware(5, 15), async (c) => {
 
 // 5. POST /api/v1/auth/refresh
 authRoutes.post('/refresh', rateLimitMiddleware(20, 15), async (c) => {
-  const refreshToken = getCookie(c, COOKIE_NAME) || getCookie(c, 'pantry_refresh') ||
-    getCookie(c, '__Host-pantry_refresh');
+  const refreshToken = getRefreshCookie(c);
   if (!refreshToken) {
     return c.json(errorResponse('Refresh token cookie required.'), 401);
   }
@@ -208,7 +220,7 @@ authRoutes.post('/refresh', rateLimitMiddleware(20, 15), async (c) => {
 
 // 6. POST /api/v1/auth/logout
 authRoutes.post('/logout', async (c) => {
-  const refreshToken = getCookie(c, COOKIE_NAME);
+  const refreshToken = getRefreshCookie(c);
   if (refreshToken) {
     await logoutUserSession(refreshToken);
   }
@@ -228,7 +240,7 @@ authRoutes.post('/sessions/revoke-all', authMiddleware, (c) => {
 });
 
 // 8. GET & PATCH /api/v1/me/profile
-authRoutes.get('/me/profile', authMiddleware, (c) => {
+meRoutes.get('/me/profile', authMiddleware, (c) => {
   try {
     const user = c.get('user');
     const profileData = getUserProfile(user.userId);
@@ -238,7 +250,7 @@ authRoutes.get('/me/profile', authMiddleware, (c) => {
   }
 });
 
-authRoutes.patch('/me/profile', authMiddleware, async (c) => {
+meRoutes.patch('/me/profile', authMiddleware, async (c) => {
   try {
     const user = c.get('user');
     const body = await c.req.json();
@@ -255,7 +267,7 @@ authRoutes.patch('/me/profile', authMiddleware, async (c) => {
 });
 
 // 9. PUT /api/v1/me/password
-authRoutes.put('/me/password', authMiddleware, rateLimitMiddleware(5, 15), async (c) => {
+meRoutes.put('/me/password', authMiddleware, rateLimitMiddleware(5, 15), async (c) => {
   try {
     const user = c.get('user');
     const body = await c.req.json();
@@ -280,10 +292,10 @@ authRoutes.put('/me/password', authMiddleware, rateLimitMiddleware(5, 15), async
 });
 
 // 10. GET /api/v1/me/sessions
-authRoutes.get('/me/sessions', authMiddleware, async (c) => {
+meRoutes.get('/me/sessions', authMiddleware, async (c) => {
   try {
     const user = c.get('user');
-    const currentToken = getCookie(c, COOKIE_NAME);
+    const currentToken = getRefreshCookie(c);
     const currentHash = currentToken ? await hashToken(currentToken) : undefined;
 
     const sessions = getUserActiveSessions(user.userId, currentHash);

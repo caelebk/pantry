@@ -34,16 +34,22 @@ export function requireKitchenRole(allowedRoles: ('owner' | 'editor' | 'viewer')
       return;
     }
 
+    // Always check explicit path parameter :kitchenId before short-circuiting on activeKitchenId role
+    const paramKitchenId = c.req.param('kitchenId');
     const contextRole = c.get('kitchenRole');
-    if (contextRole && allowedRoles.includes(contextRole)) {
+    const activeKitchenId = c.get('activeKitchenId');
+    if (
+      contextRole &&
+      allowedRoles.includes(contextRole) &&
+      (!paramKitchenId || paramKitchenId === activeKitchenId)
+    ) {
       await next();
       return;
     }
 
     // Determine target kitchen ID from path parameter :kitchenId or header X-Kitchen-Id or primaryKitchenId
-    const paramKitchenId = c.req.param('kitchenId');
     const headerKitchenId = c.req.header('X-Kitchen-Id');
-    const kitchenId = paramKitchenId || headerKitchenId || c.get('activeKitchenId') ||
+    const kitchenId = paramKitchenId || headerKitchenId || activeKitchenId ||
       user.primaryKitchenId;
 
     if (!kitchenId) {

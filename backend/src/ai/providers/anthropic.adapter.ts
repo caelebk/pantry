@@ -54,7 +54,18 @@ function toAnthropicPayload(messages: LlmMessage[]) {
       continue;
     }
 
-    converted.push({ role: 'user', content: m.content });
+    const prev = converted[converted.length - 1];
+    if (prev && prev.role === 'user') {
+      const existingBlocks = Array.isArray(prev.content)
+        ? prev.content
+        : (prev.content ? [{ type: 'text', text: prev.content }] : []);
+      if (m.content) {
+        existingBlocks.push({ type: 'text', text: m.content });
+      }
+      prev.content = existingBlocks;
+    } else {
+      converted.push({ role: 'user', content: m.content });
+    }
   }
 
   return {
@@ -162,9 +173,15 @@ export class AnthropicAdapter implements LlmProviderAdapter {
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
+        if (done) {
+          if (buffer.trim()) {
+            buffer += '\n';
+          } else {
+            break;
+          }
+        } else {
+          buffer += decoder.decode(value, { stream: true });
+        }
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
 
@@ -177,6 +194,7 @@ export class AnthropicAdapter implements LlmProviderAdapter {
           let evt: {
             type?: string;
             index?: number;
+            error?: { type?: string; message?: string };
             content_block?: { type?: string; id?: string; name?: string };
             delta?: {
               type?: string;
@@ -189,6 +207,10 @@ export class AnthropicAdapter implements LlmProviderAdapter {
             evt = JSON.parse(dataStr);
           } catch {
             continue;
+          }
+
+          if (evt.type === 'error') {
+            throw new Error(evt.error?.message || 'Anthropic stream error');
           }
 
           if (
@@ -235,6 +257,7 @@ export class AnthropicAdapter implements LlmProviderAdapter {
             finishReason = evt.delta.stop_reason;
           }
         }
+        if (done) break;
       }
     } finally {
       reader.releaseLock();

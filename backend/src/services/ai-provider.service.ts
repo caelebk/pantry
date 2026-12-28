@@ -220,7 +220,7 @@ export class AiProviderService {
     let encryptedKey = existing.api_key_encrypted;
     let keyHint = existing.api_key_hint;
     if (dto.apiKey !== undefined) {
-      const trimmed = dto.apiKey.trim();
+      const trimmed = typeof dto.apiKey === 'string' ? dto.apiKey.trim() : '';
       if (trimmed === '') {
         encryptedKey = null;
         keyHint = null;

@@ -2,6 +2,7 @@
  * Meal Planner, Stores, Shopping List, and Restock tools for AI Assistant & MCP Server.
  */
 
+import { getDB } from '../../db/client.ts';
 import { AppError } from '../../middleware/errorHandler.ts';
 import { ingredientItemService } from '../../services/ingredient-item.service.ts';
 import { mealPlanService } from '../../services/meal-plan.service.ts';
@@ -295,6 +296,9 @@ export const planningTools: ToolDefinition[] = [
       }
       const results = [];
       for (const raw of args.items) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          throw new AppError(400, 'Each shopping list item must be an object.');
+        }
         const rec = raw as Record<string, unknown>;
         const name = typeof rec.name === 'string' ? rec.name.trim() : '';
         if (!name) throw new AppError(400, 'Each shopping list item requires a non-empty name.');
@@ -424,8 +428,18 @@ export const planningTools: ToolDefinition[] = [
 
       const restocked = [];
       const today = new Date().toISOString().slice(0, 10);
+      const preparedEntries: Array<{
+        itemId: string;
+        shopItem: NonNullable<Awaited<ReturnType<typeof shoppingListBackendService.getItemById>>>;
+        locationId: number;
+        unitId: number;
+        expirationDate: string | null;
+      }> = [];
 
       for (const raw of args.entries) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          throw new AppError(400, 'Each entry in entries must be an object.');
+        }
         const rec = raw as Record<string, unknown>;
         const itemId = assertUUID(rec.shoppingListItemId, 'entries[].shoppingListItemId');
         const shopItem = await shoppingListBackendService.getItemById(itemId, ctx.kitchenId);
@@ -442,22 +456,56 @@ export const planningTools: ToolDefinition[] = [
           true,
         );
 
-        const createdStock = await ingredientItemService.createIngredientItem(
-          {
-            label: shopItem.name,
-            quantity: shopItem.quantity > 0 ? shopItem.quantity : 1,
-            unitId: unitId!,
-            locationId,
-            ingredientId: shopItem.ingredientId ?? null,
-            purchaseDate: today,
-            expirationDate: typeof rec.expirationDate === 'string' ? rec.expirationDate : null,
-          },
-          ctx.kitchenId,
-          ctx.userId,
-        );
+        let expirationDate: string | null = null;
+        if (rec.expirationDate !== undefined && rec.expirationDate !== null) {
+          if (
+            typeof rec.expirationDate !== 'string' ||
+            !ISO_DATE_RE.test(rec.expirationDate.trim()) ||
+            Number.isNaN(Date.parse(rec.expirationDate.trim()))
+          ) {
+            throw new AppError(400, 'entries[].expirationDate must be a valid YYYY-MM-DD date.');
+          }
+          expirationDate = rec.expirationDate.trim();
+        }
 
-        await shoppingListBackendService.deleteItem(itemId, ctx.kitchenId);
-        restocked.push(createdStock);
+        preparedEntries.push({
+          itemId,
+          shopItem,
+          locationId,
+          unitId: unitId!,
+          expirationDate,
+        });
+      }
+
+      const db = getDB();
+      db.exec('BEGIN IMMEDIATE;');
+      try {
+        for (const entry of preparedEntries) {
+          const createdStock = await ingredientItemService.createIngredientItem(
+            {
+              label: entry.shopItem.name,
+              quantity: entry.shopItem.quantity > 0 ? entry.shopItem.quantity : 1,
+              unitId: entry.unitId,
+              locationId: entry.locationId,
+              ingredientId: entry.shopItem.ingredientId ?? null,
+              purchaseDate: today,
+              expirationDate: entry.expirationDate,
+            },
+            ctx.kitchenId,
+            ctx.userId,
+          );
+
+          await shoppingListBackendService.deleteItem(entry.itemId, ctx.kitchenId);
+          restocked.push(createdStock);
+        }
+        db.exec('COMMIT;');
+      } catch (err) {
+        try {
+          db.exec('ROLLBACK;');
+        } catch {
+          // ignore if no active transaction
+        }
+        throw err;
       }
 
       return { restockedCount: restocked.length, ingredientItems: restocked };

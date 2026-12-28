@@ -25,13 +25,24 @@ async function resolveRecipeIngredients(
   }
 
   const resolved: Array<{ ingredientId: string; quantity: number; unitId?: number }> = [];
+  const seenIngredientIds = new Set<string>();
   for (const item of rawIngredients) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new AppError(400, 'Each recipe ingredient must be an object.');
+    }
     const rec = item as Record<string, unknown>;
     const ingredientId = await resolveIngredientId(
       kitchenId,
       { ingredientId: rec.ingredientId, ingredientName: rec.ingredientName },
       true,
     );
+    if (seenIngredientIds.has(ingredientId!)) {
+      throw new AppError(
+        400,
+        'Duplicate ingredient in recipe ingredients list. Combine quantities into a single entry.',
+      );
+    }
+    seenIngredientIds.add(ingredientId!);
     const quantity = Number(rec.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new AppError(400, 'Each recipe ingredient requires a positive numeric quantity.');

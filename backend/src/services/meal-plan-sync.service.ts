@@ -174,14 +174,17 @@ export class MealPlanSyncService {
 
     const db = getDB();
     const mealPlans = db.prepare(`
-      SELECT mp.id, mp.recipe_id
+      SELECT mp.id, mp.recipe_id, mp.servings AS plan_servings, r.servings AS recipe_servings
       FROM meal_plans mp
       JOIN recipes r ON r.id = mp.recipe_id AND r.kitchen_id = ?
       WHERE mp.kitchen_id = ?
         AND mp.planned_date BETWEEN ? AND ?
         AND mp.recipe_id IS NOT NULL
         ${includeCooked ? '' : 'AND mp.cooked = 0'}
-    `).all(kitchenId, kitchenId, startDate, endDate) as MealPlanRecipeRow[];
+    `).all(kitchenId, kitchenId, startDate, endDate) as (MealPlanRecipeRow & {
+      plan_servings: number | null;
+      recipe_servings: number | null;
+    })[];
 
     const mealPlanCount = mealPlans.length;
     if (mealPlanCount === 0) {
@@ -195,7 +198,14 @@ export class MealPlanSyncService {
 
     const recipeCounts = new Map<string, number>();
     for (const plan of mealPlans) {
-      recipeCounts.set(plan.recipe_id, (recipeCounts.get(plan.recipe_id) ?? 0) + 1);
+      const baseServings = plan.recipe_servings && plan.recipe_servings > 0
+        ? plan.recipe_servings
+        : 1;
+      const targetServings = plan.plan_servings && plan.plan_servings > 0
+        ? plan.plan_servings
+        : baseServings;
+      const multiplier = targetServings / baseServings;
+      recipeCounts.set(plan.recipe_id, (recipeCounts.get(plan.recipe_id) ?? 0) + multiplier);
     }
 
     const recipeIds = [...recipeCounts.keys()];
@@ -593,9 +603,10 @@ export class MealPlanSyncService {
           `).get(kitchenId, resolvedName) as ShoppingListLookupRow | undefined;
         }
 
-        if (existing && (existing.checked ?? 0) === 0) {
+        let canMerge = Boolean(existing && (existing.checked ?? 0) === 0);
+        let addQuantity = item.quantity;
+        if (canMerge && existing) {
           const existingUnitObj = resolveUnitByText(existing.unit, unitByText);
-          let addQuantity = item.quantity;
           if (
             existingUnitObj &&
             incomingUnitObj &&
@@ -604,8 +615,14 @@ export class MealPlanSyncService {
             const converted = convertBetweenUnits(item.quantity, incomingUnitObj, existingUnitObj);
             if (converted !== null) {
               addQuantity = converted;
+            } else {
+              // Incompatible units (e.g. pcs vs g): insert as a separate shopping list item
+              canMerge = false;
             }
           }
+        }
+
+        if (canMerge && existing) {
           const nextQuantity = roundQuantity(existing.quantity + addQuantity);
 
           const updates: string[] = ['quantity = ?'];

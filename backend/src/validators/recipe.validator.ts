@@ -50,6 +50,23 @@ export function isValidUpdateRecipeDTO(data: Partial<UpdateRecipeDTO>): boolean 
   if (data.servings !== undefined && !isPositiveNumber(data.servings)) return false;
   if (data.prepTime !== undefined && !isPositiveNumber(data.prepTime)) return false;
   if (data.cookTime !== undefined && !isPositiveNumber(data.cookTime)) return false;
+  if (data.difficultyId !== undefined && data.difficultyId !== null) {
+    if (!Number.isInteger(data.difficultyId) || data.difficultyId <= 0) return false;
+  }
+  if (data.ingredients !== undefined) {
+    if (!Array.isArray(data.ingredients)) return false;
+    for (const ing of data.ingredients) {
+      if (!isValidUUID(ing.ingredientId)) return false;
+      if (!isPositiveNumber(ing.quantity)) return false;
+    }
+  }
+  if (data.steps !== undefined) {
+    if (!Array.isArray(data.steps)) return false;
+    for (const step of data.steps) {
+      const text = typeof step === 'string' ? step : step?.instructionText;
+      if (!isNonEmptyString(text || '')) return false;
+    }
+  }
   if (
     data.photoId !== undefined &&
     data.photoId !== null &&

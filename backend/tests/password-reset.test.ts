@@ -130,6 +130,8 @@ Deno.test('Password Reset Lifecycle - Anti-enumeration, validation, reset, sessi
     const userId = signupData.data.user.id as string;
     const signupCookie = signupRes.headers.get('Set-Cookie') ?? '';
     assertStringIncludes(signupCookie, 'pantry_refresh=');
+    // Clear signup verification email before testing password reset emails
+    capturedEmails.length = 0;
 
     // 2. Anti-enumeration: unknown email returns identical 200 without sending email
     const unknownRes = await app.request('/api/v1/auth/forgot-password', {

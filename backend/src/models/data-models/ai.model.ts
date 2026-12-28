@@ -52,7 +52,7 @@ export interface CreateAiProviderConfigDTO {
   providerType: AiProviderType;
   baseUrl: string;
   modelId: string;
-  apiKey?: string;
+  apiKey?: string | null;
   isDefault?: boolean;
   temperature?: number;
   maxTokens?: number;
@@ -64,7 +64,7 @@ export interface UpdateAiProviderConfigDTO {
   baseUrl?: string;
   modelId?: string;
   /** Omit to keep existing key, pass empty string '' to clear key, or pass new key. */
-  apiKey?: string;
+  apiKey?: string | null;
   isDefault?: boolean;
   temperature?: number;
   maxTokens?: number | null;

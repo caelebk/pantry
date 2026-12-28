@@ -20,6 +20,16 @@ function createTestDB(): Database {
       user_id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL
     );
+    CREATE TABLE units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      short_name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      to_base_factor REAL NOT NULL
+    );
+    INSERT INTO units (id, name, short_name, type, to_base_factor) VALUES (1, 'Gram', 'g', 'mass', 1);
+    INSERT INTO units (id, name, short_name, type, to_base_factor) VALUES (2, 'Milliliter', 'ml', 'volume', 1);
+    INSERT INTO units (id, name, short_name, type, to_base_factor) VALUES (3, 'Kilogram', 'kg', 'mass', 1000);
     CREATE TABLE ingredients (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -194,15 +204,16 @@ Deno.test('ItemService - createItem - derives unit_id from parent ingredient def
   };
 
   const item = await itemService.createItem(newItem, 'test-kitchen-id', 'test-user-id');
-  assertEquals(item.unitId, 3); // Derived from ingredient default_unit_id
+  assertEquals(item.unitId, 3); // Converted from unit 1 (g) to ingredient default_unit_id 3 (kg)
+  assertEquals(item.quantity, 0.005); // 5 g -> 0.005 kg
   db.close();
 });
 
-Deno.test('ItemService - createItem - does NOT derive unit from ingredient in another kitchen', async () => {
+Deno.test('ItemService - createItem - rejects ingredient from another kitchen with 404', async () => {
   const db = createTestDB();
   setDB(db);
 
-  // Ingredient belongs to a different kitchen — its default_unit_id must not leak in
+  // Ingredient belongs to a different kitchen — must be rejected instead of creating cross-kitchen FK
   const foreignIngId = 'ing-foreign-kitchen';
   db.prepare(
     "INSERT INTO ingredients (id, name, default_unit_id, kitchen_id) VALUES (?, ?, ?, 'other-kitchen-id')",
@@ -218,8 +229,11 @@ Deno.test('ItemService - createItem - does NOT derive unit from ingredient in an
     purchaseDate: mockDate.toISOString(),
   };
 
-  const item = await itemService.createItem(newItem, 'test-kitchen-id', 'test-user-id');
-  assertEquals(item.unitId, 1); // Keeps caller-supplied unit; no cross-kitchen derivation
+  await assertRejects(
+    () => itemService.createItem(newItem, 'test-kitchen-id', 'test-user-id'),
+    AppError,
+    'Ingredient not found.',
+  );
   db.close();
 });
 

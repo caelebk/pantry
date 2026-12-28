@@ -53,7 +53,7 @@ export class IngredientGroupService {
               AND ii.expiration_date <= datetime('now')
               AND ii.quantity > 0 THEN 1 END) as expired
           FROM ingredients i
-          JOIN ingredient_items ii ON ii.ingredient_id = i.id
+          JOIN ingredient_items ii ON ii.ingredient_id = i.id AND ii.kitchen_id = i.kitchen_id
           WHERE i.kitchen_id = ?
           GROUP BY i.ingredient_group_id
         ) stock ON stock.ingredient_group_id = ig.id
@@ -97,7 +97,7 @@ export class IngredientGroupService {
               AND ii.expiration_date <= datetime('now')
               AND ii.quantity > 0 THEN 1 END) as expired
           FROM ingredients i
-          JOIN ingredient_items ii ON ii.ingredient_id = i.id
+          JOIN ingredient_items ii ON ii.ingredient_id = i.id AND ii.kitchen_id = i.kitchen_id
           WHERE i.kitchen_id = ?
           GROUP BY i.ingredient_group_id
         ) stock ON stock.ingredient_group_id = ig.id

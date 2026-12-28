@@ -3,7 +3,16 @@ import { config } from '../config/env.ts';
 import { getDB } from '../db/client.ts';
 import { errorResponse } from '../utils/response.ts';
 
-export function rateLimitMiddleware(maxAttempts = 5, windowMinutes = 15) {
+export interface RateLimitOptions {
+  resetOnSuccess?: boolean;
+}
+
+export function rateLimitMiddleware(
+  maxAttempts = 5,
+  windowMinutes = 15,
+  options: RateLimitOptions = {},
+) {
+  const resetOnSuccess = options.resetOnSuccess ?? false;
   return async (c: Context, next: Next) => {
     // In development or test environments, bypass rate limiting to prevent developer lockouts
     if (config.env === 'development' || config.env === 'test') {
@@ -11,8 +20,10 @@ export function rateLimitMiddleware(maxAttempts = 5, windowMinutes = 15) {
     }
 
     const db = getDB();
-    const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() || c.req.header('x-real-ip') ||
-      '127.0.0.1';
+    const ip = config.trustProxy
+      ? (c.req.header('x-real-ip') || c.req.header('x-forwarded-for')?.split(',')[0].trim() ||
+        '127.0.0.1')
+      : '127.0.0.1';
     const path = c.req.path;
     const key = `rate:${ip}:${path}`;
     const windowMs = windowMinutes * 60 * 1000;
@@ -62,7 +73,7 @@ export function rateLimitMiddleware(maxAttempts = 5, windowMinutes = 15) {
       } else {
         const newAttempts = attempts + 1;
         let lockTime: string | null = null;
-        if (newAttempts >= maxAttempts) {
+        if (newAttempts > maxAttempts) {
           lockTime = expiresAt;
         }
 
@@ -72,7 +83,7 @@ export function rateLimitMiddleware(maxAttempts = 5, windowMinutes = 15) {
         uStmt.run(newAttempts, lockTime, key);
         uStmt.finalize();
 
-        if (newAttempts >= maxAttempts) {
+        if (newAttempts > maxAttempts) {
           const retryAfterSeconds = windowMinutes * 60;
           c.header('Retry-After', String(retryAfterSeconds));
           c.header('RateLimit-Limit', String(maxAttempts));
@@ -96,8 +107,9 @@ export function rateLimitMiddleware(maxAttempts = 5, windowMinutes = 15) {
 
     await next();
 
-    // If the request was successful, reset the rate limit counter for this IP/path
-    if (c.res.status >= 200 && c.res.status < 400) {
+    // Only reset the counter on success when explicitly opted in (e.g. POST /login).
+    // Anti-enumeration endpoints (/forgot-password, /resend-verification) always return 200.
+    if (resetOnSuccess && c.res.status >= 200 && c.res.status < 400) {
       const deleteQuery = `DELETE FROM auth_rate_limits WHERE key = ?;`;
       const dStmt = db.prepare(deleteQuery);
       dStmt.run(key);
