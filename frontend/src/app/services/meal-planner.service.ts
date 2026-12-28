@@ -126,6 +126,11 @@ export class MealPlannerService {
       if (activeKitchen) {
         this.loadMealsFromBackend();
         this.loadStock();
+      } else {
+        this.mealsSignal.set([]);
+        this.stockSignal.set(null);
+        this.hasLoaded.set(false);
+        this.reloadedForMissingKey = '';
       }
     });
 

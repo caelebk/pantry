@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { BehaviorSubject, Observable, of } from 'rxjs';
-import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
+import { Observable, of, throwError } from 'rxjs';
+import { catchError, finalize, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import {
   AuthResponse,
   Kitchen,
@@ -31,13 +31,16 @@ export class AuthService {
   readonly isInitialized = signal<boolean>(false);
 
   readonly isAuthenticated = computed(() => !!this.currentUser());
+  readonly isEditorOrOwner = computed(() => {
+    const role = this.activeKitchen()?.role;
+    return role === 'owner' || role === 'editor';
+  });
 
   // In-Memory Access Token Storage (Never written to localStorage/sessionStorage for OWASP security)
   private accessToken: string | null = null;
 
-  // Silent Refresh Queueing State
-  private isRefreshing = false;
-  private refreshTokenSubject = new BehaviorSubject<string | null>(null);
+  // Single-flight refresh request shared across HttpClient interceptor & raw fetch SSE callers
+  private inFlightRefresh$: Observable<RefreshResponse> | null = null;
 
   getAccessToken(): string | null {
     return this.accessToken;
@@ -120,6 +123,31 @@ export class AuthService {
           this.setAccessToken(data.accessToken);
         }),
       );
+  }
+
+  /**
+   * Single-flight refresh shared by both authInterceptor and raw fetch SSE streams.
+   * Ensures concurrent 401s issue only one /auth/refresh request and cleanly terminate
+   * (clearing auth state and redirecting to /auth/login) if refresh fails.
+   */
+  refreshSessionShared(): Observable<RefreshResponse> {
+    if (this.inFlightRefresh$) {
+      return this.inFlightRefresh$;
+    }
+    this.inFlightRefresh$ = this.refreshSession().pipe(
+      catchError((err) => {
+        this.clearAuthState();
+        if (this.router.url && !this.router.url.startsWith('/auth')) {
+          void this.router.navigate(['/auth/login']);
+        }
+        return throwError(() => err);
+      }),
+      finalize(() => {
+        this.inFlightRefresh$ = null;
+      }),
+      shareReplay(1),
+    );
+    return this.inFlightRefresh$;
   }
 
   logout(): Observable<void> {
@@ -220,6 +248,18 @@ export class AuthService {
     this.currentUser.set(null);
     this.activeKitchen.set(null);
     this.userKitchens.set([]);
-    localStorage.removeItem('activeKitchenId');
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('activeKitchenId');
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('pantry.shoppingList.offlineQueue.')) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        localStorage.removeItem(key);
+      }
+    }
   }
 }

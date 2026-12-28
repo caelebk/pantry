@@ -30,6 +30,9 @@ export class KitchenService {
           const updatedList = [...this.authService.userKitchens(), newKitchen];
           this.authService.userKitchens.set(updatedList);
           this.authService.activeKitchen.set(newKitchen);
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('activeKitchenId', newKitchen.id);
+          }
         }),
       );
   }

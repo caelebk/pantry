@@ -45,6 +45,14 @@ export function mapItemDTOToItem(
   };
 }
 
+// Formats a calendar date using local year/month/day so UTC+ timezones never shift back one day.
+export function formatCalendarDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function mapItemToItemDTO(item: Item): ItemDTO {
   return {
     id: item.id,
@@ -53,9 +61,9 @@ export function mapItemToItemDTO(item: Item): ItemDTO {
     quantity: item.quantity,
     unitId: item.unit.id,
     locationId: item.location.id,
-    purchaseDate: item.purchaseDate.toISOString(),
-    openedDate: item.openedDate?.toISOString(),
-    expirationDate: item.expirationDate ? item.expirationDate.toISOString() : null,
+    purchaseDate: formatCalendarDate(item.purchaseDate),
+    openedDate: item.openedDate ? formatCalendarDate(item.openedDate) : undefined,
+    expirationDate: item.expirationDate ? formatCalendarDate(item.expirationDate) : null,
     notes: item.notes,
     ...(item.photoId ? { photoId: item.photoId } : {}),
   };
@@ -67,11 +75,11 @@ export function mapItemToUpdateItemDTO(item: Item): UpdateItemDTO {
     ingredientId: item.ingredientId ?? null,
     quantity: Number(item.quantity),
     unitId: item.unit.id,
-    purchaseDate: item.purchaseDate.toISOString(),
-    openedDate: item.openedDate?.toISOString(),
-    expirationDate: item.expirationDate ? item.expirationDate.toISOString() : null,
+    purchaseDate: formatCalendarDate(item.purchaseDate),
+    openedDate: item.openedDate ? formatCalendarDate(item.openedDate) : null,
+    expirationDate: item.expirationDate ? formatCalendarDate(item.expirationDate) : null,
     locationId: item.location.id,
-    notes: !item.notes ? undefined : item.notes,
+    notes: item.notes ?? '',
     ...(item.photoId !== undefined ? { photoId: item.photoId } : {}),
   };
 }

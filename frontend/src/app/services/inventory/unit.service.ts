@@ -4,8 +4,8 @@ import { ApiResponse } from '@models/http.model';
 import { Unit, UnitDTO } from '@models/unit.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
 import { mapUnitDTOToUnit } from '@utility/itemUtility/UnitMapper';
-import { Observable } from 'rxjs';
-import { map, shareReplay } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, map, shareReplay } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 
 @Injectable({
@@ -29,6 +29,10 @@ export class UnitService {
       this.unitsCache$ = this.http.get<ApiResponse<UnitDTO[]>>(this.apiUrl).pipe(
         mapResponseData(),
         map((dtos) => dtos.map(mapUnitDTOToUnit)),
+        catchError((err) => {
+          this.unitsCache$ = undefined;
+          return throwError(() => err);
+        }),
         shareReplay(1),
       );
     }
@@ -44,11 +48,14 @@ export class UnitService {
   convertUnits(quantity: number, fromUnitId: number, toUnitId: number): Observable<number> {
     const urlParams = new URLSearchParams({
       quantity: quantity.toString(),
-      fromUnit: fromUnitId.toString(),
-      toUnit: toUnitId.toString(),
+      from: fromUnitId.toString(),
+      to: toUnitId.toString(),
     });
     return this.http
-      .get<ApiResponse<number>>(`${this.apiUrl}/convert?${urlParams.toString()}`)
-      .pipe(mapResponseData());
+      .get<ApiResponse<{ quantity: number }>>(`${this.apiUrl}/convert?${urlParams.toString()}`)
+      .pipe(
+        mapResponseData(),
+        map((result) => result.quantity),
+      );
   }
 }

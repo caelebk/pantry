@@ -46,7 +46,14 @@ export class ShoppingListOfflineService {
   constructor() {
     effect(() => {
       const kitchenId = this.currentKitchenId();
+      const user = this.authService.currentUser?.() ?? null;
       this.pendingCountSignal.set(kitchenId ? this.readQueue(kitchenId).length : 0);
+      if (!user && !kitchenId) {
+        return;
+      }
+      if (kitchenId && this.isOnlineSignal() && this.readQueue(kitchenId).length > 0) {
+        void this.replayQueue(kitchenId);
+      }
     });
 
     if (typeof window !== 'undefined') {
@@ -125,6 +132,36 @@ export class ShoppingListOfflineService {
     const targetKitchenId = kitchenId ?? this.currentKitchenId();
     if (!targetKitchenId) return;
     this.writeQueue(targetKitchenId, []);
+  }
+
+  clearAllQueues(): void {
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(STORAGE_KEY_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      localStorage.removeItem(key);
+    }
+    this.pendingCountSignal.set(0);
+  }
+
+  remapTempItemId(kitchenId: string, tempId: string, realId: string): void {
+    const queue = this.readQueue(kitchenId);
+    let changed = false;
+    const next = queue.map((entry) => {
+      if (entry.type === 'toggle_checked' && entry.itemId === tempId) {
+        changed = true;
+        return { ...entry, itemId: realId };
+      }
+      return entry;
+    });
+    if (changed) {
+      this.writeQueue(kitchenId, next);
+    }
   }
 
   async replayQueue(kitchenId?: string): Promise<void> {

@@ -13,6 +13,7 @@ import { IngredientService } from '@services/inventory/ingredient.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { StoreService } from '@services/store.service';
+import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
   BadgeComponent,
@@ -55,6 +56,7 @@ export class AddShoppingItemPageComponent implements OnInit {
   private readonly unitService = inject(UnitService);
   private readonly storeService = inject(StoreService);
   private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly toastService = inject(ToastService);
 
   readonly ingredients = signal<Ingredient[]>([]);
   readonly groups = signal<IngredientGroup[]>([]);
@@ -275,9 +277,18 @@ export class AddShoppingItemPageComponent implements OnInit {
     if (!confirmed) return;
 
     this.isDeleting.set(true);
-    this.shoppingListService.removeItem(id);
-    this.isDeleting.set(false);
-    this.router.navigate(['/shopping-list']);
+    this.shoppingListService.removeItem$(id).subscribe({
+      next: () => {
+        this.isDeleting.set(false);
+        this.router.navigate(['/shopping-list']);
+      },
+      error: () => {
+        this.isDeleting.set(false);
+        this.toastService.showError(
+          this.transloco.translate('shoppingList.toast.deleteFailed') || 'Failed to remove item.',
+        );
+      },
+    });
   }
 
   goBack(): void {

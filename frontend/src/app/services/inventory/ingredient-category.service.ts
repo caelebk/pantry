@@ -3,8 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { ApiResponse } from '@models/http.model';
 import { IngredientCategory } from '@models/ingredient-category.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
-import { Observable } from 'rxjs';
-import { shareReplay } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, shareReplay } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 
 @Injectable({
@@ -25,9 +25,14 @@ export class IngredientCategoryService {
     const kitchenId = this.activeKitchenId;
     if (!this.categoriesCache$ || this.cacheKitchenId !== kitchenId) {
       this.cacheKitchenId = kitchenId;
-      this.categoriesCache$ = this.http
-        .get<ApiResponse<IngredientCategory[]>>(this.apiUrl)
-        .pipe(mapResponseData<IngredientCategory[]>(), shareReplay(1));
+      this.categoriesCache$ = this.http.get<ApiResponse<IngredientCategory[]>>(this.apiUrl).pipe(
+        mapResponseData<IngredientCategory[]>(),
+        catchError((err) => {
+          this.categoriesCache$ = undefined;
+          return throwError(() => err);
+        }),
+        shareReplay(1),
+      );
     }
     return this.categoriesCache$;
   }

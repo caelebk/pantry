@@ -4,8 +4,8 @@ import { ApiResponse } from '@models/http.model';
 import { Location, LocationDTO } from '@models/location.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
 import { mapLocationDTOToLocation } from '@utility/itemUtility/LocationMapper';
-import { Observable } from 'rxjs';
-import { map, shareReplay } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, map, shareReplay } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 
 @Injectable({
@@ -29,6 +29,10 @@ export class LocationService {
       this.locationsCache$ = this.http.get<ApiResponse<LocationDTO[]>>(this.apiUrl).pipe(
         mapResponseData(),
         map((dtos) => dtos.map(mapLocationDTOToLocation)),
+        catchError((err) => {
+          this.locationsCache$ = undefined;
+          return throwError(() => err);
+        }),
         shareReplay(1),
       );
     }

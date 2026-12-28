@@ -188,6 +188,12 @@ export class AppComponent implements OnInit {
       case Tab.MealPlanner:
         this.currentTab.set(Tab.MealPlanner);
         break;
+      case Tab.Assistant:
+        this.currentTab.set(Tab.Assistant);
+        break;
+      case 'profile':
+        this.currentTab.set(Tab.Home);
+        break;
       default:
         this.currentTab.set(Tab.Home);
     }
