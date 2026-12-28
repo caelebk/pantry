@@ -82,10 +82,19 @@ export const routes: Routes = [
   {
     path: 'inventory/items/:id/edit',
     canActivate: [authGuard],
-    data: { animation: 'EditItemPage', depth: 2, tabOrder: 1 },
+    data: { animation: 'EditItemPage', depth: 3, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/edit-item-page/edit-item-page.component').then(
         (m) => m.EditItemPageComponent,
+      ),
+  },
+  {
+    path: 'inventory/items/:id',
+    canActivate: [authGuard],
+    data: { animation: 'ItemDetailPage', depth: 2, tabOrder: 1 },
+    loadComponent: () =>
+      import('./pages/inventory/item-detail-page/item-detail-page.component').then(
+        (m) => m.ItemDetailPageComponent,
       ),
   },
   { path: 'inventory/new', redirectTo: 'inventory/items/new', pathMatch: 'full' },

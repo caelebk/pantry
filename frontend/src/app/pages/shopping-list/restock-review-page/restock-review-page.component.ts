@@ -483,15 +483,17 @@ export class RestockReviewPageComponent implements OnInit {
           const updatedItem: Item = {
             id: existingItem.id,
             ingredientId: existingItem.ingredientId,
-            name: draft.name,
+            name: existingItem.name,
             quantity: mergedQty,
             unit: existingItem.unit,
             purchaseDate: new Date(),
+            openedDate: existingItem.openedDate,
             expirationDate:
               draft.expirationDate instanceof Date
                 ? draft.expirationDate
                 : new Date(draft.expirationDate),
             location: matchedLoc,
+            photoId: existingItem.photoId ?? null,
             notes:
               draft.notes ||
               existingItem.notes ||

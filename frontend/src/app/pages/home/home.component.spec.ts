@@ -11,6 +11,7 @@ import { UnitType } from '@models/unit.model';
 import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
+import { UnitService } from '@services/inventory/unit.service';
 import { RecipeService } from '@services/recipe.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
@@ -40,6 +41,10 @@ describe('HomeComponent', () => {
   };
   let mockRecipeService: {
     getAvailableRecipes: ReturnType<typeof vi.fn>;
+    getRecipes: ReturnType<typeof vi.fn>;
+  };
+  let mockUnitService: {
+    getUnits: ReturnType<typeof vi.fn>;
   };
   const mockAuthService = {
     activeKitchen: signal<{ id: string; name: string } | null>({ id: 'k1', name: 'Chef Central' }),
@@ -53,7 +58,13 @@ describe('HomeComponent', () => {
       createItem: vi.fn().mockReturnValue(of({ id: 'shop-1' })),
       loadItemsFromBackend: vi.fn(),
     };
-    mockRecipeService = { getAvailableRecipes: vi.fn().mockReturnValue(of([])) };
+    mockRecipeService = {
+      getAvailableRecipes: vi.fn().mockReturnValue(of([])),
+      getRecipes: vi.fn().mockReturnValue(of([])),
+    };
+    mockUnitService = {
+      getUnits: vi.fn().mockReturnValue(of([])),
+    };
     const mockLocationService = { getLocations: vi.fn().mockReturnValue(of([])) };
     mockToastService = {
       showSuccess: vi.fn(),
@@ -70,6 +81,7 @@ describe('HomeComponent', () => {
         { provide: IngredientService, useValue: mockIngredientService },
         { provide: ShoppingListService, useValue: mockShoppingListService },
         { provide: RecipeService, useValue: mockRecipeService },
+        { provide: UnitService, useValue: mockUnitService },
         { provide: LocationService, useValue: mockLocationService },
         { provide: ToastService, useValue: mockToastService },
         { provide: AuthService, useValue: mockAuthService },
@@ -82,6 +94,9 @@ describe('HomeComponent', () => {
           myKitchen: 'My kitchen',
           cookSpotlight: {
             title: 'Recipes available',
+            almostReadyTitle: 'Almost ready',
+            missingOne: 'Missing 1 ingredient',
+            missingOther: 'Missing {{ count }} ingredients',
             useItUpHint: 'Top picks prioritize ingredients expiring soon',
           },
           locations: {
@@ -425,5 +440,53 @@ describe('HomeComponent', () => {
     expect(badges).toHaveLength(1);
     expect(badges[0].textContent?.trim()).toContain('Uses 1 expiring item');
     vi.useRealTimers();
+  });
+
+  it('loads all recipes and units to show almost-ready recipes without failing Home when auxiliary calls error', () => {
+    const unit = { id: 1, name: 'g', shortName: 'g', type: UnitType.Weight, toBaseFactor: 1 };
+    mockItemService.getItems.mockReturnValue(
+      of([
+        {
+          id: 'item-1',
+          ingredientId: 'ing-rice',
+          name: 'Jasmine rice',
+          quantity: 500,
+          unit,
+          location: { id: 2, name: 'Pantry' },
+          purchaseDate: new Date('2026-09-01T12:00:00Z'),
+          expirationDate: new Date('2027-06-01T12:00:00Z'),
+          notes: '',
+        },
+      ] as Item[]),
+    );
+    mockRecipeService.getAvailableRecipes.mockReturnValue(of([]));
+    mockRecipeService.getRecipes.mockReturnValue(
+      of([
+        {
+          id: 'r-almost',
+          name: 'Garlic Fried Rice',
+          ingredients: [
+            { ingredientId: 'ing-rice', quantity: 100, unitId: 1 },
+            { ingredientId: 'ing-garlic', quantity: 10, unitId: 1 },
+          ],
+        },
+      ] as Recipe[]),
+    );
+    mockUnitService.getUnits.mockReturnValue(of([unit]));
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const spotlight = (fixture.nativeElement as HTMLElement).querySelector(
+      'pantry-cookable-recipes-container',
+    );
+    expect(spotlight?.textContent).toContain('Almost ready');
+    expect(spotlight?.textContent).toContain('Garlic Fried Rice');
+    expect(spotlight?.textContent).toContain('Missing 1 ingredient');
+
+    mockRecipeService.getRecipes.mockReturnValue(throwError(() => new Error('unavailable')));
+    mockUnitService.getUnits.mockReturnValue(throwError(() => new Error('unavailable')));
+    component.fetchData();
+    expect(component.loadFailed()).toBe(false);
   });
 });

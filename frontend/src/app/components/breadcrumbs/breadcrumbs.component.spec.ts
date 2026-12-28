@@ -21,6 +21,7 @@ describe('BreadcrumbsComponent', () => {
     ['/shopping-list/s1/edit?tab=test#section', 'breadcrumbs.editShoppingItem'],
     ['/inventory/ingredients/i1/unit-reconciliation', 'breadcrumbs.reconciliation'],
     ['/inventory/ingredients/i1', 'ingredientDetail.title'],
+    ['/inventory/items/it1', 'itemDetail.title'],
     ['/inventory/items/new', 'breadcrumbs.addItem'],
     ['/inventory/groups/g1/edit', 'breadcrumbs.editGroup'],
     ['/recipes/r1', 'breadcrumbs.recipeDetails'],

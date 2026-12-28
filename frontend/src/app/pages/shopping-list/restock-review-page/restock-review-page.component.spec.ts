@@ -390,6 +390,35 @@ describe('RestockReviewPageComponent', () => {
     expect(oilDraft.actionMode).toBe('create');
   });
 
+  it('should preserve existing ingredient item name and metadata when merging in update mode', () => {
+    const shoppingWithOliveOil: ShoppingItem[] = [
+      {
+        id: 'shop-oil',
+        ingredientId: 'ing-oil',
+        name: 'Olive Oil',
+        category: 'Pantry',
+        quantity: 2,
+        unit: 'pcs',
+        checked: true,
+      },
+    ];
+    itemsSignal.set(shoppingWithOliveOil);
+
+    fixture = TestBed.createComponent(RestockReviewPageComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.confirmRestock();
+
+    expect(mockItemService.updateItem).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        id: 'existing-olive-oil-789',
+        name: 'Olive Oil (Extra Virgin)',
+        quantity: 3,
+      }),
+    );
+  });
+
   it('should lock unit to ingredient default measurement unit when matched item has linked ingredient', () => {
     fixture.detectChanges();
 

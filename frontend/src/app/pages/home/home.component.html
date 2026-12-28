@@ -93,6 +93,8 @@
       <pantry-cookable-recipes-container
         class="min-w-0 h-full"
         [recipes]="recipes()"
+        [allRecipes]="allRecipes()"
+        [units]="units()"
         [pantryItems]="items()"></pantry-cookable-recipes-container>
     </div>
     @if (lowStockIngredients().length > 0) {

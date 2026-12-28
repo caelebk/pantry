@@ -86,6 +86,7 @@ export class BreadcrumbsComponent implements OnInit {
         else if (action === 'edit') add(config.edit);
         else if (action === 'unit-reconciliation') add('breadcrumbs.reconciliation');
         else if (collection === 'ingredients' && entity) add('ingredientDetail.title');
+        else if (collection === 'items' && entity) add('itemDetail.title');
       }
     } else if (section === 'recipes') {
       add('nav.recipes', collection ? '/recipes' : undefined);

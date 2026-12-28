@@ -23,7 +23,10 @@ import {
   SkeletonComponent,
   SpinnerComponent,
 } from '@ui';
-import { ingredientDetailReturnTo } from '@utility/ingredient-detail-return';
+import {
+  ingredientDetailReturnTo,
+  inventoryDetailReturnTo,
+} from '@utility/ingredient-detail-return';
 import { createItemForm, ItemFormControls, toItem } from '@utility/itemUtility/ItemFormUtility';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
@@ -89,7 +92,7 @@ export class EditItemPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private get returnTo(): string | null {
-    return ingredientDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
+    return inventoryDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
   }
 
   ngOnInit(): void {
@@ -314,7 +317,7 @@ export class EditItemPageComponent implements OnInit {
     this.itemService.removeIngredientItem(item).subscribe({
       next: () => {
         this.toastService.showSuccess(this.transloco.translate('ingredientDetail.deleteSuccess'));
-        this.router.navigate([this.returnTo ?? '/inventory/items']);
+        this.router.navigate([ingredientDetailReturnTo(this.returnTo) ?? '/inventory/items']);
       },
       error: (err) => {
         console.error('Error deleting item:', err);

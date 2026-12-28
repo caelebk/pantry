@@ -71,7 +71,7 @@
                 @let timing = expiryTiming(item);
                 <li>
                   <a
-                    [routerLink]="['/inventory/items', item.id, 'edit']"
+                    [routerLink]="['/inventory/items', item.id]"
                     class="inventory-attention-row rounded-xl hover:bg-surface-100 dark:hover:bg-surface-700/50 focus-visible:outline-2 focus-visible:outline-primary-500">
                     <div class="inventory-attention-row__item min-w-0">
                       <span class="type-label break-words">{{ item.name }}</span>

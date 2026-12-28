@@ -50,7 +50,6 @@ export type SortOption = 'expiration' | 'name' | 'quantity' | 'purchase' | 'stat
 
 import {
   AlertComponent,
-  AuthImageComponent,
   BadgeComponent,
   ConfirmDialogService,
   DataTablePaginationComponent,
@@ -86,7 +85,6 @@ import {
     EmptyStateComponent,
     FormFieldComponent,
     DataTablePaginationComponent,
-    AuthImageComponent,
     ImageLightboxComponent,
   ],
   templateUrl: './inventory.component.html',
@@ -632,6 +630,10 @@ export class InventoryComponent implements OnInit {
         );
       },
     });
+  }
+
+  public onViewItem(item: Item): void {
+    this.router.navigate(['/inventory/items', item.id]);
   }
 
   public onEditItem(item: Item): void {

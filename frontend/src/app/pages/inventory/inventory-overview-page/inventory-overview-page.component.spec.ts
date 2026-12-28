@@ -261,7 +261,9 @@ describe('InventoryOverviewPageComponent', () => {
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     expect(
-      root.querySelector('section[aria-labelledby="inventory-attention"] a[href*="/edit"]'),
+      root.querySelector(
+        'section[aria-labelledby="inventory-attention"] a[href^="/inventory/items/"]',
+      ),
     ).toBeTruthy();
     const locations = root.querySelector('section[aria-labelledby="inventory-locations"]');
     expect(locations?.textContent).toContain('Location summary unavailable');
@@ -413,7 +415,7 @@ describe('InventoryOverviewPageComponent', () => {
     const attentionSection = root.querySelector('section[aria-labelledby="inventory-attention"]');
     expect(attentionSection).toBeTruthy();
 
-    const previewLinks = attentionSection?.querySelectorAll('ul li a[href*="/edit"]');
+    const previewLinks = attentionSection?.querySelectorAll('ul li a[href^="/inventory/items/"]');
     expect(previewLinks?.length).toBe(3);
 
     const expiredLink = attentionSection?.querySelector('a[href*="status=expired"]');

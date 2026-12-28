@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { IngredientItemDTO } from '@models/items.model';
@@ -74,6 +75,7 @@ describe('IngredientDetailPageComponent', () => {
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideRouter([]),
         {
           provide: ActivatedRoute,
@@ -219,10 +221,16 @@ describe('IngredientDetailPageComponent', () => {
     component.retry();
     fixture.detectChanges();
 
-    const imgs = fixture.nativeElement.querySelectorAll(
-      'pantry-auth-image img',
-    ) as NodeListOf<HTMLImageElement>;
-    expect(imgs.length).toBeGreaterThan(0);
-    expect(imgs[0].getAttribute('src')).toBe('blob:mock:/api/v1/media/item-img-1');
+    expect(fixture.nativeElement.querySelector('tbody tr pantry-auth-image')).toBeNull();
+    const photoBtn = fixture.nativeElement.querySelector(
+      'tbody tr button.btn-icon-sm',
+    ) as HTMLButtonElement | null;
+    expect(photoBtn).not.toBeNull();
+    expect(photoBtn?.querySelector('i.pi-image')).not.toBeNull();
+
+    photoBtn!.click();
+    fixture.detectChanges();
+    expect(component.lightboxVisible()).toBe(true);
+    expect(component.lightboxSrc()).toBe('/api/v1/media/item-img-1');
   });
 });

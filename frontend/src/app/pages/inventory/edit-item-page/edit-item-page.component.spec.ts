@@ -253,6 +253,25 @@ describe('EditItemPageComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items']);
   });
 
+  it('returns to item detail when saving an edit started from the item detail page', () => {
+    mockQueryParams['returnTo'] = '/inventory/items/item-100';
+    component.onSubmit();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items/item-100']);
+  });
+
+  it('returns to item detail when cancelling an edit started from the item detail page', () => {
+    mockQueryParams['returnTo'] = '/inventory/items/item-100';
+    component.onCancel();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items/item-100']);
+  });
+
+  it('navigates to the items catalog instead of a deleted item detail return destination', async () => {
+    mockQueryParams['returnTo'] = '/inventory/items/item-100';
+    await component.onDelete();
+    expect(mockItemService.removeIngredientItem).toHaveBeenCalled();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items']);
+  });
+
   it('patches existing photoId and submits photoId: null when photo is cleared', () => {
     expect(component.editItemForm.controls.photoId.value).toBe('item-photo-1');
     expect(component.editItemForm.controls.photoUrl.value).toBe('/api/v1/media/item-photo-1');

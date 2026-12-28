@@ -240,7 +240,7 @@
             class="divide-y divide-surface-200/60 dark:divide-surface-800/60 text-sm font-normal">
             @for (item of displayedItems; track item.id) {
               <tr
-                (click)="onEditItem(item)"
+                (click)="onViewItem(item)"
                 [class.opacity-60]="isOutOfStockItem(item)"
                 [class.bg-primary-50\/20]="isItemSelected(item.id)"
                 class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors group cursor-pointer">
@@ -258,60 +258,39 @@
 
                 <!-- Item Name -->
                 <td class="type-label py-3 px-4 align-middle text-surface-900 dark:text-white">
-                  <div class="flex items-center gap-3">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <a
+                      [routerLink]="['/inventory/items', item.id]"
+                      (click)="$event.stopPropagation()"
+                      class="type-label truncate max-w-[200px] sm:max-w-xs text-left rounded cursor-pointer hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      [class.line-through]="isOutOfStockItem(item)">
+                      {{ item.name }}
+                    </a>
                     @if (item.photoUrl || item.photoId) {
                       <button
                         type="button"
                         (click)="openItemPhoto($event, item)"
-                        class="group/photo relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                        class="btn-icon-sm shrink-0"
                         [attr.aria-label]="
                           'photoPicker.viewItemPhotoAria' | transloco: { name: item.name }
                         ">
-                        <pantry-auth-image
-                          [src]="item.photoUrl || '/api/v1/media/' + item.photoId"
-                          [alt]="item.name" />
-                        <span
-                          class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-950/0 group-hover/photo:bg-surface-950/35 transition-colors"
-                          aria-hidden="true">
-                          <i
-                            class="pi pi-search-plus text-white text-xs opacity-0 group-hover/photo:opacity-100 transition-opacity"></i>
-                        </span>
+                        <i class="pi pi-image text-xs" aria-hidden="true"></i>
                       </button>
                     }
-                    <div class="space-y-0.5 min-w-0">
-                      <div class="flex items-center gap-2">
-                        <button
-                          type="button"
-                          (click)="$event.stopPropagation(); onEditItem(item)"
-                          class="type-label truncate max-w-[200px] sm:max-w-xs text-left rounded cursor-pointer hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                          [class.line-through]="isOutOfStockItem(item)">
-                          {{ item.name }}
-                        </button>
-                      </div>
-                      @if (item.createdBy?.username || item.createdBy?.fullName) {
-                        <div
-                          class="type-meta text-surface-500 dark:text-surface-400 flex items-center gap-1">
-                          <span>{{
-                            'inventoryTable.addedBy'
-                              | transloco
-                                : {
-                                    name: item.createdBy?.username
-                                      ? item.createdBy?.username
-                                      : item.createdBy?.fullName,
-                                  }
-                          }}</span>
-                        </div>
-                      }
-                    </div>
                   </div>
                 </td>
 
                 <!-- Connected Ingredient -->
                 <td class="py-3 px-4 align-middle">
-                  @if (getIngredientName(item.ingredientId)) {
-                    <pantry-badge variant="neutral">
-                      <span>{{ getIngredientName(item.ingredientId) }}</span>
-                    </pantry-badge>
+                  @if (getIngredientName(item.ingredientId); as ingredientName) {
+                    <a
+                      [routerLink]="['/inventory/ingredients', item.ingredientId]"
+                      (click)="$event.stopPropagation()"
+                      class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                      <pantry-badge variant="primary">
+                        <span>{{ ingredientName }}</span>
+                      </pantry-badge>
+                    </a>
                   } @else {
                     <span class="type-meta italic text-surface-500 dark:text-surface-400">{{
                       'inventoryTable.badgeUnassigned' | transloco
@@ -396,7 +375,7 @@
       <ul class="md:hidden divide-y divide-surface-200/60 dark:divide-surface-800/60">
         @for (item of displayedItems; track item.id) {
           <li
-            (click)="onEditItem(item)"
+            (click)="onViewItem(item)"
             [class.opacity-60]="isOutOfStockItem(item)"
             [class.bg-primary-50\/20]="isItemSelected(item.id)"
             class="p-4 space-y-3 cursor-pointer hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors">
@@ -412,31 +391,25 @@
                     [ariaLabel]="'inventory.selectItem' | transloco: { name: item.name }"
                     styleClass="align-middle" />
                 </div>
-                @if (item.photoUrl || item.photoId) {
-                  <button
-                    type="button"
-                    (click)="openItemPhoto($event, item)"
-                    class="group/photo relative w-[42px] h-[42px] rounded-lg overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                    [attr.aria-label]="
-                      'photoPicker.viewItemPhotoAria' | transloco: { name: item.name }
-                    ">
-                    <pantry-auth-image
-                      [src]="item.photoUrl || '/api/v1/media/' + item.photoId"
-                      [alt]="item.name" />
-                    <span
-                      class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-950/0 group-hover/photo:bg-surface-950/35 transition-colors"
-                      aria-hidden="true">
-                      <i
-                        class="pi pi-search-plus text-white text-xs opacity-0 group-hover/photo:opacity-100 transition-opacity"></i>
-                    </span>
-                  </button>
-                }
                 <div class="min-w-0">
-                  <h3
-                    class="type-label break-words text-surface-900 dark:text-white"
-                    [class.line-through]="isOutOfStockItem(item)">
-                    {{ item.name }}
-                  </h3>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <h3
+                      class="type-label break-words text-surface-900 dark:text-white"
+                      [class.line-through]="isOutOfStockItem(item)">
+                      {{ item.name }}
+                    </h3>
+                    @if (item.photoUrl || item.photoId) {
+                      <button
+                        type="button"
+                        (click)="openItemPhoto($event, item)"
+                        class="btn-icon-sm shrink-0"
+                        [attr.aria-label]="
+                          'photoPicker.viewItemPhotoAria' | transloco: { name: item.name }
+                        ">
+                        <i class="pi pi-image text-xs" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </div>
                   <p class="mt-1 text-sm tabular-nums text-surface-700 dark:text-surface-300">
                     {{ item.quantity | number: '1.0-3' }}
                     {{ item.unit.shortName || item.unit.name }}
@@ -481,9 +454,14 @@
                 </pantry-badge>
               }
               @if (getIngredientName(item.ingredientId); as ingredientName) {
-                <pantry-badge variant="neutral" size="sm" class="shrink-0">
-                  {{ ingredientName }}
-                </pantry-badge>
+                <a
+                  [routerLink]="['/inventory/ingredients', item.ingredientId]"
+                  (click)="$event.stopPropagation()"
+                  class="inline-flex items-center rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                  <pantry-badge variant="primary" size="sm" class="shrink-0">
+                    {{ ingredientName }}
+                  </pantry-badge>
+                </a>
               }
             </div>
             <p class="type-meta text-surface-600 dark:text-surface-300">

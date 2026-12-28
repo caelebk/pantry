@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ingredientDetailReturnTo } from './ingredient-detail-return';
+import { ingredientDetailReturnTo, inventoryDetailReturnTo } from './ingredient-detail-return';
 
 describe('ingredientDetailReturnTo', () => {
   it.each([
@@ -27,5 +27,36 @@ describe('ingredientDetailReturnTo', () => {
     '/inventory/ingredients/ing-99\n',
   ])('rejects destinations outside the exact detail path: %s', (destination) => {
     expect(ingredientDetailReturnTo(destination)).toBeNull();
+  });
+});
+
+describe('inventoryDetailReturnTo', () => {
+  it.each([
+    '/inventory/ingredients/ing-99',
+    '/inventory/ingredients/28',
+    '/inventory/items/item-42',
+    '/inventory/items/64b67ff7-5b3e-4eba-8857-2a2e2652b725',
+  ])('accepts the local inventory detail destination %s', (destination) => {
+    expect(inventoryDetailReturnTo(destination)).toBe(destination);
+  });
+
+  it.each([
+    null,
+    undefined,
+    ['/inventory/items/item-42'],
+    'https://example.com/inventory/items/item-42',
+    '//example.com/inventory/items/item-42',
+    '/inventory/items',
+    '/inventory/items/new',
+    '/inventory/items/item-42/edit',
+    '/inventory/ingredients/new',
+    '/inventory/ingredients/ing-99/edit',
+    '/inventory/items/../ingredients',
+    '/inventory/items/%2e%2e',
+    '/inventory/items/item-42?redirect=elsewhere',
+    '/inventory/items/item-42#section',
+    '/inventory/items/item-42\n',
+  ])('rejects destinations outside exact detail paths: %s', (destination) => {
+    expect(inventoryDetailReturnTo(destination)).toBeNull();
   });
 });

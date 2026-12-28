@@ -420,7 +420,7 @@ describe('InventoryComponent', () => {
     );
   });
 
-  it('renders a thumbnail via pantry-auth-image when an item has photoUrl', () => {
+  it('renders a trailing pi-image icon button instead of row thumbnails when an item has a photo', () => {
     mockItemService.getItems.and.returnValue(
       of([
         {
@@ -428,19 +428,21 @@ describe('InventoryComponent', () => {
           photoId: 'item-photo-7',
           photoUrl: '/api/v1/media/item-photo-7',
         },
+        mockItem2,
       ]),
     );
     component.retryLoad();
     fixture.detectChanges();
 
-    const thumb = fixture.nativeElement.querySelector(
-      'tbody tr pantry-auth-image img',
-    ) as HTMLImageElement;
-    expect(thumb).not.toBeNull();
-    expect(thumb.getAttribute('src')).toBe('blob:mock:/api/v1/media/item-photo-7');
+    expect(fixture.nativeElement.querySelector('tbody tr pantry-auth-image')).toBeNull();
+    const buttons = fixture.nativeElement.querySelectorAll(
+      'tbody tr button.btn-icon-sm',
+    ) as NodeListOf<HTMLButtonElement>;
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].querySelector('i.pi-image')).not.toBeNull();
   });
 
-  it('opens the image lightbox when clicking a photo thumbnail without triggering row edit', () => {
+  it('opens the image lightbox when clicking the trailing photo icon without triggering row navigation', () => {
     const router = TestBed.inject(Router);
     const navSpy = vi.spyOn(router, 'navigate');
     mockItemService.getItems.and.returnValue(
@@ -456,10 +458,10 @@ describe('InventoryComponent', () => {
     fixture.detectChanges();
 
     const tablePhotoBtn = fixture.nativeElement.querySelector(
-      'tbody tr button.cursor-zoom-in',
+      'tbody tr button.btn-icon-sm',
     ) as HTMLButtonElement;
     const mobilePhotoBtn = fixture.nativeElement.querySelector(
-      'ul.md\\:hidden li button.cursor-zoom-in',
+      'ul.md\\:hidden li button.btn-icon-sm',
     ) as HTMLButtonElement;
 
     expect(tablePhotoBtn).not.toBeNull();
@@ -507,5 +509,49 @@ describe('InventoryComponent', () => {
     await TestBed.inject(Router).navigate([], { queryParams: { locationId: '1' } });
     fixture.detectChanges();
     expect(component.selectedLocationId).toBe(1);
+  });
+
+  it('opens the item overview page when clicking an item row or name link', () => {
+    const navSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const item = component.displayedItems[0];
+
+    const nameLink = root.querySelector(`table tbody tr a[href="/inventory/items/${item.id}"]`);
+    expect(nameLink).not.toBeNull();
+
+    const row = root.querySelector('table tbody tr') as HTMLTableRowElement;
+    row.click();
+    expect(navSpy).toHaveBeenCalledWith(['/inventory/items', item.id]);
+  });
+
+  it('omits Added by metadata from rows and renders connected ingredient as a clickable primary badge link', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const navByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    component.ingredients = [{ id: 'ing-1', name: 'Milk' }];
+    component.items = component.items.map((entry, idx) =>
+      idx === 0
+        ? {
+            ...entry,
+            ingredientId: 'ing-1',
+            createdBy: { id: 'u1', username: 'alice' },
+          }
+        : entry,
+    );
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const tbodyText = root.querySelector('table tbody')?.textContent ?? '';
+    expect(tbodyText).not.toContain('Added by');
+
+    const ingLink = root.querySelector(
+      'table tbody tr a[href="/inventory/ingredients/ing-1"]',
+    ) as HTMLAnchorElement | null;
+    expect(ingLink).not.toBeNull();
+    expect(ingLink?.querySelector('pantry-badge')?.getAttribute('variant')).toBe('primary');
+
+    ingLink!.click();
+    expect(navSpy).not.toHaveBeenCalled();
+    expect(navByUrlSpy).toHaveBeenCalled();
   });
 });
