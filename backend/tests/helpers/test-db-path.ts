@@ -1,15 +1,15 @@
 /**
  * Test-isolation helper for route integration tests.
  *
- * Setting `DB_PATH` here works because ES modules evaluate static imports
- * in declaration order: this file must be imported FIRST, before anything
- * that transitively loads `src/config/env.ts`.
+ * Sets `DB_PATH` BEFORE loading `src/db/client.ts` (and therefore before
+ * `src/config/env.ts` runs) so tests never touch the developer's pantry.db.
  */
-import { Database } from '@db/sqlite';
-import { initDB } from '../../src/db/client.ts';
+import type { Database } from '@db/sqlite';
 
 const dir = await Deno.makeTempDir({ prefix: 'pantry_test_db_' });
 Deno.env.set('DB_PATH', `${dir}/test-${Date.now()}.db`);
+
+const { initDB } = await import('../../src/db/client.ts');
 
 /**
  * Initialize a throwaway SQLite database (temp dir) with all SQL

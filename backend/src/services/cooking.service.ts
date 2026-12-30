@@ -107,7 +107,7 @@ export class CookingService {
       WHERE ii.kitchen_id = ?
         AND ii.ingredient_id = ?
         AND ii.quantity > 0
-        AND (ii.expiration_date IS NULL OR datetime(ii.expiration_date) >= datetime('now'))
+        AND (ii.expiration_date IS NULL OR date(ii.expiration_date) >= date('now'))
       ORDER BY ii.expiration_date IS NULL ASC, datetime(ii.expiration_date) ASC, ii.expiration_date ASC, ii.created_at ASC
     `);
 

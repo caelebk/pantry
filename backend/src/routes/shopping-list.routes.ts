@@ -1,4 +1,6 @@
 import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateShoppingListItemDTO,
   UpdateShoppingListItemDTO,
@@ -125,6 +127,9 @@ shoppingList.post('/', async (c: Context) => {
   } catch (error: unknown) {
     if (error instanceof ShoppingListDuplicateError) {
       return c.json(errorResponse(error.message), HttpStatusCode.CONFLICT);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
     }
     console.error('Error creating shopping list item:', error);
     return c.json(
@@ -259,6 +264,21 @@ shoppingList.put('/:id', async (c: Context) => {
     }
     return c.json(errorResponse('Shopping list item not found'), HttpStatusCode.NOT_FOUND);
   } catch (error: unknown) {
+    if (error instanceof ShoppingListDuplicateError) {
+      return c.json(errorResponse(error.message), HttpStatusCode.CONFLICT);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
+    if (
+      error instanceof Error &&
+      error.message.includes('UNIQUE constraint failed')
+    ) {
+      return c.json(
+        errorResponse('This ingredient is already on your shopping list'),
+        HttpStatusCode.CONFLICT,
+      );
+    }
     console.error('Error updating shopping list item:', error);
     return c.json(
       errorResponse('Failed to update shopping list item'),

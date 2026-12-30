@@ -4,11 +4,23 @@
  * multimodal AI provider and enriches them against the kitchen's 4-tier taxonomy.
  */
 
-import { config } from '../config/env.ts';
-import { getDB } from '../db/client.ts';
+import {
+  ALLOWED_MIME_TYPES,
+  decodeAndValidateBase64Image,
+  loadKitchenMediaImage,
+} from '../ai/vision/image-input.ts';
+import { extractJsonObject } from '../ai/vision/json-extract.ts';
+import {
+  buildUnitMatcher,
+  loadKitchenIngredients,
+  matchKitchenIngredients,
+  normalizeSuggestedLocation,
+  resolveLocation,
+  SuggestedStorageLocation,
+} from '../ai/vision/taxonomy-matcher.ts';
+import { defaultVisionRunner } from '../ai/vision/vision-runner.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import { AiProviderConfigDTO } from '../models/data-models/ai.model.ts';
-import { LocationDTO } from '../models/data-models/location.model.ts';
 import { AllowedMediaMimeType } from '../models/data-models/media.model.ts';
 import {
   ParseReceiptRequestDTO,
@@ -16,21 +28,12 @@ import {
   ReceiptImportCandidateDTO,
 } from '../models/data-models/receipt-import.model.ts';
 import { UnitDTO } from '../models/data-models/unit.model.ts';
-import { calculateStringSimilarity } from '../utils/similarity.ts';
 import { aiProviderService, ResolvedProviderConfig } from './ai-provider.service.ts';
 import { locationService } from './location.service.ts';
-import { mediaService } from './media.service.ts';
 import { shelfLifeService } from './shelf-life.service.ts';
 import { unitService } from './units.service.ts';
 
-const ALLOWED_MIME_TYPES = new Set<AllowedMediaMimeType>([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
-
 const MIN_INGREDIENT_MATCH_CONFIDENCE = 0.5;
-const VISION_TIMEOUT_MS = 60_000;
 
 const RECEIPT_SYSTEM_PROMPT =
   `You extract grocery and food items from photos of store receipts or countertop grocery hauls.
@@ -55,36 +58,11 @@ Rules:
 const RECEIPT_USER_PROMPT =
   'Extract all purchased grocery items from this photo into the required JSON format.';
 
-const UNIT_ALIASES: Record<string, string[]> = {
-  piece: ['pc', 'pcs', 'piece', 'pieces', 'ea', 'each', 'ct', 'count'],
-  gram: ['g', 'gr', 'gm', 'gms', 'gram', 'grams'],
-  kilogram: ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms'],
-  ounce: ['oz', 'ozs', 'ounce', 'ounces'],
-  pound: ['lb', 'lbs', 'pound', 'pounds'],
-  milliliter: ['ml', 'mls', 'milliliter', 'milliliters', 'millilitre', 'millilitres'],
-  liter: ['l', 'lt', 'ltr', 'liter', 'liters', 'litre', 'litres'],
-  cup: ['c', 'cup', 'cups'],
-  tablespoon: ['tbsp', 'tbsps', 'tbs', 'tablespoon', 'tablespoons'],
-  teaspoon: ['tsp', 'tsps', 'teaspoon', 'teaspoons'],
-  clove: ['clv', 'clove', 'cloves'],
-  pinch: ['pin', 'pinch', 'pinches'],
-  can: ['can', 'cans'],
-};
-
-type SuggestedStorageLocation = 'Fridge' | 'Freezer' | 'Pantry';
-
 interface ParsedVisionItem {
   rawName: string;
   quantity: number;
   unitName: string | null;
   suggestedLocation: SuggestedStorageLocation | null;
-}
-
-interface KitchenIngredientLookupRow {
-  id: string;
-  name: string;
-  default_unit_id: number | null;
-  ingredient_group_name: string | null;
 }
 
 export interface ReceiptVisionRunnerParams {
@@ -143,167 +121,14 @@ export function validateParseReceiptRequest(body: unknown): {
   return { isValid: errors.length === 0, errors };
 }
 
-function uint8ArrayToBase64(bytes: Uint8Array): string {
-  const chunkSize = 8192;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
-}
-
-function detectImageMagicMime(bytes: Uint8Array): AllowedMediaMimeType | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    bytes.length >= 4 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47
-  ) {
-    return 'image/png';
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'image/webp';
-  }
-  return null;
-}
-
-function decodeAndValidateBase64Image(
-  rawInput: string,
-  declaredMime?: string,
-): { imageBase64: string; mimeType: AllowedMediaMimeType } {
-  let payload = rawInput.trim();
-  let effectiveMime = declaredMime?.trim().toLowerCase();
-
-  const dataUriMatch = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(payload);
-  if (dataUriMatch) {
-    const uriMime = dataUriMatch[1].trim().toLowerCase();
-    if (effectiveMime && effectiveMime !== uriMime) {
-      throw new AppError(400, 'Image data URI MIME type does not match declared mimeType.');
-    }
-    effectiveMime = uriMime;
-    payload = dataUriMatch[2].trim();
-  }
-
-  if (!effectiveMime || !ALLOWED_MIME_TYPES.has(effectiveMime as AllowedMediaMimeType)) {
-    throw new AppError(
-      400,
-      'Unsupported image type. Allowed types are image/jpeg, image/png, and image/webp.',
-    );
-  }
-
-  const normalizedB64 = payload.replace(/\s+/g, '');
-  if (!normalizedB64) {
-    throw new AppError(400, 'Image payload is empty.');
-  }
-
-  // Quick size guard before decoding: base64 expands bytes by ~4/3.
-  const estimatedBytes = Math.floor((normalizedB64.length * 3) / 4);
-  if (estimatedBytes > config.uploads.maxBytes + 64) {
-    throw new AppError(400, 'Receipt image exceeds the 5 MB size limit.');
-  }
-
-  let binary: string;
-  try {
-    binary = atob(normalizedB64);
-  } catch {
-    throw new AppError(400, 'Invalid base64 image payload.');
-  }
-
-  if (binary.length === 0) {
-    throw new AppError(400, 'Image payload is empty.');
-  }
-  if (binary.length > config.uploads.maxBytes) {
-    throw new AppError(400, 'Receipt image exceeds the 5 MB size limit.');
-  }
-
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-
-  const detectedMime = detectImageMagicMime(bytes);
-  if (!detectedMime || detectedMime !== effectiveMime) {
-    throw new AppError(
-      400,
-      'Invalid image content. Image bytes do not match declared JPEG, PNG, or WebP format.',
-    );
-  }
-
-  return {
-    imageBase64: normalizedB64,
-    mimeType: detectedMime,
-  };
-}
-
-function normalizeSuggestedLocation(value: unknown): SuggestedStorageLocation | null {
-  if (typeof value !== 'string') return null;
-  const lower = value.trim().toLowerCase();
-  if (!lower) return null;
-  if (lower === 'fridge' || lower === 'refrigerator') return 'Fridge';
-  if (lower === 'freezer') return 'Freezer';
-  if (lower === 'pantry' || lower === 'pantry shelf') return 'Pantry';
-  return null;
-}
-
 export function extractReceiptItemsFromJson(rawText: string): ParsedVisionItem[] {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
-    throw new AppError(400, 'AI vision model returned an empty response.');
-  }
+  const parsed = extractJsonObject(rawText, 'AI response did not return valid receipt JSON items.');
 
-  const candidatesToParse: string[] = [];
-  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
-  for (const match of trimmed.matchAll(fenceRegex)) {
-    if (match[1]?.trim()) {
-      candidatesToParse.push(match[1].trim());
-    }
-  }
-  candidatesToParse.push(trimmed);
-
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    candidatesToParse.push(trimmed.slice(firstBrace, lastBrace + 1));
-  }
-
-  let parsed: unknown = null;
-  let parsedOk = false;
-  for (const candidate of candidatesToParse) {
-    try {
-      parsed = JSON.parse(candidate);
-      parsedOk = true;
-      break;
-    } catch {
-      // Try next candidate extraction form
-    }
-  }
-
-  if (
-    !parsedOk ||
-    !parsed ||
-    typeof parsed !== 'object' ||
-    Array.isArray(parsed) ||
-    !Array.isArray((parsed as Record<string, unknown>).items)
-  ) {
+  if (!Array.isArray(parsed.items)) {
     throw new AppError(400, 'AI response did not return valid receipt JSON items.');
   }
 
-  const rawItems = (parsed as { items: unknown[] }).items;
+  const rawItems = parsed.items;
   const normalized: ParsedVisionItem[] = [];
 
   for (const entry of rawItems) {
@@ -336,229 +161,6 @@ export function extractReceiptItemsFromJson(rawText: string): ParsedVisionItem[]
   return normalized;
 }
 
-function buildUnitMatcher(units: UnitDTO[]): (rawUnit: string | null) => UnitDTO | null {
-  const byToken = new Map<string, UnitDTO>();
-
-  for (const unit of units) {
-    const nameKey = unit.name.trim().toLowerCase();
-    const shortKey = unit.shortName.trim().toLowerCase();
-    byToken.set(nameKey, unit);
-    byToken.set(shortKey, unit);
-
-    for (const [canonical, aliases] of Object.entries(UNIT_ALIASES)) {
-      if (nameKey === canonical || aliases.includes(shortKey) || aliases.includes(nameKey)) {
-        for (const alias of aliases) {
-          if (!byToken.has(alias)) {
-            byToken.set(alias, unit);
-          }
-        }
-      }
-    }
-  }
-
-  return (rawUnit: string | null): UnitDTO | null => {
-    if (!rawUnit) return null;
-    const cleaned = rawUnit.trim().toLowerCase().replace(/\.+$/, '');
-    if (!cleaned) return null;
-    return byToken.get(cleaned) ?? null;
-  };
-}
-
-function resolveLocation(
-  suggested: SuggestedStorageLocation | null,
-  locations: LocationDTO[],
-): LocationDTO | null {
-  if (locations.length === 0) return null;
-
-  if (suggested) {
-    const target = suggested.toLowerCase();
-    const exact = locations.find((l) => l.name.trim().toLowerCase() === target);
-    if (exact) return exact;
-
-    const partial = locations.find((l) => l.name.trim().toLowerCase().includes(target));
-    if (partial) return partial;
-  }
-
-  const pantryFallback = locations.find((l) => l.name.trim().toLowerCase().includes('pantry'));
-  return pantryFallback ?? null;
-}
-
-function extractOpenAiContent(data: unknown): string {
-  if (!data || typeof data !== 'object') return '';
-  const choices = (data as { choices?: Array<{ message?: { content?: unknown } }> }).choices;
-  const content = choices?.[0]?.message?.content;
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        if (part && typeof part === 'object' && 'text' in part) {
-          const text = (part as { text?: unknown }).text;
-          return typeof text === 'string' ? text : '';
-        }
-        return '';
-      })
-      .join('\n');
-  }
-  return '';
-}
-
-function extractAnthropicContent(data: unknown): string {
-  if (!data || typeof data !== 'object') return '';
-  const blocks = (data as { content?: Array<{ type?: string; text?: string }> }).content;
-  if (!Array.isArray(blocks)) return '';
-  return blocks
-    .filter((block) => block.type === 'text' && typeof block.text === 'string')
-    .map((block) => block.text!)
-    .join('\n');
-}
-
-async function defaultVisionRunner(params: ReceiptVisionRunnerParams): Promise<string> {
-  const { provider, apiKey, imageBase64, mimeType, prompt, signal } = params;
-  const baseUrl = provider.baseUrl.replace(/\/+$/, '');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), VISION_TIMEOUT_MS);
-  const onAbort = () => controller.abort();
-
-  if (signal) {
-    if (signal.aborted) {
-      clearTimeout(timeout);
-      throw new AppError(400, 'Receipt parsing request was aborted.');
-    }
-    signal.addEventListener('abort', onAbort, { once: true });
-  }
-
-  try {
-    if (provider.providerType === 'anthropic') {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'anthropic-version': '2023-06-01',
-      };
-      if (apiKey) headers['x-api-key'] = apiKey;
-
-      const payload = {
-        model: provider.modelId,
-        max_tokens: provider.maxTokens ?? 2048,
-        temperature: Math.min(Math.max(provider.temperature ?? 0.2, 0), 1),
-        system: RECEIPT_SYSTEM_PROMPT,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: mimeType,
-                  data: imageBase64,
-                },
-              },
-              {
-                type: 'text',
-                text: prompt,
-              },
-            ],
-          },
-        ],
-      };
-
-      const res = await fetch(`${baseUrl}/messages`, {
-        method: 'POST',
-        headers,
-        redirect: 'error',
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new AppError(
-          502,
-          `Anthropic vision request failed (HTTP ${res.status}): ${errText.slice(0, 200)}`,
-        );
-      }
-
-      return extractAnthropicContent(await res.json());
-    }
-
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    };
-    if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
-
-    const payload: Record<string, unknown> = {
-      model: provider.modelId,
-      temperature: Math.min(Math.max(provider.temperature ?? 0.2, 0), 0.5),
-      stream: false,
-      messages: [
-        { role: 'system', content: RECEIPT_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt },
-            {
-              type: 'image_url',
-              image_url: {
-                url: `data:${mimeType};base64,${imageBase64}`,
-              },
-            },
-          ],
-        },
-      ],
-    };
-    if (provider.maxTokens) payload.max_tokens = provider.maxTokens;
-
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers,
-      redirect: 'error',
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new AppError(
-        502,
-        `AI vision request failed (HTTP ${res.status}): ${errText.slice(0, 200)}`,
-      );
-    }
-
-    return extractOpenAiContent(await res.json());
-  } catch (err: unknown) {
-    if (err instanceof AppError) throw err;
-    throw new AppError(
-      502,
-      `Could not reach AI vision endpoint: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  } finally {
-    clearTimeout(timeout);
-    if (signal) {
-      signal.removeEventListener('abort', onAbort);
-    }
-  }
-}
-
-function loadKitchenIngredients(kitchenId: string): KitchenIngredientLookupRow[] {
-  const db = getDB();
-  const hasGroupsTable = Boolean(
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ingredient_groups'")
-      .get(),
-  );
-
-  return db.prepare(`
-    SELECT i.id,
-           i.name,
-           i.default_unit_id,
-           ${hasGroupsTable ? 'ig.name AS ingredient_group_name' : 'NULL AS ingredient_group_name'}
-    FROM ingredients i
-    ${hasGroupsTable ? 'LEFT JOIN ingredient_groups ig ON ig.id = i.ingredient_group_id' : ''}
-    WHERE i.kitchen_id = ?
-    ORDER BY i.name ASC
-  `).all(kitchenId) as KitchenIngredientLookupRow[];
-}
-
 export class AiReceiptImportService {
   private async loadImageInput(
     kitchenId: string,
@@ -566,24 +168,11 @@ export class AiReceiptImportService {
   ): Promise<{ imageBase64: string; mimeType: AllowedMediaMimeType }> {
     const mediaId = request.mediaId?.trim();
     if (mediaId) {
-      const asset = await mediaService.getMediaFile(mediaId, kitchenId);
-      if (!asset) {
-        throw new AppError(404, 'Receipt photo was not found in this kitchen workspace.');
-      }
-      const normalizedMime = asset.mimeType.trim().toLowerCase() as AllowedMediaMimeType;
-      if (!ALLOWED_MIME_TYPES.has(normalizedMime)) {
-        throw new AppError(
-          400,
-          'Unsupported image type. Allowed types are image/jpeg, image/png, and image/webp.',
-        );
-      }
-      if (asset.bytes.byteLength === 0 || asset.bytes.byteLength > config.uploads.maxBytes) {
-        throw new AppError(400, 'Receipt image size is invalid or exceeds the 5 MB limit.');
-      }
-      return {
-        imageBase64: uint8ArrayToBase64(asset.bytes),
-        mimeType: normalizedMime,
-      };
+      return await loadKitchenMediaImage(
+        kitchenId,
+        mediaId,
+        'Receipt photo was not found in this kitchen workspace.',
+      );
     }
 
     if (request.imageBase64?.trim()) {
@@ -623,15 +212,24 @@ export class AiReceiptImportService {
     const { imageBase64, mimeType } = await this.loadImageInput(kitchenId, request);
     const resolvedProvider = await this.resolveKitchenProvider(kitchenId, request.providerId);
 
-    const visionRunner = options?.visionRunner ?? defaultVisionRunner;
-    const rawVisionOutput = await visionRunner({
-      provider: resolvedProvider.dto,
-      apiKey: resolvedProvider.apiKey,
-      imageBase64,
-      mimeType,
-      prompt: RECEIPT_USER_PROMPT,
-      signal: options?.signal,
-    });
+    const rawVisionOutput = options?.visionRunner
+      ? await options.visionRunner({
+        provider: resolvedProvider.dto,
+        apiKey: resolvedProvider.apiKey,
+        imageBase64,
+        mimeType,
+        prompt: RECEIPT_USER_PROMPT,
+        signal: options?.signal,
+      })
+      : await defaultVisionRunner({
+        provider: resolvedProvider.dto,
+        apiKey: resolvedProvider.apiKey,
+        imageBase64,
+        mimeType,
+        systemPrompt: RECEIPT_SYSTEM_PROMPT,
+        prompt: RECEIPT_USER_PROMPT,
+        signal: options?.signal,
+      });
 
     const parsedItems = extractReceiptItemsFromJson(rawVisionOutput);
     const [units, locations] = await Promise.all([
@@ -645,21 +243,13 @@ export class AiReceiptImportService {
     const candidates: ReceiptImportCandidateDTO[] = [];
 
     for (const item of parsedItems) {
-      let bestIngredient: KitchenIngredientLookupRow | null = null;
-      let bestScore = 0;
-
-      for (const ing of kitchenIngredients) {
-        const score = calculateStringSimilarity(item.rawName, ing.name);
-        if (score > bestScore) {
-          bestScore = score;
-          bestIngredient = ing;
-        }
-      }
-
-      const matched = bestIngredient && bestScore >= MIN_INGREDIENT_MATCH_CONFIDENCE
-        ? bestIngredient
-        : null;
-      const matchConfidence = matched ? bestScore : 0;
+      const { best } = matchKitchenIngredients(
+        item.rawName,
+        kitchenIngredients,
+        MIN_INGREDIENT_MATCH_CONFIDENCE,
+      );
+      const matched = best ? best.row : null;
+      const matchConfidence = best ? best.confidence : 0;
 
       const parsedUnit = matchUnit(item.unitName);
       const defaultUnit = matched?.default_unit_id

@@ -81,6 +81,7 @@ function createTestDB(): Database {
       is_default INTEGER NOT NULL DEFAULT 0,
       temperature REAL DEFAULT 0.3,
       max_tokens INTEGER,
+      vision_support TEXT NOT NULL DEFAULT 'unknown' CHECK (vision_support IN ('yes', 'no', 'unknown')),
       created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
       updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
       created_at TEXT DEFAULT (datetime('now')),

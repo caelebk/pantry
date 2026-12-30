@@ -330,7 +330,10 @@ ingredients.post('/:id/reconcile-units', async (c: Context) => {
       return c.json(errorResponse(IngredientMessages.NOT_FOUND), HttpStatusCode.NOT_FOUND);
     }
     return c.json(successResponse(updated), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse('Failed to reconcile ingredient units.'),
       HttpStatusCode.INTERNAL_SERVER_ERROR,

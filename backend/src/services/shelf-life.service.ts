@@ -259,7 +259,7 @@ export class ShelfLifeService {
       WHERE ii.kitchen_id = ?
         AND ii.ingredient_id IS NOT NULL
         AND ii.quantity > 0
-        AND (ii.expiration_date IS NULL OR datetime(ii.expiration_date) >= datetime('now'))
+        AND (ii.expiration_date IS NULL OR date(ii.expiration_date) >= date('now'))
     `).all(kitchenId) as Array<{
       ingredient_id: string;
       quantity: number;

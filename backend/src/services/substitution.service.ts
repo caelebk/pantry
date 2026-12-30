@@ -57,7 +57,7 @@ export class SubstitutionService {
       LEFT JOIN units u ON it.unit_id = u.id
       WHERE ing.id != ?
         ${whereKitchen}
-        AND (it.expiration_date IS NULL OR datetime(it.expiration_date) >= datetime('now'))
+        AND (it.expiration_date IS NULL OR date(it.expiration_date) >= date('now'))
       GROUP BY ing.id
       HAVING available_base_qty > 0
       ORDER BY ing.name

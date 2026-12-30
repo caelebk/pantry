@@ -30,6 +30,11 @@ export function setDB(database: Database) {
 export function initDB(): Database {
   try {
     const dbPath = config.database.path;
+    if (Deno.env.get('NODE_ENV') === 'test' && dbPath === 'pantry.db') {
+      throw new Error(
+        'Refusing to open dev pantry.db during tests. Set DB_PATH to a temp file.',
+      );
+    }
     console.log(`🔌 Opening SQLite database at: ${dbPath}`);
 
     db = new Database(dbPath);

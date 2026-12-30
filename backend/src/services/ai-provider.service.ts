@@ -9,10 +9,12 @@ import { LlmProviderAdapter } from '../ai/providers/provider.types.ts';
 import { getDB } from '../db/client.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import {
+  AiCapabilitiesDTO,
   AiProviderConfigDTO,
   AiProviderType,
   CreateAiProviderConfigDTO,
   UpdateAiProviderConfigDTO,
+  VisionSupport,
 } from '../models/data-models/ai.model.ts';
 import { decryptSecret, encryptSecret, formatApiKeyHint } from '../utils/secret-crypto.ts';
 import { validateProviderBaseUrl } from '../validators/ai.validator.ts';
@@ -29,8 +31,157 @@ interface ProviderRow {
   is_default: number;
   temperature: number | null;
   max_tokens: number | null;
+  vision_support: VisionSupport;
   created_at: string;
   updated_at: string;
+}
+
+const VISION_PROBE_TIMEOUT_MS = 3000;
+
+function parseIpv4Octets(hostname: string): [number, number, number, number] | null {
+  const parts = hostname.split('.');
+  if (parts.length !== 4) return null;
+  const nums: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (n < 0 || n > 255) return null;
+    nums.push(n);
+  }
+  return [nums[0], nums[1], nums[2], nums[3]];
+}
+
+/**
+ * Returns true if the URL targets a loopback, RFC-1918 private LAN, mDNS (.local),
+ * or Docker host address. Safely returns false for invalid URLs.
+ */
+export function isLocalBaseUrl(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return false;
+  }
+
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!hostname) return false;
+
+  if (
+    hostname === 'localhost' ||
+    hostname === '::1' ||
+    hostname === 'host.docker.internal' ||
+    hostname.endsWith('.local')
+  ) {
+    return true;
+  }
+
+  const octets = parseIpv4Octets(hostname);
+  if (!octets) return false;
+  const [a, b] = octets;
+
+  return (
+    a === 127 ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  fetchFn: typeof fetch,
+  timeoutMs = VISION_PROBE_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Probes whether the configured provider/model supports vision inputs.
+ * Never throws on network or parse errors; falls back to 'unknown'.
+ */
+export async function detectVisionSupport(
+  providerType: AiProviderType,
+  baseUrl: string,
+  modelId: string,
+  apiKey?: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<VisionSupport> {
+  if (providerType === 'anthropic') {
+    return 'yes';
+  }
+
+  let origin: string;
+  try {
+    origin = new URL(baseUrl).origin;
+  } catch {
+    return 'unknown';
+  }
+
+  const authHeaders: Record<string, string> = {};
+  if (apiKey?.trim()) {
+    authHeaders['Authorization'] = `Bearer ${apiKey.trim()}`;
+  }
+
+  // Ollama probe: POST {origin}/api/show
+  try {
+    const res = await fetchWithTimeout(
+      `${origin}/api/show`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({ model: modelId }),
+      },
+      fetchFn,
+    );
+    if (res.ok) {
+      const data = await res.json() as { capabilities?: unknown };
+      if (Array.isArray(data?.capabilities)) {
+        return data.capabilities.includes('vision') ? 'yes' : 'no';
+      }
+    }
+  } catch {
+    // Ignore probe errors and try LM Studio
+  }
+
+  // LM Studio probe: GET {origin}/api/v0/models
+  try {
+    const res = await fetchWithTimeout(
+      `${origin}/api/v0/models`,
+      {
+        method: 'GET',
+        headers: authHeaders,
+      },
+      fetchFn,
+    );
+    if (res.ok) {
+      const data = await res.json() as { data?: unknown };
+      if (Array.isArray(data?.data)) {
+        const entry = data.data.find(
+          (m: unknown) =>
+            m !== null &&
+            typeof m === 'object' &&
+            (m as Record<string, unknown>).id === modelId,
+        ) as Record<string, unknown> | undefined;
+        if (entry && typeof entry.type === 'string') {
+          return entry.type === 'vlm' ? 'yes' : 'no';
+        }
+      }
+    }
+  } catch {
+    // Ignore probe errors
+  }
+
+  return 'unknown';
 }
 
 export interface ResolvedProviderConfig {
@@ -66,6 +217,8 @@ function mapRowToDTO(row: ProviderRow): AiProviderConfigDTO {
     isDefault: Boolean(row.is_default),
     temperature: row.temperature ?? 0.3,
     maxTokens: row.max_tokens ?? undefined,
+    visionSupport: row.vision_support ?? 'unknown',
+    isLocal: isLocalBaseUrl(row.base_url),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -77,7 +230,7 @@ export class AiProviderService {
     const rows = db.prepare(`
       SELECT id, kitchen_id, name, provider_type, base_url, model_id,
              api_key_encrypted, api_key_hint, is_default, temperature, max_tokens,
-             created_at, updated_at
+             vision_support, created_at, updated_at
       FROM ai_provider_configs
       WHERE kitchen_id = ?
       ORDER BY is_default DESC, created_at ASC
@@ -91,7 +244,7 @@ export class AiProviderService {
     const row = db.prepare(`
       SELECT id, kitchen_id, name, provider_type, base_url, model_id,
              api_key_encrypted, api_key_hint, is_default, temperature, max_tokens,
-             created_at, updated_at
+             vision_support, created_at, updated_at
       FROM ai_provider_configs
       WHERE id = ? AND kitchen_id = ?
     `).get(id, kitchenId) as ProviderRow | undefined;
@@ -145,6 +298,16 @@ export class AiProviderService {
     const trimmedKey = dto.apiKey?.trim();
     const encryptedKey = trimmedKey ? await encryptSecret(trimmedKey) : null;
     const keyHint = formatApiKeyHint(trimmedKey) ?? null;
+    const trimmedModelId = dto.modelId.trim();
+
+    const visionSupport: VisionSupport = dto.visionSupport === 'yes' || dto.visionSupport === 'no'
+      ? dto.visionSupport
+      : await detectVisionSupport(
+        dto.providerType,
+        urlCheck.normalized,
+        trimmedModelId,
+        trimmedKey || undefined,
+      );
 
     const db = getDB();
     const id = crypto.randomUUID();
@@ -166,21 +329,22 @@ export class AiProviderService {
         INSERT INTO ai_provider_configs (
           id, kitchen_id, name, provider_type, base_url, model_id,
           api_key_encrypted, api_key_hint, is_default, temperature, max_tokens,
-          created_by, updated_by
+          vision_support, created_by, updated_by
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         kitchenId,
         dto.name.trim(),
         dto.providerType,
         urlCheck.normalized,
-        dto.modelId.trim(),
+        trimmedModelId,
         encryptedKey,
         keyHint,
         makeDefault ? 1 : 0,
         dto.temperature ?? 0.3,
         dto.maxTokens ?? null,
+        visionSupport,
         userId,
         userId,
       );
@@ -230,6 +394,25 @@ export class AiProviderService {
       }
     }
 
+    const nextProviderType = dto.providerType ?? existing.provider_type;
+    const nextModelId = dto.modelId !== undefined ? dto.modelId.trim() : existing.model_id;
+    const endpointChanged = nextProviderType !== existing.provider_type ||
+      normalizedUrl !== existing.base_url ||
+      nextModelId !== existing.model_id;
+
+    let visionSupport: VisionSupport = existing.vision_support ?? 'unknown';
+    if (dto.visionSupport === 'yes' || dto.visionSupport === 'no') {
+      visionSupport = dto.visionSupport;
+    } else if (endpointChanged) {
+      const effectiveApiKey = encryptedKey ? await decryptSecret(encryptedKey) : undefined;
+      visionSupport = await detectVisionSupport(
+        nextProviderType,
+        normalizedUrl,
+        nextModelId,
+        effectiveApiKey,
+      );
+    }
+
     db.exec('BEGIN');
     try {
       if (dto.isDefault === true) {
@@ -249,18 +432,20 @@ export class AiProviderService {
             is_default = ?,
             temperature = ?,
             max_tokens = ?,
+            vision_support = ?,
             updated_by = ?
         WHERE id = ? AND kitchen_id = ?
       `).run(
         dto.name !== undefined ? dto.name.trim() : existing.name,
-        dto.providerType ?? existing.provider_type,
+        nextProviderType,
         normalizedUrl,
-        dto.modelId !== undefined ? dto.modelId.trim() : existing.model_id,
+        nextModelId,
         encryptedKey,
         keyHint,
         dto.isDefault !== undefined ? (dto.isDefault ? 1 : 0) : existing.is_default,
         dto.temperature !== undefined ? dto.temperature : existing.temperature,
         dto.maxTokens !== undefined ? dto.maxTokens : existing.max_tokens,
+        visionSupport,
         userId,
         id,
         kitchenId,
@@ -325,16 +510,103 @@ export class AiProviderService {
     }
   }
 
+  async resolveVisionProvider(
+    kitchenId: string,
+    providerId?: string,
+  ): Promise<ResolvedProviderConfig | null> {
+    if (providerId) {
+      return await this.resolveForExecution(kitchenId, providerId);
+    }
+
+    const db = getDB();
+    const row = db.prepare(`
+      SELECT * FROM ai_provider_configs
+      WHERE kitchen_id = ? AND vision_support = 'yes'
+      ORDER BY is_default DESC, created_at ASC
+      LIMIT 1
+    `).get(kitchenId) as ProviderRow | undefined;
+
+    if (!row) {
+      return null;
+    }
+
+    const apiKey = row.api_key_encrypted ? await decryptSecret(row.api_key_encrypted) : undefined;
+    return {
+      dto: mapRowToDTO(row),
+      apiKey,
+      adapter: getProviderAdapter(row.provider_type),
+    };
+  }
+
+  getCapabilities(kitchenId: string): AiCapabilitiesDTO {
+    const db = getDB();
+    const row = db.prepare(`
+      SELECT id, name, model_id, base_url
+      FROM ai_provider_configs
+      WHERE kitchen_id = ? AND vision_support = 'yes'
+      ORDER BY is_default DESC, created_at ASC
+      LIMIT 1
+    `).get(kitchenId) as
+      | { id: string; name: string; model_id: string; base_url: string }
+      | undefined;
+
+    if (!row) {
+      return {
+        vision: {
+          available: false,
+          providerId: null,
+          providerName: null,
+          modelId: null,
+          isLocal: null,
+        },
+      };
+    }
+
+    return {
+      vision: {
+        available: true,
+        providerId: row.id,
+        providerName: row.name,
+        modelId: row.model_id,
+        isLocal: isLocalBaseUrl(row.base_url),
+      },
+    };
+  }
+
+  markVisionUnsupported(providerId: string, kitchenId: string): void {
+    const db = getDB();
+    db.prepare(
+      `UPDATE ai_provider_configs SET vision_support = 'no' WHERE id = ? AND kitchen_id = ?`,
+    ).run(providerId, kitchenId);
+  }
+
   async testSavedProvider(
     id: string,
     kitchenId: string,
   ): Promise<{ reachable: boolean; models: string[]; error?: string }> {
     const resolved = await this.resolveForExecution(kitchenId, id);
-    return await this.discoverModels(
+    const result = await this.discoverModels(
       resolved.dto.providerType,
       resolved.dto.baseUrl,
       resolved.apiKey,
     );
+
+    if (resolved.dto.visionSupport === 'unknown') {
+      const detected = await detectVisionSupport(
+        resolved.dto.providerType,
+        resolved.dto.baseUrl,
+        resolved.dto.modelId,
+        resolved.apiKey,
+      );
+      if (detected === 'yes' || detected === 'no') {
+        const db = getDB();
+        db.prepare(
+          `UPDATE ai_provider_configs SET vision_support = ? WHERE id = ? AND kitchen_id = ?`,
+        ).run(detected, id, kitchenId);
+      }
+    }
+
+    return result;
   }
 }
 

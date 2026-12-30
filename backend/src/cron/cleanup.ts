@@ -1,5 +1,6 @@
 import { getDB } from '../db/client.ts';
 import { digestService } from '../services/digest.service.ts';
+import { mediaService } from '../services/media.service.ts';
 
 export function startCronJobs() {
   // Deno.cron requires --unstable-cron flag; gracefully skip if unavailable
@@ -84,6 +85,15 @@ export function startCronJobs() {
       db.exec('ROLLBACK');
       console.error('Error during scheduled cleanup:', error);
     }
+
+    // 7. Best-effort cleanup of orphaned media assets older than 24h
+    mediaService.cleanupOrphanedMedia(24).then((count) => {
+      if (count > 0) {
+        console.log(`Deleted ${count} orphaned media asset(s).`);
+      }
+    }).catch((err) => {
+      console.error('Error during orphaned media cleanup:', err);
+    });
   });
 
   // Run expiry and dinner digest checks every hour

@@ -1,3 +1,4 @@
+import { DEFAULT_INGREDIENT_CATEGORIES } from '../constants/default-ingredient-categories.ts';
 import { getDB } from '../db/client.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import { KitchenDTO, KitchenMemberDTO } from '../models/data-models/kitchen.model.ts';
@@ -42,6 +43,21 @@ export function createKitchen(
       memberStmt.run(id, createdByUserId);
       memberStmt.finalize();
     }
+
+    const insertCategoryStmt = db.prepare(
+      `INSERT OR IGNORE INTO ingredient_categories (kitchen_id, name, icon, color, description)
+       VALUES (?, ?, ?, ?, ?);`,
+    );
+    for (const category of DEFAULT_INGREDIENT_CATEGORIES) {
+      insertCategoryStmt.run(
+        id,
+        category.name,
+        category.icon,
+        category.color,
+        category.description,
+      );
+    }
+    insertCategoryStmt.finalize();
 
     if (!inExistingTransaction) {
       db.exec('COMMIT;');
@@ -229,7 +245,7 @@ export function removeKitchenMember(kitchenId: string, targetUserId: string): vo
     );
     if (userRow.length > 0 && userRow[0][0] === kitchenId) {
       const fallbackRow = db.prepare(
-        `SELECT kitchen_id FROM kitchen_memberships WHERE user_id = ? AND status = 'active' ORDER BY created_at ASC LIMIT 1;`,
+        `SELECT kitchen_id FROM kitchen_memberships WHERE user_id = ? AND status = 'active' ORDER BY joined_at ASC LIMIT 1;`,
       ).values(targetUserId);
       const nextPrimary = fallbackRow.length > 0 ? String(fallbackRow[0][0]) : null;
       db.prepare(`UPDATE users SET primary_kitchen_id = ? WHERE id = ?;`).run(

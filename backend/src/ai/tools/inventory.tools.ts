@@ -57,7 +57,7 @@ export const inventoryTools: ToolDefinition[] = [
     inputSchema: { type: 'object', properties: {} },
     execute: async (_args, ctx) => {
       const [categories, groups] = await Promise.all([
-        ingredientCategoryService.getAllIngredientCategories(),
+        ingredientCategoryService.getAllIngredientCategories(ctx.kitchenId),
         ingredientGroupService.getAllIngredientGroups(ctx.kitchenId),
       ]);
       return { ingredientCategories: categories, ingredientGroups: groups };

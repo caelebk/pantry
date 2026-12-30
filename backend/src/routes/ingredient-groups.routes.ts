@@ -1,5 +1,7 @@
 import { isValidUpdateIngredientGroupDTO } from '../validators/ingredient-group.validator.ts';
 import { Context, Hono } from 'hono';
+import { ContentfulStatusCode } from 'hono/utils/http-status';
+import { AppError } from '../middleware/errorHandler.ts';
 import { IngredientGroupMessages } from '../messages/ingredient-group.messages.ts';
 import { IngredientMessages } from '../messages/ingredient.messages.ts';
 import {
@@ -136,7 +138,10 @@ ingredientGroups.delete('/:id', async (c: Context) => {
       return c.json(errorResponse(IngredientGroupMessages.NOT_FOUND), HttpStatusCode.NOT_FOUND);
     }
     return c.json(successResponse(true), HttpStatusCode.OK);
-  } catch (_error: unknown) {
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     return c.json(
       errorResponse(IngredientGroupMessages.DB_DELETE_GROUP_ERROR),
       HttpStatusCode.INTERNAL_SERVER_ERROR,

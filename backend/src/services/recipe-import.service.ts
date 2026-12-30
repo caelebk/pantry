@@ -1333,7 +1333,7 @@ function enrichIngredients(
     'SELECT id, name, default_unit_id FROM ingredients WHERE kitchen_id = ?',
   ).all(kitchenId) as CatalogIngredientRow[];
 
-  return rawLines.map((rawLine) => {
+  const enriched = rawLines.map((rawLine) => {
     const parsed = parseIngredientLine(rawLine);
     const { unitId, unitName } = matchUnit(parsed.unitToken, units);
 
@@ -1380,6 +1380,40 @@ function enrichIngredients(
       suggestedNewIngredientName: cleanName || parsed.rawText,
     };
   });
+
+  // Merge duplicate linked ingredientIds so saving never violates PRIMARY KEY (recipe_id, ingredient_id).
+  const merged: typeof enriched = [];
+  const indexByIngredientId = new Map<string, number>();
+  for (const item of enriched) {
+    if (!item.ingredientId) {
+      merged.push(item);
+      continue;
+    }
+    const existingIdx = indexByIngredientId.get(item.ingredientId);
+    if (existingIdx === undefined) {
+      indexByIngredientId.set(item.ingredientId, merged.length);
+      merged.push(item);
+      continue;
+    }
+    const existing = merged[existingIdx];
+    if (
+      existing.unitId === item.unitId &&
+      typeof existing.quantity === 'number' &&
+      typeof item.quantity === 'number'
+    ) {
+      existing.quantity = Math.round((existing.quantity + item.quantity) * 1000) / 1000;
+      existing.rawText = `${existing.rawText} + ${item.rawText}`;
+    } else {
+      // Incompatible units: leave the duplicate line unlinked so user can review/resolve it.
+      merged.push({
+        ...item,
+        ingredientId: null,
+        ingredientName: null,
+        suggestedNewIngredientName: item.ingredientName || item.rawText,
+      });
+    }
+  }
+  return merged;
 }
 
 export function validateImportRecipeRequest(body: unknown): ValidationResult {

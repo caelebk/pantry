@@ -2,6 +2,7 @@ import { Context, Hono } from 'hono';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
 import { CreateStoreDTO, UpdateStoreDTO } from '../models/data-models/store.model.ts';
 import { storeService } from '../services/store.service.ts';
+import { shoppingListEvents } from '../services/shopping-list-events.service.ts';
 import { authMiddleware } from '../middleware/auth.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import { requireEditorForMutations } from '../middleware/rbac.ts';
@@ -103,14 +104,20 @@ stores.put('/:id/group-order', async (c: Context) => {
 
 stores.put('/:id', async (c: Context) => {
   try {
+    const activeKitchenId = c.get('activeKitchenId') || '';
     const updated = await storeService.update(
       c.req.param('id')!,
       await c.req.json<UpdateStoreDTO>(),
-      c.get('activeKitchenId') || '',
+      activeKitchenId,
     );
-    return updated
-      ? c.json(successResponse(updated), HttpStatusCode.OK)
-      : c.json(errorResponse('Store not found'), HttpStatusCode.NOT_FOUND);
+    if (updated) {
+      shoppingListEvents.publish(activeKitchenId, {
+        type: 'updated',
+        updatedAt: new Date().toISOString(),
+      });
+      return c.json(successResponse(updated), HttpStatusCode.OK);
+    }
+    return c.json(errorResponse('Store not found'), HttpStatusCode.NOT_FOUND);
   } catch (error) {
     if (error instanceof SyntaxError) {
       return c.json(errorResponse('Invalid JSON body.'), HttpStatusCode.BAD_REQUEST);

@@ -85,6 +85,21 @@ Deno.test('RBAC - viewer can read but not write in a shared kitchen', async () =
     });
     assertEquals(deleteRecipe.status, 403);
 
+    // 3b. Viewer CAN read AI capabilities
+    const capabilitiesRes = await app.request('/api/v1/ai/capabilities', {
+      method: 'GET',
+      headers: viewerHeaders,
+    });
+    assertEquals(capabilitiesRes.status, 200);
+
+    // 3c. Viewer CANNOT analyze an item photo
+    const analyzePhotoRes = await app.request('/api/v1/ai/analyze-item-photo', {
+      method: 'POST',
+      headers: viewerHeaders,
+      body: JSON.stringify({ mediaId: crypto.randomUUID() }),
+    });
+    assertEquals(analyzePhotoRes.status, 403);
+
     // 4. Editor CAN write (invite a second member as editor)
     const editorEmail = `rbac_editor_${suffix}@pantry.app`;
     await app.request('/api/v1/auth/signup', {

@@ -254,7 +254,15 @@ export class IngredientItemService {
     }
     try {
       const db = getDB();
+      const existing = db.prepare(
+        'SELECT photo_id FROM ingredient_items WHERE id = ? AND kitchen_id = ?',
+      ).get(id, kitchenId) as { photo_id: string | null } | undefined;
       db.prepare('DELETE FROM ingredient_items WHERE id = ? AND kitchen_id = ?').run(id, kitchenId);
+      if (existing?.photo_id) {
+        mediaService.deleteUnreferencedMedia(existing.photo_id, kitchenId).catch((err) => {
+          console.warn('Best-effort deleted item media cleanup failed:', err);
+        });
+      }
       return Promise.resolve(true);
     } catch (error: unknown) {
       console.error('Error deleting ingredient item:', error);

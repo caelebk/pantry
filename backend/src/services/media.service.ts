@@ -321,6 +321,52 @@ export class MediaService {
 
     return true;
   }
+
+  /**
+   * Deletes a media asset only if no recipe or ingredient item still references it.
+   */
+  async deleteUnreferencedMedia(
+    id: string | null | undefined,
+    kitchenId: string,
+  ): Promise<boolean> {
+    if (!id) return false;
+    this.validateKitchenId(kitchenId);
+    const db = getDB();
+    const refRecipe = db.prepare(
+      'SELECT COUNT(*) as cnt FROM recipes WHERE photo_id = ? AND kitchen_id = ?',
+    ).get(id, kitchenId) as { cnt: number } | undefined;
+    if ((refRecipe?.cnt ?? 0) > 0) return false;
+
+    const refItem = db.prepare(
+      'SELECT COUNT(*) as cnt FROM ingredient_items WHERE photo_id = ? AND kitchen_id = ?',
+    ).get(id, kitchenId) as { cnt: number } | undefined;
+    if ((refItem?.cnt ?? 0) > 0) return false;
+
+    return await this.deleteMedia(id, kitchenId);
+  }
+
+  /**
+   * Deletes orphan media assets older than `olderThanHours` not referenced by any recipe or item.
+   */
+  async cleanupOrphanedMedia(olderThanHours = 24): Promise<number> {
+    const db = getDB();
+    const cutoffIso = new Date(Date.now() - olderThanHours * 60 * 60 * 1000).toISOString();
+    const orphans = db.prepare(`
+      SELECT ma.id, ma.kitchen_id
+      FROM media_assets ma
+      WHERE ma.created_at < ?
+        AND NOT EXISTS (SELECT 1 FROM recipes r WHERE r.photo_id = ma.id)
+        AND NOT EXISTS (SELECT 1 FROM ingredient_items ii WHERE ii.photo_id = ma.id)
+    `).all(cutoffIso) as { id: string; kitchen_id: string }[];
+
+    let deleted = 0;
+    for (const orphan of orphans) {
+      if (await this.deleteMedia(orphan.id, orphan.kitchen_id)) {
+        deleted++;
+      }
+    }
+    return deleted;
+  }
 }
 
 export const mediaService = new MediaService();

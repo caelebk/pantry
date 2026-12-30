@@ -14,6 +14,19 @@ export interface SeedOptions {
  * Seeds essential system reference data without user or mock inventory data.
  */
 export function seedBareNecessities(db: ReturnType<typeof getDB>) {
+  // Ensure default kitchen exists before kitchen-scoped taxonomy inserts
+  console.log('🏠 Ensuring default kitchen workspace...');
+  const insertKitchen = db.prepare(
+    `INSERT OR IGNORE INTO kitchens (id, name, description, created_by)
+     VALUES (?, ?, ?, NULL)`,
+  );
+  const defaultKitchen = seedData.kitchens?.[0] || {
+    id: DEFAULT_KITCHEN_ID,
+    name: 'Main Kitchen',
+    description: 'Default shared workspace for existing pantry inventory',
+  };
+  insertKitchen.run(defaultKitchen.id, defaultKitchen.name, defaultKitchen.description);
+
   console.log('📍 Seeding locations...');
   const locationIds = new Map<string, number>();
   const insertLocation = db.prepare('INSERT INTO locations (name) VALUES (?)');
@@ -26,16 +39,21 @@ export function seedBareNecessities(db: ReturnType<typeof getDB>) {
   console.log('🧬 Seeding ingredient categories...');
   const ingredientCategoryIds = new Map<string, number>();
   const insertCategory = db.prepare(
-    'INSERT INTO ingredient_categories (name, icon, color, description) VALUES (?, ?, ?, ?)',
+    `INSERT OR IGNORE INTO ingredient_categories (kitchen_id, name, icon, color, description)
+     VALUES (?, ?, ?, ?, ?)`,
+  );
+  const findCategoryByName = db.prepare(
+    'SELECT id FROM ingredient_categories WHERE kitchen_id = ? AND name = ?',
   );
   for (const nt of seedData.ingredient_categories) {
     insertCategory.run(
+      DEFAULT_KITCHEN_ID,
       nt.name,
       nt.icon,
       nt.color,
       (nt as { description?: string }).description || null,
     );
-    const row = db.prepare('SELECT last_insert_rowid() as id').get() as { id: number };
+    const row = findCategoryByName.get(DEFAULT_KITCHEN_ID, nt.name) as { id: number };
     ingredientCategoryIds.set(nt.name, row.id);
   }
 
@@ -72,19 +90,6 @@ export function seedBareNecessities(db: ReturnType<typeof getDB>) {
     const row = db.prepare('SELECT last_insert_rowid() as id').get() as { id: number };
     difficultyIds.set(diff.name, row.id);
   }
-
-  // Ensure default kitchen exists
-  console.log('🏠 Ensuring default kitchen workspace...');
-  const insertKitchen = db.prepare(
-    `INSERT OR IGNORE INTO kitchens (id, name, description, created_by)
-     VALUES (?, ?, ?, NULL)`,
-  );
-  const defaultKitchen = seedData.kitchens?.[0] || {
-    id: DEFAULT_KITCHEN_ID,
-    name: 'Main Kitchen',
-    description: 'Default shared workspace for existing pantry inventory',
-  };
-  insertKitchen.run(defaultKitchen.id, defaultKitchen.name, defaultKitchen.description);
 
   return {
     locationIds,
