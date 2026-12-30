@@ -154,4 +154,53 @@ describe('EditIngredientGroupPageComponent navigation and category assignment', 
     );
     expect(fixture.componentInstance.loadFailed()).toBe(true);
   });
+
+  it('returns to the group detail page when returnTo query param is a valid group detail path', async () => {
+    const groups = {
+      getIngredientGroupById: jasmine
+        .createSpy()
+        .and.returnValue(of({ id: 1, name: 'Baking', ingredientCategoryId: 2 })),
+      updateIngredientGroup: jasmine.createSpy().and.returnValue(of({ id: 1, name: 'Baking' })),
+    };
+    await TestBed.configureTestingModule({
+      imports: [
+        EditIngredientGroupPageComponent,
+        TranslocoTestingModule.forRoot({
+          langs: { en: {} },
+          translocoConfig: { defaultLang: 'en', availableLangs: ['en'] },
+        }),
+      ],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: '1' }),
+              queryParams: { returnTo: '/inventory/groups/1' },
+            },
+          },
+        },
+        { provide: IngredientGroupService, useValue: groups },
+        {
+          provide: IngredientCategoryService,
+          useValue: { getIngredientCategories: () => of([{ id: 2, name: 'Pantry' }]) },
+        },
+        {
+          provide: ToastService,
+          useValue: { showSuccess: jasmine.createSpy(), showError: jasmine.createSpy() },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(EditIngredientGroupPageComponent);
+    fixture.detectChanges();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    fixture.componentInstance.onSubmit();
+    expect(navigate).toHaveBeenCalledWith(['/inventory/groups/1']);
+
+    navigate.mockClear();
+    fixture.componentInstance.onCancel();
+    expect(navigate).toHaveBeenCalledWith(['/inventory/groups/1']);
+  });
 });

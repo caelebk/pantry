@@ -35,9 +35,11 @@
           #main
           id="main"
           tabindex="-1"
-          class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 focus:outline-none">
+          class="flex-1 flex flex-col w-full px-4 sm:px-6 lg:px-8 py-6 focus:outline-none">
           <pantry-breadcrumbs></pantry-breadcrumbs>
-          <div [@routeTransition]="routeTransitionState()" class="relative w-full">
+          <div
+            [@routeTransition]="routeTransitionState()"
+            class="relative w-full flex-1 flex flex-col min-h-0">
             <router-outlet #outlet="outlet" (activate)="onRouteActivate(outlet)"></router-outlet>
           </div>
         </main>

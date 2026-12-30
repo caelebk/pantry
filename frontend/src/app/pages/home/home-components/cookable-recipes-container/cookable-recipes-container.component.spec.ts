@@ -54,7 +54,7 @@ describe('Home recipe metadata', () => {
     const link = element.querySelector('a.recipe-row');
     expect(link?.classList.contains('group')).toBe(true);
     expect(link?.classList.contains('px-3')).toBe(true);
-    expect(link?.classList.contains('-mx-3')).toBe(true);
+    expect(link?.classList.contains('-mx-3')).toBe(false);
     expect(link?.classList.contains('hover:bg-surface-100/80')).toBe(true);
     expect(link?.classList.contains('dark:hover:bg-surface-700/50')).toBe(true);
     expect(link?.classList.contains('focus-visible:ring-2')).toBe(true);

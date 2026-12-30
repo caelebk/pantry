@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
@@ -18,6 +19,7 @@ import { resolve } from 'node:path';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
+import { AuthService } from '../../../core/services/auth.service';
 import { RecipeDetailComponent } from './recipe-detail.component';
 
 describe('RecipeDetailComponent deleteRecipe', () => {
@@ -53,6 +55,7 @@ describe('RecipeDetailComponent deleteRecipe', () => {
         },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: ToastService, useValue: { showError } },
+        { provide: AuthService, useValue: { isEditorOrOwner: signal(true) } },
       ],
     });
     component = TestBed.createComponent(RecipeDetailComponent).componentInstance;
@@ -231,6 +234,7 @@ describe('RecipeDetailComponent simplified view and cook checklist', () => {
         },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: ToastService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
+        { provide: AuthService, useValue: { isEditorOrOwner: signal(true) } },
         {
           provide: MediaService,
           useValue: { getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)) },

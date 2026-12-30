@@ -66,8 +66,8 @@ import { Toast, ToastService } from '../../services/toast.service';
   `,
   styles: `
     .toast-stack {
+      top: max(1rem, env(safe-area-inset-top));
       right: max(1rem, env(safe-area-inset-right));
-      bottom: max(1rem, env(safe-area-inset-bottom));
       width: min(24rem, calc(100vw - 2rem));
       max-height: calc(100dvh - 2rem);
       overflow-y: auto;

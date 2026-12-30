@@ -108,24 +108,26 @@
           <span>{{ 'COOKING_MODE.START_COOKING' | transloco }}</span>
         </a>
 
-        <button type="button" (click)="openCookDialog()" class="btn-primary">
-          <i class="pi pi-check-circle text-sm" aria-hidden="true"></i>
-          <span>{{ 'COOKING.MARK_AS_COOKED' | transloco }}</span>
-        </button>
+        @if (canEdit()) {
+          <button type="button" (click)="openCookDialog()" class="btn-primary">
+            <i class="pi pi-check-circle text-sm" aria-hidden="true"></i>
+            <span>{{ 'COOKING.MARK_AS_COOKED' | transloco }}</span>
+          </button>
 
-        <button type="button" (click)="goToEdit()" class="btn-secondary">
-          <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
-          <span>{{ 'recipeDetail.editRecipe' | transloco }}</span>
-        </button>
+          <button type="button" (click)="goToEdit()" class="btn-secondary">
+            <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
+            <span>{{ 'recipeDetail.editRecipe' | transloco }}</span>
+          </button>
 
-        <button
-          type="button"
-          (click)="deleteRecipe()"
-          class="btn-icon"
-          [attr.aria-label]="'recipeDetail.deleteRecipe' | transloco"
-          [title]="'recipeDetail.deleteRecipe' | transloco">
-          <i class="pi pi-trash text-sm" aria-hidden="true"></i>
-        </button>
+          <button
+            type="button"
+            (click)="deleteRecipe()"
+            class="btn-icon"
+            [attr.aria-label]="'recipeDetail.deleteRecipe' | transloco"
+            [title]="'recipeDetail.deleteRecipe' | transloco">
+            <i class="pi pi-trash text-sm" aria-hidden="true"></i>
+          </button>
+        }
       </div>
     </header>
 
@@ -376,9 +378,9 @@
                   </span>
                   <pantry-badge
                     size="sm"
-                    [variant]="sub.matchLevel === 'same_category' ? 'fresh' : 'neutral'">
+                    [variant]="sub.matchLevel === 'same_group' ? 'fresh' : 'neutral'">
                     {{
-                      (sub.matchLevel === 'same_category'
+                      (sub.matchLevel === 'same_group'
                         ? 'recipeDetail.sameCategory'
                         : 'recipeDetail.sameIngredientCategory'
                       ) | transloco
@@ -410,6 +412,7 @@
     (visibleChange)="cookDialogVisible.set($event)"
     [recipeId]="recipe?.id ?? null"
     [recipeName]="recipe?.name ?? ''"
+    [initialServingsMultiplier]="initialCookServings()"
     (cooked)="onRecipeCooked()" />
 
   <pantry-image-lightbox

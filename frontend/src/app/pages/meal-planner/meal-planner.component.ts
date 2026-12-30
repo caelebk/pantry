@@ -32,6 +32,7 @@ import {
   getMondayOfWeek,
 } from '@utility/meal-planner-dates';
 import { switchMap } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { CookRecipeDialogComponent } from '../recipes/recipe-components/cook-recipe-dialog/cook-recipe-dialog.component';
 import { MealPlanSyncDialogComponent } from './meal-plan-sync-dialog/meal-plan-sync-dialog.component';
 import { WeeklyViewComponent } from './weekly-view/weekly-view.component';
@@ -57,6 +58,10 @@ import { WeeklyViewComponent } from './weekly-view/weekly-view.component';
 export class MealPlannerComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
+  private readonly authService = inject(AuthService, { optional: true });
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   readonly mealPlannerService = inject(MealPlannerService);
 
   private readonly translationsReady = toSignal(
@@ -109,9 +114,25 @@ export class MealPlannerComponent implements OnInit {
     () => addDays(this.selectedWeekStart(), 6) >= this.mealPlannerService.todayDate(),
   );
 
-  readonly missingItemsCount = computed(
-    () => this.mealPlannerService.uniqueMissingIngredients().length,
-  );
+  readonly missingItemsCount = computed(() => {
+    const today = this.mealPlannerService.todayDate();
+    const unique = new Set<string>();
+    for (const meal of this.plannedMeals()) {
+      if (meal.cooked || meal.plannedDate < today) continue;
+      for (const name of this.mealPlannerService.missingFor(meal) ?? []) {
+        unique.add(name.trim().toLowerCase());
+      }
+    }
+    return unique.size;
+  });
+  readonly activeCookServingsMultiplier = computed(() => {
+    const meal = this.cookingMeal();
+    if (!meal) return 1;
+    const recipe = this.mealPlannerService.getRecipeById(meal.recipeId);
+    const baseServings = recipe?.servings || 1;
+    const plannedServings = meal.servings || baseServings;
+    return Math.max(0.25, Math.round((plannedServings / baseServings) * 100) / 100);
+  });
   readonly stockKnown = computed(() => this.mealPlannerService.missingByMealId() !== null);
   readonly missingMealsCount = computed(() => {
     const today = this.mealPlannerService.todayDate();

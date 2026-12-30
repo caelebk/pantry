@@ -101,10 +101,14 @@ export class ShoppingListComponent {
   private readonly storeService = inject(StoreService);
   private readonly toastService = inject(ToastService);
   private readonly authService = inject(AuthService);
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
   private readonly lang = toSignal(this.transloco.langChanges$);
 
+  readonly allStores = ALL_STORES;
   readonly storeFilter = signal<string>(ALL_STORES);
   readonly quickAddName = signal<string>('');
   readonly cartExpanded = signal(true);
@@ -377,7 +381,7 @@ export class ShoppingListComponent {
     this.shoppingListService.addItem({
       name: trimmed,
       quantity: 1,
-      unit: 'pcs',
+      unit: 'pc',
       category: 'General',
       storeName: filter !== ALL_STORES && filter !== NO_STORE ? filter : '',
       storeId: matchedStore?.id,

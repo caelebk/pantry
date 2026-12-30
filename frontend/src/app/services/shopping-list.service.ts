@@ -22,6 +22,7 @@ export class ShoppingListService {
   private readonly apiUrl = '/api/v1/shopping-list';
 
   private readonly itemsSignal = signal<ShoppingItem[]>([]);
+  private readonly inFlightToggles = new Map<string, boolean>();
   readonly items = this.itemsSignal.asReadonly();
   readonly isLoading = signal(false);
   readonly hasLoaded = signal(false);
@@ -378,14 +379,17 @@ export class ShoppingListService {
       return;
     }
 
+    this.inFlightToggles.set(id, nextChecked);
     this.http
       .put<ApiResponse<ShoppingItem>>(`${this.apiUrl}/${id}`, { checked: nextChecked })
       .pipe(mapResponseData<ShoppingItem>())
       .subscribe({
         next: (updated) => {
+          this.inFlightToggles.delete(id);
           this.itemsSignal.update((curr) => curr.map((i) => (i.id === id ? updated : i)));
         },
         error: (err) => {
+          this.inFlightToggles.delete(id);
           if (this.isNetworkError(err)) {
             this.offlineService.enqueueToggleChecked(id, nextChecked);
             return;
@@ -537,10 +541,16 @@ export class ShoppingListService {
   }
 
   private applyPendingMutations(items: ShoppingItem[]): ShoppingItem[] {
-    const queue = this.offlineService.getQueue();
-    if (queue.length === 0) return items;
-
     let merged = [...items];
+    if (this.inFlightToggles.size > 0) {
+      merged = merged.map((item) =>
+        this.inFlightToggles.has(item.id)
+          ? { ...item, checked: this.inFlightToggles.get(item.id)! }
+          : item,
+      );
+    }
+    const queue = this.offlineService.getQueue();
+    if (queue.length === 0) return merged;
     for (const mutation of queue) {
       if (mutation.type === 'toggle_checked') {
         merged = merged.map((item) =>

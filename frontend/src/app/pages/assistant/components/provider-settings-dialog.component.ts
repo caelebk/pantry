@@ -16,8 +16,9 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
-import { AiProviderConfigDTO, AiProviderType } from '../../../models/ai.model';
+import { AiProviderConfigDTO, AiProviderType, VisionSupport } from '../../../models/ai.model';
 import { AiAssistantService } from '../../../services/ai-assistant.service';
+import { ItemPhotoAssistService } from '../../../services/item-photo-assist.service';
 import { ToastService } from '../../../services/toast.service';
 
 interface ProviderPreset {
@@ -130,6 +131,11 @@ const PRESETS: ProviderPreset[] = [
                       @if (p.isDefault) {
                         <pantry-badge variant="primary">
                           {{ 'aiProviders.defaultBadge' | transloco }}
+                        </pantry-badge>
+                      }
+                      @if (p.visionSupport === 'yes') {
+                        <pantry-badge variant="neutral">
+                          {{ 'aiProviders.visionBadge' | transloco }}
                         </pantry-badge>
                       }
                     </div>
@@ -301,6 +307,34 @@ const PRESETS: ProviderPreset[] = [
                 </button>
               </div>
 
+              <div class="space-y-1">
+                <label
+                  for="ai-provider-vision"
+                  class="flex min-h-[42px] items-center gap-3 cursor-pointer select-none">
+                  <p-checkbox
+                    inputId="ai-provider-vision"
+                    formControlName="visionEnabled"
+                    [binary]="true"
+                    (onChange)="visionTouched.set(true)" />
+                  <span class="type-label text-surface-700 dark:text-surface-300">
+                    {{ 'aiProviders.visionLabel' | transloco }}
+                  </span>
+                </label>
+                <p class="type-meta text-surface-500 dark:text-surface-400">
+                  @switch (visionSupportStatus()) {
+                    @case ('yes') {
+                      {{ 'aiProviders.visionDetectedYes' | transloco }}
+                    }
+                    @case ('no') {
+                      {{ 'aiProviders.visionDetectedNo' | transloco }}
+                    }
+                    @default {
+                      {{ 'aiProviders.visionUnknown' | transloco }}
+                    }
+                  }
+                </p>
+              </div>
+
               <div class="flex items-center gap-2.5 pt-1">
                 <p-checkbox
                   inputId="ai-provider-default"
@@ -339,6 +373,7 @@ const PRESETS: ProviderPreset[] = [
 export class ProviderSettingsDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly aiService = inject(AiAssistantService);
+  private readonly itemPhotoAssistService = inject(ItemPhotoAssistService);
   private readonly toast = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
 
@@ -353,6 +388,8 @@ export class ProviderSettingsDialogComponent {
   readonly discovering = signal(false);
   readonly testingId = signal<string | null>(null);
   readonly discoveredModels = signal<string[]>([]);
+  readonly visionSupportStatus = signal<VisionSupport>('unknown');
+  readonly visionTouched = signal(false);
 
   readonly providerTypeOptions = computed(() => [
     {
@@ -376,6 +413,7 @@ export class ProviderSettingsDialogComponent {
     modelId: ['', Validators.required],
     apiKey: [''],
     isDefault: [true],
+    visionEnabled: [false],
   });
 
   applyPreset(preset: ProviderPreset): void {
@@ -391,6 +429,8 @@ export class ProviderSettingsDialogComponent {
   startEdit(provider: AiProviderConfigDTO): void {
     this.editingId.set(provider.id);
     this.discoveredModels.set([]);
+    this.visionSupportStatus.set(provider.visionSupport ?? 'unknown');
+    this.visionTouched.set(false);
     this.form.patchValue({
       name: provider.name,
       providerType: provider.providerType,
@@ -398,12 +438,15 @@ export class ProviderSettingsDialogComponent {
       modelId: provider.modelId,
       apiKey: '',
       isDefault: provider.isDefault,
+      visionEnabled: provider.visionSupport === 'yes',
     });
   }
 
   resetForm(): void {
     this.editingId.set(null);
     this.discoveredModels.set([]);
+    this.visionSupportStatus.set('unknown');
+    this.visionTouched.set(false);
     this.form.reset({
       name: '',
       providerType: 'openai_compatible',
@@ -411,6 +454,7 @@ export class ProviderSettingsDialogComponent {
       modelId: '',
       apiKey: '',
       isDefault: this.providers().length === 0,
+      visionEnabled: false,
     });
   }
 
@@ -453,6 +497,7 @@ export class ProviderSettingsDialogComponent {
       next: (res) => {
         this.testingId.set(null);
         if (res.reachable) {
+          this.itemPhotoAssistService.invalidateCapabilities();
           this.toast.showSuccess(
             this.transloco.translate('aiProviders.testSuccess', { count: res.models.length }),
           );
@@ -481,6 +526,9 @@ export class ProviderSettingsDialogComponent {
     this.saving.set(true);
 
     const id = this.editingId();
+    const visionPatch = this.visionTouched()
+      ? { visionSupport: (raw.visionEnabled ? 'yes' : 'no') as VisionSupport }
+      : {};
     const request$ = id
       ? this.aiService.updateProvider(id, {
           name: raw.name,
@@ -489,6 +537,7 @@ export class ProviderSettingsDialogComponent {
           modelId: raw.modelId,
           ...(raw.apiKey.trim() ? { apiKey: raw.apiKey.trim() } : {}),
           isDefault: raw.isDefault,
+          ...visionPatch,
         })
       : this.aiService.createProvider({
           name: raw.name,
@@ -497,11 +546,13 @@ export class ProviderSettingsDialogComponent {
           modelId: raw.modelId,
           ...(raw.apiKey.trim() ? { apiKey: raw.apiKey.trim() } : {}),
           isDefault: raw.isDefault,
+          ...visionPatch,
         });
 
     request$.subscribe({
       next: () => {
         this.saving.set(false);
+        this.itemPhotoAssistService.invalidateCapabilities();
         this.toast.showSuccess(this.transloco.translate('aiProviders.savedToast'));
         this.resetForm();
         this.changed.emit();
@@ -516,6 +567,7 @@ export class ProviderSettingsDialogComponent {
   onDelete(provider: AiProviderConfigDTO): void {
     this.aiService.deleteProvider(provider.id).subscribe({
       next: () => {
+        this.itemPhotoAssistService.invalidateCapabilities();
         this.toast.showSuccess(this.transloco.translate('aiProviders.deletedToast'));
         if (this.editingId() === provider.id) this.resetForm();
         this.changed.emit();

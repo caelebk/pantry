@@ -23,6 +23,7 @@ describe('BreadcrumbsComponent', () => {
     ['/inventory/ingredients/i1', 'ingredientDetail.title'],
     ['/inventory/items/it1', 'itemDetail.title'],
     ['/inventory/items/new', 'breadcrumbs.addItem'],
+    ['/inventory/groups/1', 'groupDetail.title'],
     ['/inventory/groups/g1/edit', 'breadcrumbs.editGroup'],
     ['/recipes/r1', 'breadcrumbs.recipeDetails'],
     ['/recipes/r1/edit', 'breadcrumbs.editRecipe'],

@@ -524,7 +524,7 @@ describe('ShoppingListComponent', () => {
     expect(addItem).toHaveBeenCalledWith({
       name: 'Avocados',
       quantity: 1,
-      unit: 'pcs',
+      unit: 'pc',
       category: 'General',
       storeName: '',
       storeId: undefined,
@@ -543,7 +543,7 @@ describe('ShoppingListComponent', () => {
     expect(addItem).toHaveBeenLastCalledWith({
       name: 'Olive Oil',
       quantity: 1,
-      unit: 'pcs',
+      unit: 'pc',
       category: 'General',
       storeName: 'Costco',
       storeId: 'store-costco',

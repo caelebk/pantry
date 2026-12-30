@@ -54,11 +54,12 @@
           <p-select
             data-select-variant="filter"
             class="min-w-0 max-w-full"
-            [options]="ingredientGroups()"
-            [ngModel]="selectedGroup()"
-            (ngModelChange)="onGroupChange($event)"
+            [options]="groupFilterOptions()"
+            [ngModel]="selectedGroupId()"
+            (ngModelChange)="onGroupIdChange($event)"
             optionLabel="name"
-            [placeholder]="'ingredientsCatalog.allGroups' | transloco"
+            optionValue="id"
+            [ariaLabel]="'ingredientsCatalog.filterGroup' | transloco"
             [filter]="true"
             filterBy="name"
             [filterPlaceholder]="'ingredientsCatalog.searchGroups' | transloco"
@@ -68,9 +69,13 @@
             appendTo="body">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
-                <div
-                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
-                  <span class="truncate">{{ selected.name }}</span>
+                <div class="text-sm font-medium flex min-w-0 items-center gap-1.5">
+                  <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                    >{{ 'ingredientsCatalog.filterGroup' | transloco }}:</span
+                  >
+                  <span class="truncate text-surface-900 dark:text-white">{{
+                    selected.id === null ? ('common.all' | transloco) : selected.name
+                  }}</span>
                 </div>
               }
             </ng-template>
@@ -179,9 +184,6 @@
                       label: 'inventory.stockStatus' | transloco,
                     }"></ng-container>
                 </th>
-                <th scope="col" class="type-label py-3.5 px-4 w-24 text-right whitespace-nowrap">
-                  {{ 'ingredientsCatalog.colActions' | transloco }}
-                </th>
               </tr>
             </thead>
             <tbody
@@ -253,26 +255,6 @@
                       </pantry-badge>
                     }
                   </td>
-
-                  <!-- Row Action Buttons -->
-                  <td class="py-1 px-4 text-right align-middle" (click)="$event.stopPropagation()">
-                    <div class="flex items-center justify-end gap-1">
-                      <button
-                        (click)="onEditIngredient(ing)"
-                        class="btn-icon-sm"
-                        [attr.aria-label]="'ingredientsCatalog.editAria' | transloco"
-                        [title]="'ingredientsCatalog.editAria' | transloco">
-                        <i class="pi pi-pencil text-xs"></i>
-                      </button>
-                      <button
-                        (click)="onDeleteIngredient(ing)"
-                        class="btn-icon-sm"
-                        [attr.aria-label]="'ingredientsCatalog.deleteAria' | transloco"
-                        [title]="'ingredientsCatalog.deleteAria' | transloco">
-                        <i class="pi pi-trash text-xs"></i>
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               }
             </tbody>
@@ -297,24 +279,6 @@
                   <p class="mt-0.5 text-sm tabular-nums text-surface-700 dark:text-surface-300">
                     {{ getTotalQuantityText(ing.id) }}
                   </p>
-                </div>
-                <div class="flex shrink-0 gap-1" (click)="$event.stopPropagation()">
-                  <button
-                    type="button"
-                    (click)="onEditIngredient(ing)"
-                    class="btn-icon shrink-0"
-                    [attr.aria-label]="'ingredientsCatalog.editAria' | transloco"
-                    [title]="'ingredientsCatalog.editAria' | transloco">
-                    <i class="pi pi-pencil" aria-hidden="true"></i>
-                  </button>
-                  <button
-                    type="button"
-                    (click)="onDeleteIngredient(ing)"
-                    class="btn-icon shrink-0"
-                    [attr.aria-label]="'ingredientsCatalog.deleteAria' | transloco"
-                    [title]="'ingredientsCatalog.deleteAria' | transloco">
-                    <i class="pi pi-trash" aria-hidden="true"></i>
-                  </button>
                 </div>
               </div>
 

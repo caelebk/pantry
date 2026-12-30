@@ -13,3 +13,10 @@ export function inventoryDetailReturnTo(value: unknown): string | null {
   const match = /^\/inventory\/items\/([A-Za-z0-9_-]+)$/.exec(value);
   return match && match[0] === value && match[1] !== 'new' ? value : null;
 }
+
+/** Only ingredient group detail pages with positive integer IDs may be used as a return destination. */
+export function ingredientGroupDetailReturnTo(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^\/inventory\/groups\/([1-9]\d*)$/.exec(value);
+  return match && match[0] === value ? value : null;
+}

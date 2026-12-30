@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import { ApiResponse } from '@models/http.model';
 import { IngredientItem, IngredientItemDTO, UpdateIngredientItemDTO } from '@models/items.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
@@ -11,6 +11,7 @@ import {
 import { forkJoin, Observable } from 'rxjs';
 import { map, shareReplay, tap } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
+import { RecipeService } from '../recipe.service';
 import { LocationService } from './location.service';
 import { UnitService } from './unit.service';
 
@@ -28,6 +29,7 @@ export class ItemService {
   private readonly authService = inject(AuthService);
   private readonly unitService = inject(UnitService);
   private readonly locationService = inject(LocationService);
+  private readonly injector = inject(Injector);
   private readonly apiUrl = '/api/v1/ingredient-items';
   private ingredientItemsCache$?: Observable<IngredientItem[]>;
   private cacheKitchenId?: string;
@@ -165,6 +167,11 @@ export class ItemService {
 
   private clearIngredientItemsCache(): void {
     this.ingredientItemsCache$ = undefined;
+    try {
+      this.injector.get(RecipeService, null, { optional: true })?.clearAvailableRecipesCache();
+    } catch {
+      // Ignore in isolated unit test environments without RecipeService
+    }
   }
 
   // Legacy Aliases

@@ -30,7 +30,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, map } from 'rxjs/operators';
 import { ReceiptImportDialogComponent } from './receipt-import-dialog/receipt-import-dialog.component';
 
 export interface MatchCandidateOption {
@@ -56,6 +56,8 @@ export interface RestockDraftItem {
   bestMatch: ItemSimilarityCandidate | null;
   matchTier: 'exact' | 'similar' | 'none';
   isUnitLocked?: boolean;
+  userModified?: boolean;
+  preserveLocation?: boolean;
   sourceQuantity: number;
   sourceUnit: string;
 }
@@ -128,51 +130,32 @@ export class RestockReviewPageComponent implements OnInit {
       this.shoppingListService.loadItemsFromBackend();
     }
 
-    this.itemService
-      .getIngredientItems()
-      .pipe(catchError(() => of([])))
-      .subscribe((items) => {
-        if (items) {
-          this.pantryItems.set(items);
-          this.reevaluateSimilarityForDrafts();
-        }
-      });
-
-    this.ingredientService
-      .getIngredients()
-      .pipe(catchError(() => of([])))
-      .subscribe((ingredients) => {
-        if (ingredients) {
-          this.availableIngredients.set(ingredients);
-          this.reevaluateSimilarityForDrafts();
-        }
-      });
-
-    this.unitService
-      .getUnits()
-      .pipe(catchError(() => of([])))
-      .subscribe((units) => {
-        if (units && units.length > 0) {
-          this.availableUnits.set(units);
-          this.unitsOptions.set(Array.from(new Set(units.map((u) => u.shortName))));
-          this.reevaluateSimilarityForDrafts();
-        }
-      });
-
-    this.locationService
-      .getLocations()
-      .pipe(catchError(() => of([])))
-      .subscribe((locs) => {
-        if (locs && locs.length > 0) {
-          this.availableLocations.set(locs);
-          this.locationsOptions.set(Array.from(new Set(locs.map((l) => l.name))));
-          this.draftItems().forEach((draft) => {
-            if (!draft.location)
-              draft.location = this.getDefaultLocationForCategory(draft.category);
-          });
-          this.refreshDrafts();
-        }
-      });
+    forkJoin({
+      items: this.itemService.getIngredientItems().pipe(catchError(() => of([]))),
+      ingredients: this.ingredientService.getIngredients().pipe(catchError(() => of([]))),
+      units: this.unitService.getUnits().pipe(catchError(() => of([]))),
+      locs: this.locationService.getLocations().pipe(catchError(() => of([]))),
+    }).subscribe(({ items, ingredients, units, locs }) => {
+      if (items) {
+        this.pantryItems.set(items);
+      }
+      if (ingredients) {
+        this.availableIngredients.set(ingredients);
+      }
+      if (units && units.length > 0) {
+        this.availableUnits.set(units);
+        this.unitsOptions.set(Array.from(new Set(units.map((u) => u.shortName))));
+      }
+      if (locs && locs.length > 0) {
+        this.availableLocations.set(locs);
+        this.locationsOptions.set(Array.from(new Set(locs.map((l) => l.name))));
+        this.draftItems().forEach((draft) => {
+          if (!draft.location) draft.location = this.getDefaultLocationForCategory(draft.category);
+        });
+      }
+      this.reevaluateSimilarityForDrafts();
+      this.refreshDrafts();
+    });
   }
 
   private initDrafts(sourceList: ShoppingItem[]): void {
@@ -207,7 +190,9 @@ export class RestockReviewPageComponent implements OnInit {
         sourceUnit: item.unit || 'pcs',
       };
 
-      this.fetchBackendSimilarityForDraft(draft);
+      if (this.availableUnits().length > 0) {
+        this.fetchBackendSimilarityForDraft(draft);
+      }
       return draft;
     });
 
@@ -220,7 +205,9 @@ export class RestockReviewPageComponent implements OnInit {
       draft.bestMatch = null;
       draft.matchedItemId = null;
       draft.matchTier = 'none';
-      draft.actionMode = 'create';
+      if (!draft.userModified) {
+        draft.actionMode = 'create';
+      }
       draft.isUnitLocked = false;
       return;
     }
@@ -234,18 +221,22 @@ export class RestockReviewPageComponent implements OnInit {
           const best = candidates[0];
           draft.bestMatch = best;
           draft.matchTier = best.tier;
-          draft.matchedItemId = best.item.id;
-          draft.actionMode = 'update';
-          if (best.item.location?.name) {
-            draft.location = best.item.location.name;
+          if (!draft.userModified) {
+            draft.matchedItemId = best.item.id;
+            draft.actionMode = 'update';
+            if (!draft.preserveLocation && best.item.location?.name) {
+              draft.location = best.item.location.name;
+            }
+            this.updateUnitLockForDraft(draft, best.item);
           }
-          this.updateUnitLockForDraft(draft, best.item);
         } else {
           draft.bestMatch = null;
           draft.matchTier = 'none';
-          draft.matchedItemId = null;
-          draft.actionMode = 'create';
-          this.updateUnitLockForDraft(draft, null);
+          if (!draft.userModified) {
+            draft.matchedItemId = null;
+            draft.actionMode = 'create';
+            this.updateUnitLockForDraft(draft, null);
+          }
         }
         this.refreshDrafts();
       });
@@ -298,9 +289,12 @@ export class RestockReviewPageComponent implements OnInit {
   }
 
   private findUnit(name: string): Unit | undefined {
-    const lower = (name || '').trim().toLowerCase();
-    return this.availableUnits().find(
-      (u) => u.shortName.toLowerCase() === lower || u.name.toLowerCase() === lower,
+    const raw = (name || '').trim().toLowerCase();
+    const alias = raw === 'pcs' || raw === 'piece' || raw === 'pieces' || raw === 'pc' ? 'pc' : raw;
+    const units = this.availableUnits();
+    return (
+      units.find((u) => u.shortName.toLowerCase() === raw || u.name.toLowerCase() === raw) ??
+      units.find((u) => u.shortName.toLowerCase() === alias || u.name.toLowerCase() === alias)
     );
   }
 
@@ -318,6 +312,7 @@ export class RestockReviewPageComponent implements OnInit {
   }
 
   onMatchedItemChange(draft: RestockDraftItem): void {
+    draft.userModified = true;
     const matched = this.getMatchedItem(draft);
     if (matched) {
       if (matched.location?.name) {
@@ -332,6 +327,7 @@ export class RestockReviewPageComponent implements OnInit {
   }
 
   setActionMode(draft: RestockDraftItem, mode: 'update' | 'create'): void {
+    draft.userModified = true;
     draft.actionMode = mode;
     if (mode === 'create') {
       this.updateUnitLockForDraft(draft, null);
@@ -468,78 +464,154 @@ export class RestockReviewPageComponent implements OnInit {
 
     this.isSubmitting.set(true);
 
-    let updatedCount = 0;
-    let createdCount = 0;
+    interface RestockRequestResult {
+      ok: boolean;
+      kind: 'update' | 'create';
+      drafts: RestockDraftItem[];
+    }
 
-    const restockRequests = resolved.map(({ draft, unit, location }) => {
+    const groupedUpdates = new Map<
+      string,
+      {
+        existingItem: Item;
+        location: Location;
+        addedQty: number;
+        latestExpiration: Date;
+        notes: string;
+        drafts: RestockDraftItem[];
+      }
+    >();
+    const createEntries: { draft: RestockDraftItem; unit: Unit; location: Location }[] = [];
+
+    for (const { draft, unit, location } of resolved) {
       const matchedUnit = unit as Unit;
       const matchedLoc = location as Location;
 
       if (draft.actionMode === 'update' && draft.matchedItemId) {
         const existingItem = this.getMatchedItem(draft);
-        const mergedQty = existingItem ? this.getMergeableQuantity(draft, existingItem) : null;
-        if (existingItem && mergedQty !== null) {
-          updatedCount++;
-          const updatedItem: Item = {
-            id: existingItem.id,
-            ingredientId: existingItem.ingredientId,
-            name: existingItem.name,
-            quantity: mergedQty,
-            unit: existingItem.unit,
-            purchaseDate: new Date(),
-            openedDate: existingItem.openedDate,
-            expirationDate:
-              draft.expirationDate instanceof Date
-                ? draft.expirationDate
-                : new Date(draft.expirationDate),
-            location: matchedLoc,
-            photoId: existingItem.photoId ?? null,
-            notes:
-              draft.notes ||
-              existingItem.notes ||
-              `Restocked from shopping list (${draft.category})`,
-          };
-
-          return (
-            this.itemService.updateItem
-              ? this.itemService.updateItem(updatedItem)
-              : this.itemService.updateIngredientItem(updatedItem)
-          ).pipe(catchError(() => of(null)));
+        const convertedAdd = existingItem
+          ? convertQuantity(draft.quantity || 0, matchedUnit, existingItem.unit)
+          : null;
+        if (existingItem && convertedAdd !== null) {
+          const expDate =
+            draft.expirationDate instanceof Date
+              ? draft.expirationDate
+              : new Date(draft.expirationDate);
+          const group = groupedUpdates.get(existingItem.id);
+          if (group) {
+            group.addedQty += convertedAdd;
+            if (expDate.getTime() < group.latestExpiration.getTime()) {
+              group.latestExpiration = expDate;
+            }
+            group.drafts.push(draft);
+          } else {
+            groupedUpdates.set(existingItem.id, {
+              existingItem,
+              location: matchedLoc,
+              addedQty: convertedAdd,
+              latestExpiration: expDate,
+              notes:
+                draft.notes ||
+                existingItem.notes ||
+                `Restocked from shopping list (${draft.category})`,
+              drafts: [draft],
+            });
+          }
+          continue;
         }
       }
 
-      createdCount++;
-      const newItem: Item = {
-        id: '',
-        ingredientId: draft.ingredientId,
-        name: draft.name,
-        quantity: draft.quantity,
-        unit: matchedUnit,
-        purchaseDate: new Date(),
-        expirationDate:
-          draft.expirationDate instanceof Date
-            ? draft.expirationDate
-            : new Date(draft.expirationDate),
-        location: matchedLoc,
-        notes: draft.notes || `Restocked from shopping list (${draft.category})`,
-      };
+      createEntries.push({ draft, unit: matchedUnit, location: matchedLoc });
+    }
 
-      return (
-        this.itemService.addItem
-          ? this.itemService.addItem(newItem)
-          : this.itemService.addIngredientItem(newItem)
-      ).pipe(catchError(() => of(null)));
-    });
+    const restockRequests = [
+      ...Array.from(groupedUpdates.values()).map((group) => {
+        const updatedItem: Item = {
+          id: group.existingItem.id,
+          ingredientId: group.existingItem.ingredientId,
+          name: group.existingItem.name,
+          quantity: group.existingItem.quantity + group.addedQty,
+          unit: group.existingItem.unit,
+          purchaseDate: new Date(),
+          openedDate: group.existingItem.openedDate,
+          expirationDate: group.latestExpiration,
+          location: group.location,
+          photoId: group.existingItem.photoId ?? null,
+          notes: group.notes,
+        };
+
+        return (
+          this.itemService.updateItem
+            ? this.itemService.updateItem(updatedItem)
+            : this.itemService.updateIngredientItem(updatedItem)
+        ).pipe(
+          map(() => ({ ok: true, kind: 'update' as const, drafts: group.drafts })),
+          catchError(() =>
+            of<RestockRequestResult>({ ok: false, kind: 'update', drafts: group.drafts }),
+          ),
+        );
+      }),
+      ...createEntries.map(({ draft, unit, location }) => {
+        const newItem: Item = {
+          id: '',
+          ingredientId: draft.ingredientId,
+          name: draft.name,
+          quantity: draft.quantity,
+          unit,
+          purchaseDate: new Date(),
+          expirationDate:
+            draft.expirationDate instanceof Date
+              ? draft.expirationDate
+              : new Date(draft.expirationDate),
+          location,
+          notes: draft.notes || `Restocked from shopping list (${draft.category})`,
+        };
+
+        return (
+          this.itemService.addItem
+            ? this.itemService.addItem(newItem)
+            : this.itemService.addIngredientItem(newItem)
+        ).pipe(
+          map(() => ({ ok: true, kind: 'create' as const, drafts: [draft] })),
+          catchError(() =>
+            of<RestockRequestResult>({ ok: false, kind: 'create', drafts: [draft] }),
+          ),
+        );
+      }),
+    ];
 
     forkJoin(restockRequests).subscribe({
       next: (results) => {
-        results.forEach((result, index) => {
-          if (result && itemsToRestock[index].fromShoppingList !== false) {
-            this.shoppingListService.removeItem(itemsToRestock[index].shoppingId);
+        let updatedCount = 0;
+        let createdCount = 0;
+        let failedCount = 0;
+        const succeededShoppingIds = new Set<string>();
+
+        for (const res of results) {
+          if (res.ok) {
+            if (res.kind === 'update') updatedCount += res.drafts.length;
+            else createdCount += res.drafts.length;
+            for (const draft of res.drafts) {
+              succeededShoppingIds.add(draft.shoppingId);
+              if (draft.fromShoppingList !== false) {
+                this.shoppingListService.removeItem(draft.shoppingId);
+              }
+            }
+          } else {
+            failedCount += res.drafts.length;
           }
-        });
+        }
 
         this.isSubmitting.set(false);
+
+        if (failedCount > 0) {
+          this.draftItems.update((items) =>
+            items.filter((item) => !succeededShoppingIds.has(item.shoppingId)),
+          );
+          this.toastService.showError(this.transloco.translate('restockReview.toasts.failure'));
+          return;
+        }
+
         this.toastService.showSuccess(
           this.transloco.translate('restockReview.toasts.success', {
             updated: updatedCount,
@@ -580,13 +652,9 @@ export class RestockReviewPageComponent implements OnInit {
       const resolvedUnit =
         (candidate.unitId !== null ? units.find((u) => u.id === candidate.unitId) : undefined) ??
         this.findUnit(candidate.unitShortName || candidate.unitName || '') ??
-        matchedIngredient?.defaultUnit;
-      const unitLabel =
-        resolvedUnit?.shortName ||
-        resolvedUnit?.name ||
-        candidate.unitShortName ||
-        candidate.unitName ||
-        fallbackUnit;
+        matchedIngredient?.defaultUnit ??
+        this.findUnit('pc');
+      const unitLabel = resolvedUnit?.shortName || resolvedUnit?.name || fallbackUnit;
 
       const resolvedLoc =
         (candidate.locationId !== null
@@ -624,6 +692,7 @@ export class RestockReviewPageComponent implements OnInit {
         bestMatch: null,
         matchTier: 'none',
         isUnitLocked: false,
+        preserveLocation: Boolean(candidate.locationId !== null || candidate.locationName),
         sourceQuantity: quantity,
         sourceUnit: unitLabel,
       };

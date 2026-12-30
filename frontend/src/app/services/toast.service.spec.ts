@@ -79,16 +79,16 @@ describe('toast lifetimes', () => {
     });
   });
 
-  it('keeps failures until dismissed while successes expire', async () => {
+  it('auto-dismisses both errors and successes after 10 seconds', async () => {
     vi.useFakeTimers();
     try {
       const service = TestBed.inject(ToastService);
       service.showError('Save failed');
       service.showSuccess('Saved');
-      vi.advanceTimersByTime(10000);
-      const toasts = await firstValueFrom(service.getToasts());
-      expect(toasts.map((toast) => toast.type)).toEqual(['error']);
-      service.remove(toasts[0].id);
+      vi.advanceTimersByTime(9999);
+      const stillVisible = await firstValueFrom(service.getToasts());
+      expect(stillVisible.map((toast) => toast.type)).toEqual(['error', 'success']);
+      vi.advanceTimersByTime(1);
       expect(await firstValueFrom(service.getToasts())).toEqual([]);
     } finally {
       vi.useRealTimers();

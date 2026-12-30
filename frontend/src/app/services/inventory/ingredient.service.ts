@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import {
   BarcodeLookupResponseDTO,
   IngredientBarcodeDTO,
@@ -24,6 +24,7 @@ import { forkJoin, Observable } from 'rxjs';
 import { map, shareReplay, tap } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 import { IngredientGroupService } from './ingredient-group.service';
+import { ItemService } from './item.service';
 import { UnitService } from './unit.service';
 
 import { IngredientItemDTO } from '@models/items.model';
@@ -33,6 +34,7 @@ import { IngredientItemDTO } from '@models/items.model';
 })
 export class IngredientService {
   private readonly http = inject(HttpClient);
+  private readonly injector = inject(Injector);
   private readonly authService = inject(AuthService);
   private readonly ingredientGroupService = inject(IngredientGroupService);
   private readonly unitService = inject(UnitService);
@@ -188,7 +190,14 @@ export class IngredientService {
       })
       .pipe(
         mapResponseData<IngredientDTO>(),
-        tap(() => this.clearIngredientsCache()),
+        tap(() => {
+          this.clearIngredientsCache();
+          try {
+            this.injector.get(ItemService, null, { optional: true })?.invalidateCache();
+          } catch {
+            // Ignore in isolated unit test environments without ItemService
+          }
+        }),
       );
   }
 

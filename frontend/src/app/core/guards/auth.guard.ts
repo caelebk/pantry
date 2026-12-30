@@ -39,7 +39,7 @@ function waitForAuthInit(authService: AuthService): Observable<boolean> {
   });
 }
 
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = (_route, state) => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
@@ -48,7 +48,13 @@ export const authGuard: CanActivateFn = () => {
       if (authService.isAuthenticated()) {
         subscriber.next(true);
       } else {
-        subscriber.next(router.createUrlTree(['/auth/login']));
+        const returnUrl =
+          state?.url && state.url !== '/' && !state.url.startsWith('/auth') ? state.url : undefined;
+        subscriber.next(
+          returnUrl
+            ? router.createUrlTree(['/auth/login'], { queryParams: { returnUrl } })
+            : router.createUrlTree(['/auth/login']),
+        );
       }
       subscriber.complete();
     });

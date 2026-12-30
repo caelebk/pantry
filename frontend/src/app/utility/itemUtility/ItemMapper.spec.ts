@@ -56,9 +56,9 @@ describe('ItemMapper', () => {
       expect(item.quantity).toBe(2);
       expect(item.unit).toEqual(mockUnit);
       expect(item.location).toEqual(mockLocation);
-      expect(item.purchaseDate).toEqual(new Date('2026-08-01T00:00:00.000Z'));
-      expect(item.openedDate).toEqual(new Date('2026-08-02T00:00:00.000Z'));
-      expect(item.expirationDate).toEqual(new Date('2026-08-15T00:00:00.000Z'));
+      expect(item.purchaseDate).toEqual(new Date(2026, 7, 1));
+      expect(item.openedDate).toEqual(new Date(2026, 7, 2));
+      expect(item.expirationDate).toEqual(new Date(2026, 7, 15));
       expect(item.notes).toBe('Keep cold');
     });
 

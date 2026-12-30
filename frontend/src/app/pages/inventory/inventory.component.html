@@ -8,17 +8,19 @@
         {{ 'inventory.description' | transloco }}
       </p>
     </div>
-    <div class="page-header__actions">
-      <button (click)="openAddModal()" class="btn-primary">
-        <i class="pi pi-plus text-base"></i>
-        <span>{{ 'inventoryTable.addNewItem' | transloco }}</span>
-      </button>
-    </div>
+    @if (canEdit()) {
+      <div class="page-header__actions">
+        <button (click)="openAddModal()" class="btn-primary">
+          <i class="pi pi-plus text-base"></i>
+          <span>{{ 'inventoryTable.addNewItem' | transloco }}</span>
+        </button>
+      </div>
+    }
   </header>
 
   <!-- Filter & Control Bar (Clean & Borderless) -->
   <div class="relative z-20">
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-4">
       <!-- Search Input -->
       <div class="flex-1 min-w-[240px]">
         <pantry-search-input
@@ -39,7 +41,8 @@
             { value: 'expired', label: 'inventoryTable.filterExpired' | transloco },
             { value: 'out_of_stock', label: 'inventoryTable.filterOutOfStock' | transloco },
           ];
-        <div class="max-w-full overflow-x-auto">
+        <div
+          class="shrink-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <pantry-segmented-control
             [options]="statusOptions"
             [value]="selectedStatusFilter"
@@ -65,13 +68,16 @@
             styleClass="pantry-filter-select"
             panelStyleClass="pantry-filter-select-overlay"
             appendTo="body"
-            [ariaLabel]="'inventoryTable.filterByIngredientAria' | transloco"
-            [placeholder]="'inventoryTable.allIngredients' | transloco">
+            [ariaLabel]="'inventoryTable.filterByIngredientAria' | transloco">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
-                <div
-                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
-                  <span class="truncate">{{ selected.name }}</span>
+                <div class="text-sm font-medium flex min-w-0 items-center gap-1.5">
+                  <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                    >{{ 'inventoryTable.filterIngredient' | transloco }}:</span
+                  >
+                  <span class="truncate text-surface-900 dark:text-white">{{
+                    selected.id === null ? ('common.all' | transloco) : selected.name
+                  }}</span>
                 </div>
               }
             </ng-template>
@@ -97,12 +103,16 @@
             styleClass="pantry-filter-select"
             panelStyleClass="pantry-filter-select-overlay"
             appendTo="body"
-            [placeholder]="'inventoryTable.allLocations' | transloco">
+            [ariaLabel]="'inventoryTable.filterLocation' | transloco">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
-                <div
-                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
-                  <span class="truncate">{{ selected.name }}</span>
+                <div class="text-sm font-medium flex min-w-0 items-center gap-1.5">
+                  <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                    >{{ 'inventoryTable.filterLocation' | transloco }}:</span
+                  >
+                  <span class="truncate text-surface-900 dark:text-white">{{
+                    selected.id === null ? ('common.all' | transloco) : selected.name
+                  }}</span>
                 </div>
               }
             </ng-template>
@@ -300,7 +310,9 @@
 
                 <!-- Location Pill -->
                 <td class="py-3 px-4 align-middle">
-                  <pantry-badge variant="location">{{ item.location.name }}</pantry-badge>
+                  <pantry-badge variant="location" [borderless]="true">{{
+                    item.location.name
+                  }}</pantry-badge>
                 </td>
 
                 <!-- Quantity (View-Only) -->
@@ -435,7 +447,9 @@
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <pantry-badge variant="location">{{ item.location.name }}</pantry-badge>
+              <pantry-badge variant="location" [borderless]="true">{{
+                item.location.name
+              }}</pantry-badge>
               @if (isOutOfStockItem(item)) {
                 <pantry-badge variant="neutral" size="sm" class="shrink-0">
                   {{ 'inventoryTable.badgeOutOfStock' | transloco }}

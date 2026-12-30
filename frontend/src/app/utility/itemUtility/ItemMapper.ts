@@ -2,9 +2,9 @@ import { Item, ItemDTO, UpdateItemDTO } from '@models/items.model';
 import { Location } from '@models/location.model';
 import { Unit } from '@models/unit.model';
 
-// Calendar dates have no time zone; timestamps retain their original instant.
-function parseItemDate(value: string): Date {
-  const calendar = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+// Calendar dates have no time zone; UTC-midnight ISO timestamps represent calendar dates too.
+export function parseItemDate(value: string): Date {
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})(?:$|T00:00:00(?:\.000)?Z$)/.exec(value);
   return calendar
     ? new Date(Number(calendar[1]), Number(calendar[2]) - 1, Number(calendar[3]))
     : new Date(value);

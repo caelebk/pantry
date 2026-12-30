@@ -102,6 +102,9 @@ export class InventoryComponent implements OnInit {
   private readonly locationService = inject(LocationService);
   private readonly shoppingListService = inject(ShoppingListService);
   private readonly authService = inject(AuthService);
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -127,14 +130,15 @@ export class InventoryComponent implements OnInit {
   public locations: Location[] = [];
   public ingredients: Ingredient[] = [];
   private readonly ingredientsSignal = signal<Ingredient[]>([]);
-  public readonly ingredientSelectOptions = computed<{ id: string; name: string }[]>(() =>
-    [...this.ingredientsSignal()]
+  public readonly ingredientSelectOptions = computed<{ id: string | null; name: string }[]>(() => [
+    { id: null, name: this.transloco.translate('inventoryTable.allIngredients') },
+    ...[...this.ingredientsSignal()]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((ing) => ({
         id: ing.id,
         name: ing.name,
       })),
-  );
+  ]);
   public categories: IngredientGroupModel[] = [];
   public nutrientTypes: IngredientCategory[] = [];
 
@@ -162,6 +166,7 @@ export class InventoryComponent implements OnInit {
   public restockLocationId = signal<number | null>(null);
   // Holds the exact Date the picker emitted so NgModel never sees a recomputed object mid-typing.
   public restockExpirationDate = signal<Date | null>(null);
+  private restockExpiryExplicitlyCleared = false;
   public isRestocking = signal(false);
 
   public sortDirection: 'asc' | 'desc' = 'asc';
@@ -491,21 +496,16 @@ export class InventoryComponent implements OnInit {
 
   ngOnInit(): void {
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      if (params['search']) {
-        this.searchQuery = params['search'];
-      }
-      if (params['status']) {
-        this.selectedStatusFilter = params['status'] as StatusFilter;
-      }
-      if (params['ingredientId']) {
-        this.selectedIngredientId = params['ingredientId'];
-      }
+      this.searchQuery = params['search'] ?? '';
+      this.selectedStatusFilter = (params['status'] as StatusFilter) || 'all';
+      this.selectedIngredientId = params['ingredientId'] ?? null;
       if (params['locationId']) {
         const parsed = Number(params['locationId']);
-        if (!Number.isNaN(parsed)) {
-          this.selectedLocationId = parsed;
-        }
+        this.selectedLocationId = !Number.isNaN(parsed) ? parsed : null;
+      } else {
+        this.selectedLocationId = null;
       }
+      this.cdr.markForCheck();
     });
 
     this.ngZone.runOutsideAngular(() => {
@@ -755,6 +755,7 @@ export class InventoryComponent implements OnInit {
     this.restockAmount.set(1);
     this.restockLocationId.set(item.location.id);
     this.restockExpirationDate.set(this.toLocalDate(item.expirationDate));
+    this.restockExpiryExplicitlyCleared = false;
     this.displayRestockModal.set(true);
   }
 
@@ -763,6 +764,7 @@ export class InventoryComponent implements OnInit {
   }
 
   public setRestockExpiryDays(days: number): void {
+    this.restockExpiryExplicitlyCleared = false;
     const today = new Date();
     this.restockExpirationDate.set(
       new Date(today.getFullYear(), today.getMonth(), today.getDate() + days),
@@ -770,10 +772,12 @@ export class InventoryComponent implements OnInit {
   }
 
   public clearRestockExpiry(): void {
+    this.restockExpiryExplicitlyCleared = true;
     this.restockExpirationDate.set(null);
   }
 
   public onRestockExpirationChange(date: Date | null): void {
+    this.restockExpiryExplicitlyCleared = date === null;
     this.restockExpirationDate.set(date);
   }
 
@@ -835,7 +839,11 @@ export class InventoryComponent implements OnInit {
         quantity: currentQty + amount,
         purchaseDate: new Date(), // Always update purchase date on restock!
         location: selectedLocation || item.location,
-        expirationDate: expDate ? expDate : item.expirationDate,
+        expirationDate: expDate
+          ? expDate
+          : this.restockExpiryExplicitlyCleared && items.length === 1
+            ? undefined
+            : item.expirationDate,
       };
 
       this.inventoryService.updateItem(updatedItem).subscribe({

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ingredientDetailReturnTo, inventoryDetailReturnTo } from './ingredient-detail-return';
+import {
+  ingredientDetailReturnTo,
+  ingredientGroupDetailReturnTo,
+  inventoryDetailReturnTo,
+} from './ingredient-detail-return';
 
 describe('ingredientDetailReturnTo', () => {
   it.each([
@@ -58,5 +62,32 @@ describe('inventoryDetailReturnTo', () => {
     '/inventory/items/item-42\n',
   ])('rejects destinations outside exact detail paths: %s', (destination) => {
     expect(inventoryDetailReturnTo(destination)).toBeNull();
+  });
+});
+
+describe('ingredientGroupDetailReturnTo', () => {
+  it.each(['/inventory/groups/1', '/inventory/groups/42'])(
+    'accepts the local ingredient group detail destination %s',
+    (destination) => {
+      expect(ingredientGroupDetailReturnTo(destination)).toBe(destination);
+    },
+  );
+
+  it.each([
+    null,
+    undefined,
+    ['/inventory/groups/1'],
+    'https://evil.example/inventory/groups/1',
+    '//evil.example/inventory/groups/1',
+    '/inventory/groups',
+    '/inventory/groups/new',
+    '/inventory/groups/0',
+    '/inventory/groups/1/edit',
+    '/inventory/groups/abc',
+    '/inventory/groups/1?redirect=elsewhere',
+    '/inventory/groups/1#section',
+    '/inventory/groups/1\n',
+  ])('rejects destinations outside the exact group detail path: %s', (destination) => {
+    expect(ingredientGroupDetailReturnTo(destination)).toBeNull();
   });
 });

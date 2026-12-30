@@ -7,7 +7,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { IngredientGroup } from '@models/ingredient-group.model';
 import { Location } from '@models/location.model';
@@ -18,6 +18,7 @@ import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import { AlertComponent, CardComponent, FormFieldComponent, SpinnerComponent } from '@ui';
+import { ingredientGroupDetailReturnTo } from '@utility/ingredient-detail-return';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import {
@@ -45,6 +46,7 @@ import {
 })
 export class AddIngredientPageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly ingredientService = inject(IngredientService);
   private readonly ingredientGroupService = inject(IngredientGroupService);
@@ -61,7 +63,16 @@ export class AddIngredientPageComponent implements OnInit {
   public isSubmitting = signal<boolean>(false);
   public submitError = signal<string | null>(null);
 
+  private get returnTo(): string | null {
+    return ingredientGroupDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
+  }
+
   ngOnInit(): void {
+    const rawGroupId = this.route.snapshot.queryParams?.['groupId'];
+    const parsedGroupId = rawGroupId !== undefined ? Number(rawGroupId) : NaN;
+    const preselectedGroupId =
+      Number.isInteger(parsedGroupId) && parsedGroupId > 0 ? parsedGroupId : null;
+
     this.shelfLivesForm = this.fb.group<Record<string, FormControl<number | null>>>({});
     this.ingredientForm = this.fb.group({
       name: ['', [Validators.required, Validators.minLength(2)]],
@@ -73,7 +84,15 @@ export class AddIngredientPageComponent implements OnInit {
     });
 
     this.ingredientGroupService.getIngredientGroups().subscribe({
-      next: (groups) => this.ingredientGroups.set(groups),
+      next: (groups) => {
+        this.ingredientGroups.set(groups);
+        if (preselectedGroupId && !this.ingredientForm.get('ingredientGroup')?.value) {
+          const match = groups.find((group) => group.id === preselectedGroupId);
+          if (match) {
+            this.ingredientForm.patchValue({ ingredientGroup: match });
+          }
+        }
+      },
     });
 
     this.unitService.getUnits().subscribe({
@@ -119,11 +138,14 @@ export class AddIngredientPageComponent implements OnInit {
       })
       .subscribe({
         next: () => {
+          if (val.ingredientGroup) {
+            this.ingredientGroupService.invalidateCache();
+          }
           this.isSubmitting.set(false);
           this.toastService.showSuccess(
             this.transloco.translate('ingredientForm.created', { name: val.name }),
           );
-          this.router.navigate(['/inventory/ingredients']);
+          this.router.navigate([this.returnTo ?? '/inventory/ingredients']);
         },
         error: (err) => {
           this.isSubmitting.set(false);
@@ -135,6 +157,6 @@ export class AddIngredientPageComponent implements OnInit {
   }
 
   onCancel(): void {
-    this.router.navigate(['/inventory/ingredients']);
+    this.router.navigate([this.returnTo ?? '/inventory/ingredients']);
   }
 }

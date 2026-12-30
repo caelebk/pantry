@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   effect,
   inject,
   signal,
@@ -79,6 +80,9 @@ export class RecipesComponent {
   private readonly ingredientService = inject(IngredientService);
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   private readonly cdr = inject(ChangeDetectorRef);
 
   constructor() {

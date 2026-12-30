@@ -303,15 +303,15 @@ describe('IngredientsPageComponent', () => {
 
     const row = root.querySelector('tbody tr') as HTMLElement;
     const cells = Array.from(row.querySelectorAll('td'));
+    expect(cells.length).toBe(5);
     expect(cells[0].classList.contains('py-1')).toBe(true);
     expect(cells[1].classList.contains('py-1')).toBe(true);
     expect(cells[2].classList.contains('py-3')).toBe(true);
     expect(cells[3].classList.contains('py-3')).toBe(true);
     expect(cells[4].classList.contains('py-3')).toBe(true);
-    expect(cells[5].classList.contains('py-1')).toBe(true);
   });
 
-  it('renders mobile stacked cards with ingredient link, group badge, unit, stock, and 42px actions', () => {
+  it('renders mobile stacked cards with ingredient link, group badge, unit, stock, and no inline actions', () => {
     const root = fixture.nativeElement as HTMLElement;
     const tableWrapper = root.querySelector('table')?.parentElement;
     expect(tableWrapper?.classList.contains('hidden')).toBe(true);
@@ -327,6 +327,6 @@ describe('IngredientsPageComponent', () => {
     expect(card.textContent).toContain('Grams');
 
     const actionButtons = card.querySelectorAll('button.btn-icon');
-    expect(actionButtons.length).toBe(2);
+    expect(actionButtons.length).toBe(0);
   });
 });

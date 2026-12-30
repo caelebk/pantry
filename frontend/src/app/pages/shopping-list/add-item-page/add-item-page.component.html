@@ -1,10 +1,12 @@
 <div class="page-layout">
-  <header class="page-header">
+  <div class="w-full">
+    <button (click)="goBack()" type="button" class="btn-ghost -ms-3.5 mb-2">
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      <span>{{ 'nav.back' | transloco }}</span>
+    </button>
+  </div>
+  <header class="page-header w-full md:w-[50vw] max-w-full mx-auto">
     <div>
-      <button (click)="goBack()" type="button" class="btn-ghost mb-2">
-        <i class="pi pi-arrow-left" aria-hidden="true"></i>
-        <span>{{ 'nav.back' | transloco }}</span>
-      </button>
       <h1 class="type-page-title text-surface-900 dark:text-white">
         {{
           (editingId() ? 'shoppingList.form.editTitle' : 'shoppingList.form.addTitle') | transloco
@@ -13,302 +15,308 @@
     </div>
   </header>
 
-  @if (error()) {
-    <pantry-alert variant="danger">{{ error() }}</pantry-alert>
-  }
-  @if (duplicateItem(); as duplicate) {
-    <pantry-alert variant="warning">
-      <p class="font-medium">
-        {{
-          'shoppingList.form.duplicateListed'
-            | transloco
-              : { name: duplicate.name, quantity: duplicate.quantity, unit: duplicate.unit }
-        }}
-      </p>
-      <div class="flex flex-wrap gap-2 mt-3">
-        <button type="button" (click)="increaseDuplicateQuantity()" class="btn-primary">
-          {{ 'shoppingList.form.increaseExisting' | transloco }}
-        </button>
-        <button type="button" (click)="openDuplicate()" class="btn-secondary">
-          {{ 'shoppingList.form.openExisting' | transloco }}
-        </button>
-      </div>
-    </pantry-alert>
-  }
+  <div class="w-full md:w-[50vw] max-w-full mx-auto space-y-6">
+    @if (error()) {
+      <pantry-alert variant="danger">{{ error() }}</pantry-alert>
+    }
+    @if (duplicateItem(); as duplicate) {
+      <pantry-alert variant="warning">
+        <p class="font-medium">
+          {{
+            'shoppingList.form.duplicateListed'
+              | transloco
+                : { name: duplicate.name, quantity: duplicate.quantity, unit: duplicate.unit }
+          }}
+        </p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button type="button" (click)="increaseDuplicateQuantity()" class="btn-primary">
+            {{ 'shoppingList.form.increaseExisting' | transloco }}
+          </button>
+          <button type="button" (click)="openDuplicate()" class="btn-secondary">
+            {{ 'shoppingList.form.openExisting' | transloco }}
+          </button>
+        </div>
+      </pantry-alert>
+    }
 
-  <form (ngSubmit)="saveItem()" class="space-y-6">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <pantry-card padding="md" class="lg:col-span-7 min-w-0">
-        <section class="flex flex-col gap-4">
-          <pantry-form-field
-            #ingredientField
-            [label]="'shoppingList.form.ingredientSection' | transloco"
-            [hint]="'shoppingList.form.ingredientHint' | transloco"
-            forId="ingredient">
-            <p-select
-              inputId="ingredient"
-              [ariaLabelledBy]="ingredientField.labelId()"
-              [options]="ingredients()"
-              optionLabel="name"
-              [filter]="true"
-              filterBy="name"
-              [ngModel]="selectedIngredient()"
-              (ngModelChange)="selectIngredient($event)"
-              name="ingredient"
-              [placeholder]="'shoppingList.form.searchPlaceholder' | transloco"
-              styleClass="w-full"
-              appendTo="body">
-              <ng-template pTemplate="item" let-item>
-                <div class="flex flex-col py-1">
-                  <span class="font-semibold">{{ item.name }}</span>
-                  <span class="text-xs text-surface-500">
-                    {{
-                      item.ingredientGroup?.ingredientCategoryName ||
-                        item.ingredientGroup?.name ||
-                        ('shoppingList.table.uncategorized' | transloco)
-                    }}
-                    ·
-                    {{
-                      item.defaultUnit?.shortName || ('shoppingList.form.unitNotSet' | transloco)
-                    }}
-                  </span>
-                </div>
-              </ng-template>
-            </p-select>
-          </pantry-form-field>
-
-          <div class="flex justify-end">
-            <button type="button" (click)="toggleIngredientCreation()" class="btn-ghost">
-              {{
-                (isCreatingIngredient()
-                  ? 'shoppingList.form.cancel'
-                  : 'shoppingList.form.createIngredient'
-                ) | transloco
-              }}
-            </button>
-          </div>
-
-          @if (selectedIngredient(); as ingredient) {
-            <pantry-card variant="sub" padding="sm">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-sm text-surface-900 dark:text-white">{{
-                  ingredient.name
-                }}</span>
-                <pantry-badge variant="neutral" size="sm">{{
-                  'shoppingList.form.categoryBadge'
-                    | transloco
-                      : {
-                          name:
-                            ingredient.ingredientGroup?.ingredientCategoryName ||
-                            ingredient.ingredientGroup?.name ||
-                            ('shoppingList.table.uncategorized' | transloco),
-                        }
-                }}</pantry-badge>
-                <pantry-badge variant="neutral" size="sm">{{
-                  'shoppingList.form.unitBadge'
-                    | transloco
-                      : {
-                          name:
-                            ingredient.defaultUnit?.shortName ||
-                            ('shoppingList.form.notSet' | transloco),
-                        }
-                }}</pantry-badge>
-              </div>
-            </pantry-card>
-          }
-
-          @if (isCreatingIngredient()) {
-            <pantry-card variant="sub" padding="sm">
-              <div class="flex flex-col gap-3">
-                <pantry-form-field
-                  [label]="'shoppingList.form.ingredientName' | transloco"
-                  forId="new-ingredient-name">
-                  <input
-                    id="new-ingredient-name"
-                    pInputText
-                    [ngModel]="newIngredientName()"
-                    (ngModelChange)="newIngredientName.set($event)"
-                    name="newIngredientName"
-                    class="w-full" />
-                </pantry-form-field>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <pantry-form-field
-                    #groupField
-                    [label]="'shoppingList.form.ingredientGroup' | transloco"
-                    forId="new-ingredient-group">
-                    <p-select
-                      inputId="new-ingredient-group"
-                      [ariaLabelledBy]="groupField.labelId()"
-                      [options]="groups()"
-                      optionLabel="name"
-                      optionValue="id"
-                      [ngModel]="newIngredientGroupId()"
-                      (ngModelChange)="newIngredientGroupId.set($event)"
-                      name="newIngredientGroup"
-                      styleClass="w-full"
-                      appendTo="body"></p-select>
-                  </pantry-form-field>
-                  <pantry-form-field
-                    #unitField
-                    [label]="'shoppingList.form.defaultUnit' | transloco"
-                    forId="new-ingredient-unit">
-                    <p-select
-                      inputId="new-ingredient-unit"
-                      [ariaLabelledBy]="unitField.labelId()"
-                      [options]="units()"
-                      optionLabel="name"
-                      optionValue="id"
-                      [ngModel]="newIngredientUnitId()"
-                      (ngModelChange)="newIngredientUnitId.set($event)"
-                      name="newIngredientUnit"
-                      styleClass="w-full"
-                      appendTo="body"></p-select>
-                  </pantry-form-field>
-                </div>
-                <button type="button" (click)="createIngredient()" class="btn-primary">
-                  {{ 'shoppingList.form.createAndSelect' | transloco }}
-                </button>
-              </div>
-            </pantry-card>
-          }
-        </section>
-      </pantry-card>
-
-      <pantry-card padding="md" class="lg:col-span-5 min-w-0">
-        <div class="space-y-5">
-          <h2 class="type-section-title text-surface-900 dark:text-white">
-            {{ 'shoppingList.form.purchaseSectionTitle' | transloco }}
-          </h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <pantry-form-field [label]="'shoppingList.form.quantity' | transloco" forId="quantity">
-              <p-inputnumber
-                inputId="quantity"
-                [ngModel]="quantity()"
-                (ngModelChange)="quantity.set($event)"
-                name="quantity"
-                [min]="0"
-                [minFractionDigits]="0"
-                [maxFractionDigits]="3"
-                [required]="true"
-                [showButtons]="true"
-                styleClass="w-full"
-                inputStyleClass="w-full"></p-inputnumber>
-            </pantry-form-field>
-            <pantry-form-field forId="price" [label]="'shoppingList.form.price' | transloco">
-              <p-inputnumber
-                inputId="price"
-                [ngModel]="estimatedPrice()"
-                (ngModelChange)="estimatedPrice.set($event)"
-                name="estimatedPrice"
-                mode="currency"
-                currency="USD"
-                [min]="0"
-                [placeholder]="'shoppingList.form.pricePlaceholder' | transloco"
-                styleClass="w-full"
-                inputStyleClass="w-full"></p-inputnumber>
-            </pantry-form-field>
-          </div>
-
-          <!-- Store Select with Direct Create Shortcut -->
-          <div class="flex flex-col gap-3">
+    <form (ngSubmit)="saveItem()" class="space-y-6">
+      <div class="flex flex-col gap-6">
+        <pantry-card padding="md" class="w-full min-w-0">
+          <section class="w-full md:w-4/5 mx-auto flex flex-col gap-4">
             <pantry-form-field
-              #storeField
-              [label]="'shoppingList.form.store' | transloco"
-              forId="store">
+              #ingredientField
+              [label]="'shoppingList.form.ingredientSection' | transloco"
+              [hint]="'shoppingList.form.ingredientHint' | transloco"
+              forId="ingredient">
               <p-select
-                inputId="store"
-                [ariaLabelledBy]="storeField.labelId()"
-                [options]="stores()"
+                inputId="ingredient"
+                [ariaLabelledBy]="ingredientField.labelId()"
+                [options]="ingredients()"
                 optionLabel="name"
                 [filter]="true"
                 filterBy="name"
-                [showClear]="true"
-                [ngModel]="selectedStore()"
-                (ngModelChange)="onStoreSelect($event)"
-                name="store"
-                [placeholder]="'shoppingList.form.storePlaceholder' | transloco"
+                [ngModel]="selectedIngredient()"
+                (ngModelChange)="selectIngredient($event)"
+                name="ingredient"
+                [placeholder]="'shoppingList.form.searchPlaceholder' | transloco"
                 styleClass="w-full"
                 appendTo="body">
                 <ng-template pTemplate="item" let-item>
-                  <div class="flex items-center gap-2 py-0.5">
-                    <i
-                      class="pi pi-map-marker text-xs text-surface-500 dark:text-surface-400"
-                      aria-hidden="true"></i>
-                    <span class="font-medium text-sm">{{ item.name }}</span>
+                  <div class="flex flex-col py-1">
+                    <span class="font-semibold">{{ item.name }}</span>
+                    <span class="text-xs text-surface-500">
+                      {{
+                        item.ingredientGroup?.ingredientCategoryName ||
+                          item.ingredientGroup?.name ||
+                          ('shoppingList.table.uncategorized' | transloco)
+                      }}
+                      ·
+                      {{
+                        item.defaultUnit?.shortName || ('shoppingList.form.unitNotSet' | transloco)
+                      }}
+                    </span>
                   </div>
                 </ng-template>
               </p-select>
             </pantry-form-field>
 
             <div class="flex justify-end">
-              <button type="button" (click)="toggleStoreCreation()" class="btn-ghost">
+              <button type="button" (click)="toggleIngredientCreation()" class="btn-ghost">
                 {{
-                  (isCreatingStore()
-                    ? 'shoppingList.form.cancelCreateStore'
-                    : 'shoppingList.form.createStore'
+                  (isCreatingIngredient()
+                    ? 'shoppingList.form.cancel'
+                    : 'shoppingList.form.createIngredient'
                   ) | transloco
                 }}
               </button>
             </div>
 
-            @if (isCreatingStore()) {
+            @if (selectedIngredient(); as ingredient) {
               <pantry-card variant="sub" padding="sm">
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input
-                    pInputText
-                    [ngModel]="newStoreName()"
-                    (ngModelChange)="newStoreName.set($event)"
-                    name="newStoreName"
-                    (keydown.enter)="$event.preventDefault(); createStore()"
-                    [placeholder]="'shoppingList.form.newStorePlaceholder' | transloco"
-                    [attr.aria-label]="'shoppingList.form.newStorePlaceholder' | transloco"
-                    class="flex-1" />
-                  <button
-                    type="button"
-                    (click)="createStore()"
-                    [disabled]="!newStoreName().trim() || isSavingStore()"
-                    class="btn-primary whitespace-nowrap">
-                    {{
-                      isSavingStore()
-                        ? ('shoppingList.form.saving' | transloco)
-                        : ('shoppingList.form.saveStore' | transloco)
-                    }}
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-sm text-surface-900 dark:text-white">{{
+                    ingredient.name
+                  }}</span>
+                  <pantry-badge variant="neutral" size="sm">{{
+                    'shoppingList.form.categoryBadge'
+                      | transloco
+                        : {
+                            name:
+                              ingredient.ingredientGroup?.ingredientCategoryName ||
+                              ingredient.ingredientGroup?.name ||
+                              ('shoppingList.table.uncategorized' | transloco),
+                          }
+                  }}</pantry-badge>
+                  <pantry-badge variant="neutral" size="sm">{{
+                    'shoppingList.form.unitBadge'
+                      | transloco
+                        : {
+                            name:
+                              ingredient.defaultUnit?.shortName ||
+                              ('shoppingList.form.notSet' | transloco),
+                          }
+                  }}</pantry-badge>
+                </div>
+              </pantry-card>
+            }
+
+            @if (isCreatingIngredient()) {
+              <pantry-card variant="sub" padding="sm">
+                <div class="flex flex-col gap-3">
+                  <pantry-form-field
+                    [label]="'shoppingList.form.ingredientName' | transloco"
+                    forId="new-ingredient-name">
+                    <input
+                      id="new-ingredient-name"
+                      pInputText
+                      [ngModel]="newIngredientName()"
+                      (ngModelChange)="newIngredientName.set($event)"
+                      name="newIngredientName"
+                      class="w-full" />
+                  </pantry-form-field>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <pantry-form-field
+                      #groupField
+                      [label]="'shoppingList.form.ingredientGroup' | transloco"
+                      forId="new-ingredient-group">
+                      <p-select
+                        inputId="new-ingredient-group"
+                        [ariaLabelledBy]="groupField.labelId()"
+                        [options]="groups()"
+                        optionLabel="name"
+                        optionValue="id"
+                        [ngModel]="newIngredientGroupId()"
+                        (ngModelChange)="newIngredientGroupId.set($event)"
+                        name="newIngredientGroup"
+                        styleClass="w-full"
+                        appendTo="body"></p-select>
+                    </pantry-form-field>
+                    <pantry-form-field
+                      #unitField
+                      [label]="'shoppingList.form.defaultUnit' | transloco"
+                      forId="new-ingredient-unit">
+                      <p-select
+                        inputId="new-ingredient-unit"
+                        [ariaLabelledBy]="unitField.labelId()"
+                        [options]="units()"
+                        optionLabel="name"
+                        optionValue="id"
+                        [ngModel]="newIngredientUnitId()"
+                        (ngModelChange)="newIngredientUnitId.set($event)"
+                        name="newIngredientUnit"
+                        styleClass="w-full"
+                        appendTo="body"></p-select>
+                    </pantry-form-field>
+                  </div>
+                  <button type="button" (click)="createIngredient()" class="btn-primary">
+                    {{ 'shoppingList.form.createAndSelect' | transloco }}
                   </button>
                 </div>
               </pantry-card>
             }
-          </div>
-        </div>
-      </pantry-card>
-    </div>
+          </section>
+        </pantry-card>
 
-    <div
-      class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-800/80">
-      @if (editingId()) {
-        <button
-          type="button"
-          (click)="deleteItem()"
-          [disabled]="isSaving() || isDeleting()"
-          class="btn-danger mr-auto">
-          <i class="pi pi-trash text-xs" aria-hidden="true"></i>
-          <span>{{ 'shoppingList.actions.delete' | transloco }}</span>
-        </button>
-      }
-      <button type="button" (click)="goBack()" class="btn-secondary">
-        {{ 'shoppingList.form.cancel' | transloco }}
-      </button>
-      <button type="submit" [disabled]="isSaving()" class="btn-primary">
-        @if (isSaving()) {
-          <pantry-spinner [announce]="false" size="xs" color="white" />
+        <pantry-card padding="md" class="w-full min-w-0">
+          <div class="space-y-5">
+            <h2 class="type-section-title text-surface-900 dark:text-white">
+              {{ 'shoppingList.form.purchaseSectionTitle' | transloco }}
+            </h2>
+            <div class="w-full md:w-4/5 mx-auto space-y-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <pantry-form-field
+                  [label]="'shoppingList.form.quantity' | transloco"
+                  forId="quantity">
+                  <p-inputnumber
+                    inputId="quantity"
+                    [ngModel]="quantity()"
+                    (ngModelChange)="quantity.set($event)"
+                    name="quantity"
+                    [min]="0"
+                    [minFractionDigits]="0"
+                    [maxFractionDigits]="3"
+                    [required]="true"
+                    [showButtons]="true"
+                    styleClass="w-full"
+                    inputStyleClass="w-full"></p-inputnumber>
+                </pantry-form-field>
+                <pantry-form-field forId="price" [label]="'shoppingList.form.price' | transloco">
+                  <p-inputnumber
+                    inputId="price"
+                    [ngModel]="estimatedPrice()"
+                    (ngModelChange)="estimatedPrice.set($event)"
+                    name="estimatedPrice"
+                    mode="currency"
+                    currency="USD"
+                    [min]="0"
+                    [placeholder]="'shoppingList.form.pricePlaceholder' | transloco"
+                    styleClass="w-full"
+                    inputStyleClass="w-full"></p-inputnumber>
+                </pantry-form-field>
+              </div>
+
+              <!-- Store Select with Direct Create Shortcut -->
+              <div class="flex flex-col gap-3">
+                <pantry-form-field
+                  #storeField
+                  [label]="'shoppingList.form.store' | transloco"
+                  forId="store">
+                  <p-select
+                    inputId="store"
+                    [ariaLabelledBy]="storeField.labelId()"
+                    [options]="stores()"
+                    optionLabel="name"
+                    [filter]="true"
+                    filterBy="name"
+                    [showClear]="true"
+                    [ngModel]="selectedStore()"
+                    (ngModelChange)="onStoreSelect($event)"
+                    name="store"
+                    [placeholder]="'shoppingList.form.storePlaceholder' | transloco"
+                    styleClass="w-full"
+                    appendTo="body">
+                    <ng-template pTemplate="item" let-item>
+                      <div class="flex items-center gap-2 py-0.5">
+                        <i
+                          class="pi pi-map-marker text-xs text-surface-500 dark:text-surface-400"
+                          aria-hidden="true"></i>
+                        <span class="font-medium text-sm">{{ item.name }}</span>
+                      </div>
+                    </ng-template>
+                  </p-select>
+                </pantry-form-field>
+
+                <div class="flex justify-end">
+                  <button type="button" (click)="toggleStoreCreation()" class="btn-ghost">
+                    {{
+                      (isCreatingStore()
+                        ? 'shoppingList.form.cancelCreateStore'
+                        : 'shoppingList.form.createStore'
+                      ) | transloco
+                    }}
+                  </button>
+                </div>
+
+                @if (isCreatingStore()) {
+                  <pantry-card variant="sub" padding="sm">
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input
+                        pInputText
+                        [ngModel]="newStoreName()"
+                        (ngModelChange)="newStoreName.set($event)"
+                        name="newStoreName"
+                        (keydown.enter)="$event.preventDefault(); createStore()"
+                        [placeholder]="'shoppingList.form.newStorePlaceholder' | transloco"
+                        [attr.aria-label]="'shoppingList.form.newStorePlaceholder' | transloco"
+                        class="flex-1" />
+                      <button
+                        type="button"
+                        (click)="createStore()"
+                        [disabled]="!newStoreName().trim() || isSavingStore()"
+                        class="btn-primary whitespace-nowrap">
+                        {{
+                          isSavingStore()
+                            ? ('shoppingList.form.saving' | transloco)
+                            : ('shoppingList.form.saveStore' | transloco)
+                        }}
+                      </button>
+                    </div>
+                  </pantry-card>
+                }
+              </div>
+            </div>
+          </div>
+        </pantry-card>
+      </div>
+
+      <div
+        class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/80 dark:border-surface-800/80">
+        @if (editingId()) {
+          <button
+            type="button"
+            (click)="deleteItem()"
+            [disabled]="isSaving() || isDeleting()"
+            class="btn-danger mr-auto">
+            <i class="pi pi-trash text-xs" aria-hidden="true"></i>
+            <span>{{ 'shoppingList.actions.delete' | transloco }}</span>
+          </button>
         }
-        {{
-          isSaving()
-            ? ('shoppingList.form.saving' | transloco)
-            : editingId()
-              ? ('shoppingList.form.save' | transloco)
-              : ('shoppingList.form.add' | transloco)
-        }}
-      </button>
-    </div>
-  </form>
+        <button type="button" (click)="goBack()" class="btn-secondary">
+          {{ 'shoppingList.form.cancel' | transloco }}
+        </button>
+        <button type="submit" [disabled]="isSaving()" class="btn-primary">
+          @if (isSaving()) {
+            <pantry-spinner [announce]="false" size="xs" color="white" />
+          }
+          {{
+            isSaving()
+              ? ('shoppingList.form.saving' | transloco)
+              : editingId()
+                ? ('shoppingList.form.save' | transloco)
+                : ('shoppingList.form.add' | transloco)
+          }}
+        </button>
+      </div>
+    </form>
+  </div>
 </div>

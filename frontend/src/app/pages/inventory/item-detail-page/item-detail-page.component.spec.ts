@@ -173,10 +173,22 @@ describe('ItemDetailPageComponent', () => {
       expect(root.textContent).toContain('alice');
       expect(root.querySelector('[role="progressbar"]')).not.toBeNull();
 
-      const editLink = root.querySelector('a.btn-primary') as HTMLAnchorElement | null;
+      const editLink = root.querySelector(
+        'header a[aria-label="Edit ingredient item"]',
+      ) as HTMLAnchorElement | null;
       expect(editLink?.getAttribute('href')).toBe(
         '/inventory/items/item-1/edit?returnTo=%2Finventory%2Fitems%2Fitem-1',
       );
+      expect(editLink?.textContent?.trim()).toBe('');
+      expect(editLink?.className).toContain('btn-icon');
+      expect(editLink?.className).toContain('!border-transparent');
+
+      const headerDeleteBtn = root.querySelector(
+        'header button[aria-label="Delete"]',
+      ) as HTMLButtonElement | null;
+      expect(headerDeleteBtn?.textContent?.trim()).toBe('');
+      expect(headerDeleteBtn?.className).toContain('btn-icon');
+      expect(headerDeleteBtn?.className).toContain('!border-transparent');
       expect(root.querySelector('a[href="/inventory/ingredients/ing-1"]')).not.toBeNull();
       expect(root.querySelector('a[href="/inventory/items?locationId=3"]')).not.toBeNull();
     } finally {
@@ -233,10 +245,13 @@ describe('ItemDetailPageComponent', () => {
 
   it('opens a pre-filled shopping list dialog instead of adding directly and submits edited details', () => {
     fixture.detectChanges();
-    const headerAddBtn = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.page-header button.btn-secondary'),
-    ).find((btn) => btn.textContent?.includes('Add to shopping list')) as HTMLButtonElement | null;
+    const headerAddBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '.page-header button[aria-label="Add to shopping list"]',
+    ) as HTMLButtonElement | null;
     expect(headerAddBtn).not.toBeNull();
+    expect(headerAddBtn?.textContent?.trim()).toBe('');
+    expect(headerAddBtn?.className).toContain('btn-icon');
+    expect(headerAddBtn?.className).toContain('!border-transparent');
 
     headerAddBtn!.click();
     fixture.detectChanges();

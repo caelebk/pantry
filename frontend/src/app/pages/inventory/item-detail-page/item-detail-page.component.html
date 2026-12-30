@@ -83,39 +83,49 @@
             <a
               [routerLink]="['/inventory/items', current.id, 'edit']"
               [queryParams]="returnParams()"
-              class="btn-primary">
+              class="btn-icon shrink-0 !border-transparent"
+              [attr.aria-label]="t('itemDetail.editItem')"
+              [attr.title]="t('itemDetail.editItem')">
               <i class="pi pi-pencil" aria-hidden="true"></i>
-              <span>{{ t('itemDetail.editItem') }}</span>
             </a>
             <button
               type="button"
-              class="btn-secondary"
+              class="btn-icon shrink-0 !border-transparent"
               [disabled]="addedToShoppingList() || isDeleting()"
+              [attr.aria-label]="
+                t(
+                  addedToShoppingList()
+                    ? 'itemDetail.onShoppingList'
+                    : 'itemDetail.addToShoppingList'
+                )
+              "
+              [attr.title]="
+                t(
+                  addedToShoppingList()
+                    ? 'itemDetail.onShoppingList'
+                    : 'itemDetail.addToShoppingList'
+                )
+              "
               (click)="openShoppingListDialog()">
               @if (addedToShoppingList()) {
                 <i class="pi pi-check" aria-hidden="true"></i>
               } @else {
                 <i class="pi pi-shopping-cart" aria-hidden="true"></i>
               }
-              <span>{{
-                t(
-                  addedToShoppingList()
-                    ? 'itemDetail.onShoppingList'
-                    : 'itemDetail.addToShoppingList'
-                )
-              }}</span>
             </button>
             <button
               type="button"
-              class="btn-danger"
+              class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
               [disabled]="isDeleting()"
+              [attr.aria-busy]="isDeleting()"
+              [attr.aria-label]="t('shoppingList.actions.delete')"
+              [attr.title]="t('shoppingList.actions.delete')"
               (click)="deleteItem()">
               @if (isDeleting()) {
-                <pantry-spinner [announce]="false" size="xs" color="surface" />
+                <pantry-spinner [announce]="false" size="sm" />
               } @else {
                 <i class="pi pi-trash" aria-hidden="true"></i>
               }
-              <span>{{ t('shoppingList.actions.delete') }}</span>
             </button>
           </div>
         </header>

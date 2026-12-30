@@ -26,6 +26,7 @@ describe('MealPlannerComponent', () => {
     isLoading: () => boolean;
     missingByMealId: () => Map<string, { ingredientId: string; name: string }[]> | null;
     missingFor: (meal: PlannedMeal) => string[] | null;
+    getRecipeById: (id: string) => undefined;
     loadStock: ReturnType<typeof vi.fn>;
     loadMealsFromBackend: ReturnType<typeof vi.fn>;
     addMealPlan: ReturnType<typeof vi.fn>;
@@ -87,6 +88,7 @@ describe('MealPlannerComponent', () => {
       isLoading: () => false,
       missingByMealId: () => stock,
       missingFor: (meal: PlannedMeal) => stock?.get(meal.id)?.map((m) => m.name) ?? null,
+      getRecipeById: () => undefined,
       loadStock: vi.fn(),
       loadMealsFromBackend: vi.fn(),
       addMealPlan: vi.fn(),
@@ -319,7 +321,7 @@ describe('MealPlannerComponent', () => {
       expect(fixture.componentInstance.cookingMeal()?.id).toBe('mp-1');
       expect(
         (mockRecipeService as { previewCook: ReturnType<typeof vi.fn> }).previewCook,
-      ).toHaveBeenCalledWith('rec-1', 1);
+      ).toHaveBeenCalledWith('rec-1', 2);
 
       mockMealPlannerService.loadStock.mockClear();
       mockMealPlannerService.loadMealsFromBackend.mockClear();

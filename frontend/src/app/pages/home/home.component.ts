@@ -14,7 +14,13 @@ import { UnitService } from '@services/inventory/unit.service';
 import { RecipeService } from '@services/recipe.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
-import { AlertComponent, ConfirmDialogService, EmptyStateComponent, SkeletonComponent } from '@ui';
+import {
+  AlertComponent,
+  CardSurfaceDirective,
+  ConfirmDialogService,
+  EmptyStateComponent,
+  SkeletonComponent,
+} from '@ui';
 import { isExpired, isExpiringSoon } from '@utility/itemUtility/ItemUtility';
 import { CookableRecipesContainerComponent } from './home-components/cookable-recipes-container/cookable-recipes-container.component';
 import { ItemsContainerComponent } from './home-components/items-container/items-container.component';
@@ -35,6 +41,7 @@ import { AuthService } from '../../core/services/auth.service';
     SkeletonComponent,
     EmptyStateComponent,
     AlertComponent,
+    CardSurfaceDirective,
     ItemsContainerComponent,
     LocationOverviewContainerComponent,
     CookableRecipesContainerComponent,

@@ -587,10 +587,6 @@ body {
   font-weight: 700 !important;
 }
 
-.p-dialog .p-dialog-header {
-  font-family: var(--font-sans) !important;
-}
-
 /* Global Form Control Base Rules (Text Inputs, Textarea, Selects, Datepickers, Number Inputs) */
 .p-inputtext,
 input[pInputText],
@@ -622,8 +618,8 @@ textarea[pTextarea],
 :where(.dark, .dark *) .p-multiselect,
 :where(.dark, .dark *) .p-inputnumber-input,
 :where(.dark, .dark *) .p-datepicker-input {
-  background-color: rgba(28, 25, 23, 0.55) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background-color: var(--color-surface-800) !important;
+  border: 1px solid var(--color-surface-700) !important;
   color: #ffffff !important;
 }
 
@@ -648,7 +644,7 @@ pantry-form-field
     .p-datepicker
   ),
 :is(.p-select, .p-multiselect):where(
-  :not([data-select-variant='filter']):not(.pantry-filter-select)
+  :not([data-select-variant='filter']):not(.pantry-filter-select):not(.assistant-model-select)
 ) {
   background-color: var(--pantry-form-control-background, var(--color-surface-100)) !important;
   border-color: var(--pantry-form-control-border, var(--color-surface-200)) !important;
@@ -656,10 +652,10 @@ pantry-form-field
 
 :where(.dark, .dark *)
   :is(.p-select, .p-multiselect):where(
-    :not([data-select-variant='filter']):not(.pantry-filter-select)
+    :not([data-select-variant='filter']):not(.pantry-filter-select):not(.assistant-model-select)
   ) {
-  background-color: var(--pantry-form-control-background, rgba(28, 25, 23, 0.55)) !important;
-  border-color: var(--pantry-form-control-border, rgba(255, 255, 255, 0.14)) !important;
+  background-color: var(--pantry-form-control-background, var(--color-surface-800)) !important;
+  border-color: var(--pantry-form-control-border, var(--color-surface-700)) !important;
 }
 
 /* Explicit filter variants retain the segmented pill bar surface. */
@@ -789,7 +785,7 @@ textarea::placeholder {
 
 /* Form values and placeholders follow text input colors and weights. */
 :is(.p-select, .p-multiselect):where(
-  :not([data-select-variant='filter']):not(.pantry-filter-select)
+  :not([data-select-variant='filter']):not(.pantry-filter-select):not(.assistant-model-select)
 ) {
   .p-select-label,
   .p-multiselect-label,
@@ -873,6 +869,145 @@ textarea::placeholder {
   }
 }
 
+/* Minimal inline model selector inside the Assistant composer (pure text + chevron, no button chrome). */
+.assistant-model-select.p-select {
+  width: fit-content;
+  max-width: 100%;
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+  padding-left: 0.25rem !important;
+  padding-right: 0.25rem !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  border-radius: 0.375rem !important;
+  box-shadow: none !important;
+  outline: none !important;
+  gap: 0.25rem;
+  transition: color 150ms ease;
+
+  &:hover,
+  &.p-focus,
+  &.p-overlay-open {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+
+    .p-select-label,
+    .p-select-dropdown {
+      color: var(--color-surface-900) !important;
+    }
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--color-surface-300) !important;
+    outline-offset: 2px;
+  }
+
+  .p-select-label {
+    padding: 0 !important;
+    font-size: 0.75rem !important;
+    font-weight: 400 !important;
+    line-height: 1.4 !important;
+    color: var(--color-surface-500) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .p-select-dropdown {
+    width: 1rem;
+    flex: 0 0 1rem;
+    padding: 0 !important;
+    color: var(--color-surface-500) !important;
+  }
+
+  .p-select-dropdown-icon {
+    width: 0.6875rem;
+    height: 0.6875rem;
+    transition: transform var(--motion-duration-control) var(--motion-ease-nav);
+  }
+
+  &.p-select-open .p-select-dropdown-icon,
+  &.p-overlay-open .p-select-dropdown-icon,
+  &:has([aria-expanded='true']) .p-select-dropdown-icon {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .p-select-dropdown-icon {
+      transition: none;
+    }
+  }
+}
+
+:where(.dark, .dark *) .assistant-model-select.p-select {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+
+  &:hover,
+  &.p-focus,
+  &.p-overlay-open {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+
+    .p-select-label,
+    .p-select-dropdown {
+      color: var(--color-surface-100) !important;
+    }
+  }
+
+  &:focus-visible {
+    outline-color: var(--color-surface-600) !important;
+  }
+
+  .p-select-label,
+  .p-select-dropdown {
+    color: var(--color-surface-400) !important;
+  }
+}
+
+.assistant-model-select-overlay.p-select-overlay {
+  border-radius: 0.625rem !important;
+  padding: 0.25rem !important;
+
+  .p-select-option {
+    padding: 0.375rem 0.625rem !important;
+    border-radius: 0.375rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 400 !important;
+    color: var(--color-surface-700) !important;
+
+    &.p-select-option-selected {
+      background-color: var(--color-surface-100) !important;
+      color: var(--color-surface-900) !important;
+      font-weight: 500 !important;
+    }
+
+    &.p-focus:not(.p-select-option-selected) {
+      background-color: var(--color-surface-100) !important;
+    }
+  }
+}
+
+:where(.dark, .dark *) .assistant-model-select-overlay.p-select-overlay {
+  .p-select-option {
+    color: var(--color-surface-300) !important;
+
+    &.p-select-option-selected {
+      background-color: rgba(255, 255, 255, 0.08) !important;
+      color: var(--color-surface-100) !important;
+    }
+
+    &.p-focus:not(.p-select-option-selected) {
+      background-color: rgba(255, 255, 255, 0.06) !important;
+    }
+  }
+}
+
 /* PrimeNG InputNumber Host Element & Inner Wrapper */
 p-inputnumber {
   display: inline-flex !important;
@@ -899,8 +1034,8 @@ p-inputnumber {
 }
 
 :where(.dark, .dark *) .p-inputnumber-horizontal {
-  background-color: rgba(28, 25, 23, 0.55) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background-color: var(--color-surface-800) !important;
+  border: 1px solid var(--color-surface-700) !important;
 }
 
 .p-inputnumber-horizontal:hover {
@@ -1020,8 +1155,8 @@ p-inputnumber {
 }
 
 :where(.dark, .dark *) .p-datepicker {
-  background-color: rgba(28, 25, 23, 0.55) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background-color: var(--color-surface-800) !important;
+  border: 1px solid var(--color-surface-700) !important;
 }
 
 .p-datepicker:hover {
@@ -1121,9 +1256,184 @@ p-inputnumber {
     opacity var(--motion-duration-control) ease;
 }
 
+/* ── Pantry Modal / Dialog System (DESIGN.md → Dialogs) ──────── */
+.p-dialog-mask.p-overlay-mask {
+  background-color: rgba(var(--color-surface-900-rgb), 0.45) !important;
+}
+
+:where(.dark, .dark *) .p-dialog-mask.p-overlay-mask {
+  background-color: rgba(0, 0, 0, 0.62) !important;
+}
+
 .p-dialog {
+  background: #ffffff !important;
+  border: 1px solid rgba(var(--color-surface-200-rgb), 0.9) !important;
+  border-radius: 1rem !important;
+  box-shadow:
+    0 20px 40px -12px rgba(var(--color-surface-900-rgb), 0.16),
+    0 8px 16px -6px rgba(var(--color-surface-900-rgb), 0.08) !important;
+  color: var(--color-surface-900) !important;
+  font-family: var(--font-sans) !important;
+  overflow: hidden;
   transform-origin: center center;
   animation: pantryOverlayIn var(--motion-duration-control) var(--motion-ease-enter);
+}
+
+:where(.dark, .dark *) .p-dialog {
+  background: var(--color-surface-800) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 20px 40px -12px rgba(0, 0, 0, 0.55),
+    0 8px 16px -6px rgba(0, 0, 0, 0.4) !important;
+  color: var(--color-surface-100) !important;
+}
+
+.p-dialog .p-dialog-header {
+  font-family: var(--font-sans) !important;
+  background: transparent !important;
+  padding: 1.25rem 1.5rem 1rem 1.5rem !important;
+  gap: 0.75rem !important;
+  border-bottom: 1px solid rgba(var(--color-surface-200-rgb), 0.75) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .p-dialog-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.p-dialog .p-dialog-title {
+  font-family: var(--font-sans) !important;
+  font-size: 1.125rem !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--color-surface-900) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .p-dialog-title {
+  color: #ffffff !important;
+}
+
+.p-dialog .p-dialog-close-button,
+.p-dialog .p-dialog-maximize-button {
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  min-width: 2.25rem !important;
+  min-height: 2.25rem !important;
+  border-radius: 0.75rem !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--color-surface-500) !important;
+  transition:
+    background-color var(--motion-duration-control) ease,
+    color var(--motion-duration-control) ease,
+    border-color var(--motion-duration-control) ease !important;
+}
+
+.p-dialog .p-dialog-close-button:hover,
+.p-dialog .p-dialog-maximize-button:hover {
+  background-color: var(--color-surface-100) !important;
+  color: var(--color-surface-900) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .p-dialog-close-button,
+:where(.dark, .dark *) .p-dialog .p-dialog-maximize-button {
+  color: var(--color-surface-400) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .p-dialog-close-button:hover,
+:where(.dark, .dark *) .p-dialog .p-dialog-maximize-button:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.p-dialog .p-dialog-close-button:focus-visible,
+.p-dialog .p-dialog-maximize-button:focus-visible {
+  outline: none !important;
+  border-color: var(--color-primary-500) !important;
+  box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.35) !important;
+}
+
+@media (max-width: 639.98px), (pointer: coarse) {
+  .p-dialog .p-dialog-close-button,
+  .p-dialog .p-dialog-maximize-button {
+    width: 2.625rem !important;
+    height: 2.625rem !important;
+    min-width: 2.625rem !important;
+    min-height: 2.625rem !important;
+  }
+}
+
+.p-dialog .p-dialog-content {
+  background: transparent !important;
+  padding: 1.25rem 1.5rem 1.5rem 1.5rem !important;
+  color: var(--color-surface-700) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .p-dialog-content {
+  color: var(--color-surface-200) !important;
+}
+
+.p-dialog:has(.p-dialog-footer) .p-dialog-content {
+  padding-bottom: 1.25rem !important;
+}
+
+.p-dialog .p-dialog-footer {
+  background: transparent !important;
+  padding: 1rem 1.5rem 1.25rem 1.5rem !important;
+  gap: 0.75rem !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  border-top: 1px solid rgba(var(--color-surface-200-rgb), 0.75) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .p-dialog-footer {
+  border-top-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Harmonize controls & info alerts sitting on the elevated dialog surface */
+.p-dialog pantry-form-field {
+  --pantry-form-control-background: var(--color-surface-50);
+}
+
+:where(.dark, .dark *) .p-dialog pantry-form-field {
+  --pantry-form-control-background: color-mix(in srgb, var(--color-surface-900) 80%, transparent);
+}
+
+:where(.dark, .dark *)
+  .p-dialog
+  :is(
+    .p-inputtext,
+    input[pInputText],
+    textarea[pTextarea],
+    .p-select,
+    .p-multiselect,
+    .p-inputnumber-input,
+    .p-datepicker-input
+  ) {
+  background-color: color-mix(in srgb, var(--color-surface-900) 80%, transparent) !important;
+}
+
+:where(.dark, .dark *) .p-dialog .btn-secondary {
+  border-color: rgba(255, 255, 255, 0.14);
+
+  &:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+}
+
+:where(.dark, .dark *) .p-dialog .btn-ghost:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Keep info alerts visibly recessed and opaque inside dark elevated cards & dialogs */
+:where(.dark, .dark *)
+  :is(.p-dialog, .glass-card)
+  pantry-alert
+  .pantry-alert-surface.bg-surface-100 {
+  background-color: color-mix(in srgb, var(--color-surface-900) 48%, var(--color-surface-800));
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .p-select-overlay,
@@ -1846,6 +2156,10 @@ p-inputnumber {
   }
   &:active:not(:disabled) {
     transform: scale(0.97);
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 }
 

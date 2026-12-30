@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   EventEmitter,
+  inject,
   input,
   Output,
 } from '@angular/core';
@@ -12,6 +13,7 @@ import { TranslocoModule } from '@jsverse/transloco';
 import { Item, ItemTimeStatus } from '@models/items.model';
 import { BadgeComponent, CardSurfaceDirective, EmptyStateComponent } from '@ui';
 import { getItemTimeStatus, sortItemsByExpirationDate } from '@utility/itemUtility/ItemUtility';
+import { AuthService } from '../../../../core/services/auth.service';
 
 @Component({
   selector: 'pantry-items-container',
@@ -31,10 +33,15 @@ import { getItemTimeStatus, sortItemsByExpirationDate } from '@utility/itemUtili
 })
 export class ItemsContainerComponent {
   readonly maxVisibleItems = 4;
+  private readonly authService = inject(AuthService, { optional: true });
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
 
   items = input.required<Item[]>();
   titleKey = input.required<string>();
   footerMessageKey = input.required<string>();
+  embedded = input<boolean>(false);
 
   @Output() removeItem = new EventEmitter<Item>();
 

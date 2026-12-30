@@ -42,7 +42,7 @@ export class ConfirmFocusDirective {
       <ng-template #headless let-message let-onAccept="onAccept" let-onReject="onReject">
         @if (message) {
           <div
-            class="glass-card rounded-2xl p-6 max-w-md"
+            class="bg-white dark:bg-surface-800 border border-surface-200/90 dark:border-white/10 shadow-xl rounded-2xl p-6 max-w-md"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="pantry-confirm-title"

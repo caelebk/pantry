@@ -112,6 +112,10 @@ export class RecipeService {
       .pipe(mapResponseData<CookPreviewResponseDTO>());
   }
 
+  clearAvailableRecipesCache(): void {
+    this.availableRecipesCache$ = undefined;
+  }
+
   cookRecipe(recipeId: string, payload: CookRecipeRequestDTO): Observable<CookRecipeResponseDTO> {
     return this.http
       .post<ApiResponse<CookRecipeResponseDTO>>(`${this.apiUrl}/${recipeId}/cook`, payload)

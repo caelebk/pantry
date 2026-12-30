@@ -1,3 +1,4 @@
+import { animate, style, transition, trigger } from '@angular/animations';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -12,6 +13,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { AlertComponent, BadgeComponent, EmptyStateComponent, SpinnerComponent } from '@ui';
+import { backdropFade } from '@utility/animationUtility/animations';
 import { SelectModule } from 'primeng/select';
 import { AuthService } from '../../core/services/auth.service';
 import { AiConversationDTO, AiPendingToolCallDTO } from '../../models/ai.model';
@@ -45,6 +47,27 @@ export type { ChatTurnView, ToolActivityPill };
   templateUrl: './assistant.component.html',
   styleUrl: './assistant.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  animations: [
+    backdropFade,
+    trigger('historyDrawerMotion', [
+      transition(':enter', [
+        style({ transform: 'translateX(100%)', opacity: 0.85 }),
+        animate(
+          '240ms cubic-bezier(0.22, 1, 0.36, 1)',
+          style({ transform: 'translateX(0)', opacity: 1 }),
+        ),
+      ]),
+      transition(':leave', [
+        animate(
+          '180ms cubic-bezier(0.4, 0, 1, 1)',
+          style({ transform: 'translateX(100%)', opacity: 0.85 }),
+        ),
+      ]),
+    ]),
+  ],
+  host: {
+    '(document:keydown.escape)': 'onEscape()',
+  },
 })
 export class AssistantComponent {
   private readonly aiService = inject(AiAssistantService);
@@ -52,6 +75,8 @@ export class AssistantComponent {
   private readonly transloco = inject(TranslocoService);
 
   private readonly messageScroll = viewChild<ElementRef<HTMLElement>>('messageScroll');
+  private readonly composerTextarea =
+    viewChild<ElementRef<HTMLTextAreaElement>>('composerTextarea');
 
   // Bound directly to the root-scoped singleton so active streams survive route navigation
   readonly providers = this.aiService.providers;
@@ -68,7 +93,8 @@ export class AssistantComponent {
 
   readonly showProviderDialog = signal(false);
   readonly showMcpDialog = signal(false);
-  readonly mobileHistoryOpen = signal(false);
+  readonly historyOpen = signal(false);
+  readonly showExamples = signal(true);
 
   readonly isKitchenOwner = computed(() => {
     const role = this.authService.activeKitchen()?.role;
@@ -89,11 +115,33 @@ export class AssistantComponent {
     })),
   );
 
-  readonly quickPromptKeys = [
-    'assistant.promptExpiring',
-    'assistant.promptCookable',
-    'assistant.promptPlanWeek',
-    'assistant.promptShopping',
+  readonly activeConversationTitle = computed(() => {
+    const activeId = this.activeConversationId();
+    if (!activeId) return null;
+    return this.conversations().find((c) => c.id === activeId)?.title ?? null;
+  });
+
+  readonly quickPrompts = [
+    {
+      icon: 'pi pi-clock',
+      titleKey: 'assistant.promptExpiringTitle',
+      promptKey: 'assistant.promptExpiring',
+    },
+    {
+      icon: 'pi pi-book',
+      titleKey: 'assistant.promptCookableTitle',
+      promptKey: 'assistant.promptCookable',
+    },
+    {
+      icon: 'pi pi-calendar',
+      titleKey: 'assistant.promptPlanWeekTitle',
+      promptKey: 'assistant.promptPlanWeek',
+    },
+    {
+      icon: 'pi pi-shopping-cart',
+      titleKey: 'assistant.promptShoppingTitle',
+      promptKey: 'assistant.promptShopping',
+    },
   ];
 
   constructor() {
@@ -112,6 +160,16 @@ export class AssistantComponent {
       this.pendingApprovals();
       this.scrollToBottom();
     });
+
+    effect(() => {
+      // Reset auto-expanded height when the draft is cleared after sending
+      if (!this.draftMessage()) {
+        const el = this.composerTextarea()?.nativeElement;
+        if (el) {
+          el.style.height = 'auto';
+        }
+      }
+    });
   }
 
   reloadProviders(): void {
@@ -120,12 +178,18 @@ export class AssistantComponent {
 
   startNewChat(): void {
     this.aiService.startNewChat();
-    this.mobileHistoryOpen.set(false);
+    this.historyOpen.set(false);
   }
 
   selectConversation(conv: AiConversationDTO): void {
-    this.mobileHistoryOpen.set(false);
+    this.historyOpen.set(false);
     this.aiService.selectConversation(conv);
+  }
+
+  onEscape(): void {
+    if (this.historyOpen()) {
+      this.historyOpen.set(false);
+    }
   }
 
   deleteConversation(event: Event, conv: AiConversationDTO): void {
@@ -142,6 +206,13 @@ export class AssistantComponent {
       event.preventDefault();
       void this.sendMessage();
     }
+  }
+
+  autoResizeTextarea(event: Event): void {
+    const el = event.target as HTMLTextAreaElement | null;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
   }
 
   stopStreaming(): void {

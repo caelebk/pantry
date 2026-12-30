@@ -167,7 +167,7 @@ import { ToastService } from '../../../services/toast.service';
           }
         </section>
 
-        <!-- Copy-Paste MCP / Hermes Config -->
+        <!-- Copy-Paste MCP Config -->
         <section class="pt-4 border-t border-surface-200 dark:border-surface-800 space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h3 class="type-label text-surface-700 dark:text-surface-300">
@@ -216,7 +216,7 @@ export class McpTokensDialogComponent {
   readonly configTab = signal<'http' | 'stdio'>('http');
 
   readonly form = this.fb.nonNullable.group({
-    name: ['Hermes Agent', [Validators.required, Validators.minLength(2)]],
+    name: ['', [Validators.required, Validators.minLength(2)]],
     scope: ['read_write' as ApiTokenScope, Validators.required],
   });
 

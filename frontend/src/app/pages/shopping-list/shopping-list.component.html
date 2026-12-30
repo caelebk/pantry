@@ -9,43 +9,45 @@
       </h1>
     </div>
 
-    <div class="page-header__actions">
-      <div class="hidden md:flex items-center gap-3">
-        <button type="button" (click)="goToStoreManagement()" class="btn-secondary">
-          <i class="pi pi-map-marker text-sm" aria-hidden="true"></i>
-          <span>{{ 'shoppingList.actions.manageStores' | transloco }}</span>
-        </button>
+    @if (canEdit()) {
+      <div class="page-header__actions">
+        <div class="hidden md:flex items-center gap-3">
+          <button type="button" (click)="goToStoreManagement()" class="btn-secondary">
+            <i class="pi pi-map-marker text-sm" aria-hidden="true"></i>
+            <span>{{ 'shoppingList.actions.manageStores' | transloco }}</span>
+          </button>
 
-        <button type="button" (click)="autoFillFromMealPlanner()" class="btn-secondary">
-          <i class="pi pi-sync text-sm" aria-hidden="true"></i>
-          <span>{{ 'shoppingList.actions.syncMealPlan' | transloco }}</span>
+          <button type="button" (click)="autoFillFromMealPlanner()" class="btn-secondary">
+            <i class="pi pi-sync text-sm" aria-hidden="true"></i>
+            <span>{{ 'shoppingList.actions.syncMealPlan' | transloco }}</span>
+          </button>
+        </div>
+
+        <div class="md:hidden">
+          <button
+            type="button"
+            class="btn-icon"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="menuOpen()"
+            [attr.aria-label]="'shoppingList.actions.more' | transloco"
+            (click)="moreMenu.toggle($event)">
+            <i class="pi pi-ellipsis-h text-sm" aria-hidden="true"></i>
+          </button>
+        </div>
+        <p-menu
+          #moreMenu
+          [model]="moreActions()"
+          [popup]="true"
+          appendTo="body"
+          (onShow)="menuOpen.set(true)"
+          (onHide)="menuOpen.set(false)" />
+
+        <button type="button" (click)="goToAddItemPage()" class="btn-primary">
+          <i class="pi pi-plus text-sm" aria-hidden="true"></i>
+          <span>{{ 'shoppingList.actions.addItem' | transloco }}</span>
         </button>
       </div>
-
-      <div class="md:hidden">
-        <button
-          type="button"
-          class="btn-icon"
-          aria-haspopup="menu"
-          [attr.aria-expanded]="menuOpen()"
-          [attr.aria-label]="'shoppingList.actions.more' | transloco"
-          (click)="moreMenu.toggle($event)">
-          <i class="pi pi-ellipsis-h text-sm" aria-hidden="true"></i>
-        </button>
-      </div>
-      <p-menu
-        #moreMenu
-        [model]="moreActions()"
-        [popup]="true"
-        appendTo="body"
-        (onShow)="menuOpen.set(true)"
-        (onHide)="menuOpen.set(false)" />
-
-      <button type="button" (click)="goToAddItemPage()" class="btn-primary">
-        <i class="pi pi-plus text-sm" aria-hidden="true"></i>
-        <span>{{ 'shoppingList.actions.addItem' | transloco }}</span>
-      </button>
-    </div>
+    }
   </header>
 
   @if (
@@ -96,32 +98,34 @@
       </div>
     </div>
   } @else if (shoppingListService.items().length === 0) {
-    <form
-      data-testid="shopping-quick-add"
-      (ngSubmit)="submitQuickAdd()"
-      class="flex items-center gap-2">
-      <input
-        type="text"
-        pInputText
-        data-testid="shopping-quick-add-input"
-        name="quickAddName"
-        [ngModel]="quickAddName()"
-        (ngModelChange)="quickAddName.set($event)"
-        [placeholder]="'shoppingList.actions.quickAddPlaceholder' | transloco"
-        [attr.aria-label]="'shoppingList.actions.quickAddAria' | transloco"
-        class="flex-1 min-w-0" />
-      <button type="submit" [disabled]="!quickAddName().trim()" class="btn-primary shrink-0">
-        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
-        <span>{{ 'shoppingList.actions.quickAddSubmit' | transloco }}</span>
-      </button>
-    </form>
+    @if (canEdit()) {
+      <form
+        data-testid="shopping-quick-add"
+        (ngSubmit)="submitQuickAdd()"
+        class="flex items-center gap-2">
+        <input
+          type="text"
+          pInputText
+          data-testid="shopping-quick-add-input"
+          name="quickAddName"
+          [ngModel]="quickAddName()"
+          (ngModelChange)="quickAddName.set($event)"
+          [placeholder]="'shoppingList.actions.quickAddPlaceholder' | transloco"
+          [attr.aria-label]="'shoppingList.actions.quickAddAria' | transloco"
+          class="flex-1 min-w-0" />
+        <button type="submit" [disabled]="!quickAddName().trim()" class="btn-primary shrink-0">
+          <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+          <span>{{ 'shoppingList.actions.quickAddSubmit' | transloco }}</span>
+        </button>
+      </form>
+    }
 
     <pantry-empty-state
       class="block w-full"
       icon="pi pi-shopping-bag"
       [title]="'shoppingList.empty.title' | transloco"
       [description]="'shoppingList.empty.description' | transloco"
-      [actionText]="'shoppingList.actions.addItem' | transloco"
+      [actionText]="canEdit() ? ('shoppingList.actions.addItem' | transloco) : ''"
       actionIcon="pi pi-plus text-sm"
       (actionClick)="goToAddItemPage()" />
   } @else {
@@ -156,15 +160,19 @@
           optionValue="value"
           [ngModel]="storeFilter()"
           (ngModelChange)="storeFilter.set($event)"
+          [showClear]="storeFilter() !== allStores"
+          (onClear)="storeFilter.set(allStores)"
           styleClass="w-full sm:w-56"
           appendTo="body">
           <ng-template pTemplate="selectedItem" let-selected>
             @if (selected) {
-              <div class="flex items-center gap-2 min-w-0">
-                <i
-                  class="pi pi-map-marker text-xs text-surface-500 dark:text-surface-400 shrink-0"
-                  aria-hidden="true"></i>
-                <span class="truncate">{{ selected.label }}</span>
+              <div class="flex items-center gap-1.5 text-sm font-medium min-w-0">
+                <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                  >{{ 'shoppingList.store.filterLabel' | transloco }}:</span
+                >
+                <span class="truncate text-surface-900 dark:text-white">{{
+                  selected.value === allStores ? ('common.all' | transloco) : selected.label
+                }}</span>
               </div>
             }
           </ng-template>
@@ -423,6 +431,7 @@
       <p-checkbox
         [class.checkbox-in-cart]="inCart"
         [binary]="true"
+        [disabled]="!canEdit()"
         [ngModel]="item.checked"
         (onChange)="toggleItem(item.id)"
         [ariaLabel]="
@@ -460,7 +469,7 @@
       </span>
     </a>
 
-    @if (!inCart) {
+    @if (!inCart && canEdit()) {
       <div class="flex items-center gap-0.5 shrink-0">
         <button
           type="button"

@@ -1,8 +1,20 @@
-.assistant-shell {
-  min-height: clamp(460px, 68dvh, 760px);
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.assistant-page {
+  flex: 1;
+  min-height: 0;
 }
 
 .assistant-messages {
-  max-height: clamp(360px, 58dvh, 640px);
+  scrollbar-width: thin;
+}
+
+.assistant-composer-input {
+  field-sizing: content;
   scrollbar-width: thin;
 }

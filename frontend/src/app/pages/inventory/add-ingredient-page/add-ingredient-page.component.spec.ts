@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
@@ -39,6 +39,7 @@ describe('AddIngredientPageComponent', () => {
     mockIngredientService = jasmine.createSpyObj('IngredientService', ['createIngredient']);
     mockIngredientGroupService = jasmine.createSpyObj('IngredientGroupService', [
       'getIngredientGroups',
+      'invalidateCache',
     ]);
     mockLocationService = jasmine.createSpyObj('LocationService', ['getLocations']);
     mockUnitService = jasmine.createSpyObj('UnitService', ['getUnits']);
@@ -68,6 +69,7 @@ describe('AddIngredientPageComponent', () => {
         { provide: UnitService, useValue: mockUnitService },
         { provide: ToastService, useValue: mockToastService },
         { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
       ],
     }).compileComponents();
 
@@ -121,5 +123,28 @@ describe('AddIngredientPageComponent', () => {
       parLevelQuantity: 0,
     });
     expect(component.ingredientForm.valid).toBeFalse();
+  });
+
+  it('preselects ingredient group from groupId query param, invalidates cache, and returns to group detail page', () => {
+    const group = { id: 7, name: 'Juice' };
+    mockIngredientGroupService.getIngredientGroups.and.returnValue(of([group]));
+    const route = TestBed.inject(ActivatedRoute);
+    route.snapshot.queryParams = { groupId: '7', returnTo: '/inventory/groups/7' };
+
+    const scopedFixture = TestBed.createComponent(AddIngredientPageComponent);
+    const scopedComponent = scopedFixture.componentInstance;
+    scopedFixture.detectChanges();
+
+    expect(scopedComponent.ingredientForm.get('ingredientGroup')?.value).toEqual(group);
+
+    scopedComponent.ingredientForm.patchValue({ name: 'Apple Juice', defaultUnit: mockUnit });
+    scopedComponent.onSubmit();
+
+    expect(mockIngredientGroupService.invalidateCache).toHaveBeenCalled();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/groups/7']);
+
+    scopedComponent.onCancel();
+    expect(mockRouter.navigate).toHaveBeenCalledTimes(2);
+    expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/inventory/groups/7']);
   });
 });

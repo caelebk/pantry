@@ -9,9 +9,9 @@
       </p>
     </div>
     <div class="page-header__actions">
-      <a routerLink="/inventory/groups/new" [queryParams]="{ from: 'groups' }" class="btn-primary">
+      <a routerLink="/inventory/categories/new" class="btn-primary">
         <i class="pi pi-plus" aria-hidden="true"></i>
-        <span>{{ 'inventory.taxonomy.addGroup' | transloco }}</span>
+        <span>{{ 'inventory.taxonomy.addCategory' | transloco }}</span>
       </a>
     </div>
   </header>
@@ -49,63 +49,96 @@
           class="glass-card rounded-2xl border border-surface-200/60 dark:border-surface-800/80 taxonomy-section"
           [style.border-left-color]="section.category.color || 'transparent'"
           [attr.aria-labelledby]="'category-' + section.category.id">
-          <h2 [id]="'category-' + section.category.id" class="min-w-0">
-            <button
-              type="button"
-              class="btn-ghost taxonomy-category-toggle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-              (click)="toggleCategory(section.category.id)"
-              [attr.aria-expanded]="isExpanded(section.category.id)"
-              [attr.aria-controls]="'category-panel-' + section.category.id"
-              [attr.aria-describedby]="'category-count-' + section.category.id"
-              [attr.aria-label]="
-                section.unclassified
-                  ? ('inventory.taxonomy.unclassified' | transloco)
-                  : section.category.name
-              ">
-              <span
-                class="text-xl text-surface-500 dark:text-surface-400 shrink-0"
-                aria-hidden="true">
-                @if (iconClass(section.category.icon); as icon) {
-                  <i [class]="icon"></i>
-                } @else if (emojiIcon(section.category.icon); as emoji) {
-                  {{ emoji }}
-                } @else {
-                  <i class="pi pi-folder"></i>
-                }
-              </span>
-              <span class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div class="taxonomy-category-header flex items-center">
+            <h2 [id]="'category-' + section.category.id" class="min-w-0 flex-1">
+              <button
+                type="button"
+                class="btn-ghost taxonomy-category-toggle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                (click)="toggleCategory(section.category.id)"
+                [attr.aria-expanded]="isExpanded(section.category.id)"
+                [attr.aria-controls]="'category-panel-' + section.category.id"
+                [attr.aria-describedby]="'category-count-' + section.category.id"
+                [attr.aria-label]="
+                  section.unclassified
+                    ? ('inventory.taxonomy.unclassified' | transloco)
+                    : section.category.name
+                ">
                 <span
-                  class="type-section-title min-w-0 max-w-full text-surface-900 dark:text-white break-words"
-                  >{{
-                    section.unclassified
-                      ? ('inventory.taxonomy.unclassified' | transloco)
-                      : section.category.name
-                  }}</span
-                >
-                <span
-                  [id]="'category-count-' + section.category.id"
-                  class="type-meta text-surface-500 dark:text-surface-400"
-                  >{{
-                    (section.totalGroups === 1
-                      ? 'inventory.taxonomy.groupCountOne'
-                      : 'inventory.taxonomy.groupCount'
-                    ) | transloco: { count: section.totalGroups }
-                  }}</span
-                >
-                @if (!section.unclassified && section.category.description) {
+                  class="text-xl text-surface-500 dark:text-surface-400 shrink-0"
+                  aria-hidden="true">
+                  @if (iconClass(section.category.icon); as icon) {
+                    <i [class]="icon"></i>
+                  } @else if (emojiIcon(section.category.icon); as emoji) {
+                    {{ emoji }}
+                  } @else {
+                    <i class="pi pi-folder"></i>
+                  }
+                </span>
+                <span class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span
-                    class="basis-full type-meta text-surface-500 dark:text-surface-400 truncate"
-                    [title]="section.category.description">
-                    {{ section.category.description }}
-                  </span>
-                }
-              </span>
-              <i
-                class="pi pi-chevron-right text-sm shrink-0 transition-transform duration-[180ms] motion-reduce:transition-none"
-                [class.rotate-90]="isExpanded(section.category.id)"
-                aria-hidden="true"></i>
-            </button>
-          </h2>
+                    class="type-section-title min-w-0 max-w-full text-surface-900 dark:text-white break-words"
+                    >{{
+                      section.unclassified
+                        ? ('inventory.taxonomy.unclassified' | transloco)
+                        : section.category.name
+                    }}</span
+                  >
+                  <span
+                    [id]="'category-count-' + section.category.id"
+                    class="type-meta text-surface-500 dark:text-surface-400"
+                    >{{
+                      (section.totalGroups === 1
+                        ? 'inventory.taxonomy.groupCountOne'
+                        : 'inventory.taxonomy.groupCount'
+                      ) | transloco: { count: section.totalGroups }
+                    }}</span
+                  >
+                  @if (!section.unclassified && section.category.description) {
+                    <span
+                      class="basis-full type-meta text-surface-500 dark:text-surface-400 truncate"
+                      [title]="section.category.description">
+                      {{ section.category.description }}
+                    </span>
+                  }
+                </span>
+                <i
+                  class="pi pi-chevron-right text-sm shrink-0 transition-transform duration-[180ms] motion-reduce:transition-none"
+                  [class.rotate-90]="isExpanded(section.category.id)"
+                  aria-hidden="true"></i>
+              </button>
+            </h2>
+            @if (!section.unclassified) {
+              <div class="flex items-center gap-1 shrink-0">
+                <a
+                  [routerLink]="['/inventory/categories', section.category.id, 'edit']"
+                  class="btn-icon-sm shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                  [attr.aria-label]="
+                    'inventory.taxonomy.editCategoryNamed'
+                      | transloco: { name: section.category.name }
+                  "
+                  [attr.title]="
+                    'inventory.taxonomy.editCategoryNamed'
+                      | transloco: { name: section.category.name }
+                  ">
+                  <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
+                </a>
+                <button
+                  type="button"
+                  (click)="deleteCategory(section)"
+                  class="btn-icon-sm shrink-0 hover:!text-rose-600 dark:hover:!text-rose-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                  [attr.aria-label]="
+                    'inventory.taxonomy.deleteCategoryNamed'
+                      | transloco: { name: section.category.name }
+                  "
+                  [attr.title]="
+                    'inventory.taxonomy.deleteCategoryNamed'
+                      | transloco: { name: section.category.name }
+                  ">
+                  <i class="pi pi-trash text-xs" aria-hidden="true"></i>
+                </button>
+              </div>
+            }
+          </div>
           <div
             [id]="'category-panel-' + section.category.id"
             [hidden]="!isExpanded(section.category.id) && !isAnimating(section.category.id)">
@@ -125,19 +158,14 @@
                     class="border-t border-surface-200/60 dark:border-surface-800/80 p-3 sm:p-4 space-y-2.5">
                     @for (group of section.groups; track group.id) {
                       <li class="group" (click)="navigateToIngredients(group.id, $event)">
-                        <pantry-card
-                          variant="sub"
-                          [hover]="true"
-                          padding="sm"
-                          class="block active:scale-[0.985] transition-transform duration-[120ms] motion-reduce:transform-none">
+                        <pantry-card variant="sub" [hover]="true" padding="sm" class="block">
                           <div class="flex items-center justify-between gap-3">
                             <div
                               class="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pr-1 sm:pr-2">
                               <h3
                                 class="min-w-0 type-label text-surface-900 dark:text-white break-words">
                                 <a
-                                  routerLink="/inventory/ingredients"
-                                  [queryParams]="{ groupId: group.id, from: 'groups' }"
+                                  [routerLink]="['/inventory/groups', group.id]"
                                   (click)="$event.stopPropagation()"
                                   class="inline-block max-w-full group-hover:text-primary-600 dark:group-hover:text-primary-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 py-1 rounded-md transition-colors"
                                   [attr.aria-label]="
@@ -172,7 +200,7 @@
                                     }}
                                   </pantry-badge>
                                 }
-                                <pantry-badge variant="neutral" size="sm">
+                                <pantry-badge variant="neutral" size="sm" [borderless]="true">
                                   {{
                                     ((ingredientCounts().get(group.id) ?? 0) === 1
                                       ? 'inventory.taxonomy.ingredientCountOne'
@@ -182,31 +210,46 @@
                                 </pantry-badge>
                               </div>
                             </div>
-                            <a
-                              [routerLink]="['/inventory/groups', group.id, 'edit']"
-                              [queryParams]="{ from: 'groups' }"
-                              (click)="$event.stopPropagation()"
-                              class="btn-icon-sm shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
-                              [attr.aria-label]="
-                                'inventory.taxonomy.editGroupNamed'
-                                  | transloco: { name: group.name }
-                              "
-                              [attr.title]="
-                                'inventory.taxonomy.editGroupNamed'
-                                  | transloco: { name: group.name }
-                              ">
-                              <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
-                            </a>
                           </div>
                         </pantry-card>
                       </li>
                     }
                   </ul>
+                  @if (!section.unclassified) {
+                    <div class="flex justify-end px-3 sm:px-4 pb-3 sm:pb-4">
+                      <a
+                        routerLink="/inventory/groups/new"
+                        [queryParams]="{ categoryId: section.category.id, from: 'groups' }"
+                        class="btn-primary"
+                        [attr.aria-label]="
+                          'inventory.taxonomy.addGroupToCategory'
+                            | transloco: { name: section.category.name }
+                        ">
+                        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+                        <span>{{ 'inventory.taxonomy.addGroup' | transloco }}</span>
+                      </a>
+                    </div>
+                  }
                 } @else {
-                  <p
-                    class="border-t border-surface-200/60 dark:border-surface-800/80 px-4 sm:px-5 py-4 type-meta text-surface-500 dark:text-surface-400">
-                    {{ 'inventory.taxonomy.noGroupsInCategory' | transloco }}
-                  </p>
+                  <div
+                    class="border-t border-surface-200/60 dark:border-surface-800/80 px-4 sm:px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                    <p class="type-meta text-surface-500 dark:text-surface-400">
+                      {{ 'inventory.taxonomy.noGroupsInCategory' | transloco }}
+                    </p>
+                    @if (!section.unclassified) {
+                      <a
+                        routerLink="/inventory/groups/new"
+                        [queryParams]="{ categoryId: section.category.id, from: 'groups' }"
+                        class="btn-primary ms-auto"
+                        [attr.aria-label]="
+                          'inventory.taxonomy.addGroupToCategory'
+                            | transloco: { name: section.category.name }
+                        ">
+                        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+                        <span>{{ 'inventory.taxonomy.addGroup' | transloco }}</span>
+                      </a>
+                    }
+                  </div>
                 }
               </div>
             }
@@ -226,13 +269,9 @@
             ) | transloco
           ">
           @if (!searchQuery()) {
-            <a
-              actions
-              routerLink="/inventory/groups/new"
-              [queryParams]="{ from: 'groups' }"
-              class="btn-primary">
+            <a actions routerLink="/inventory/categories/new" class="btn-primary">
               <i class="pi pi-plus" aria-hidden="true"></i>
-              <span>{{ 'inventory.taxonomy.addGroup' | transloco }}</span>
+              <span>{{ 'inventory.taxonomy.addCategory' | transloco }}</span>
             </a>
           }
         </pantry-empty-state>

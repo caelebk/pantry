@@ -154,6 +154,7 @@ export class AiAssistantService {
     this.turns.set([]);
     this.pendingApprovals.set([]);
     this.warningBanner.set(null);
+    this.pendingApprovals.set([]);
     this.draftMessage.set('');
     this.loadingWorkspace.set(false);
     this.loadingConversation.set(false);
@@ -281,6 +282,7 @@ export class AiAssistantService {
     }
 
     this.warningBanner.set(null);
+    this.pendingApprovals.set([]);
     this.draftMessage.set('');
 
     const userTurn: ChatTurnView = {

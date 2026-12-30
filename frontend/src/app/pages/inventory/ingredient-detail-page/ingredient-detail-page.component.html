@@ -50,8 +50,7 @@
             <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               @if (ingredient.ingredientGroup; as group) {
                 <a
-                  routerLink="/inventory/ingredients"
-                  [queryParams]="{ groupId: group.id }"
+                  [routerLink]="['/inventory/groups', group.id]"
                   class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-500">
                   <pantry-badge variant="primary">{{ group.name }}</pantry-badge>
                 </a>
@@ -70,10 +69,25 @@
             <a
               [routerLink]="['/inventory/ingredients', ingredient.id, 'edit']"
               [queryParams]="returnParams()"
-              class="btn-secondary">
+              class="btn-icon shrink-0 !border-transparent"
+              [attr.aria-label]="t('ingredientDetail.editIngredient')"
+              [attr.title]="t('ingredientDetail.editIngredient')">
               <i class="pi pi-pencil" aria-hidden="true"></i>
-              <span>{{ t('ingredientDetail.editIngredient') }}</span>
             </a>
+            <button
+              type="button"
+              class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+              [disabled]="isDeletingIngredient()"
+              [attr.aria-busy]="isDeletingIngredient()"
+              [attr.aria-label]="t('ingredientDetail.deleteIngredient')"
+              [attr.title]="t('ingredientDetail.deleteIngredient')"
+              (click)="deleteIngredient()">
+              @if (isDeletingIngredient()) {
+                <pantry-spinner [announce]="false" size="sm" />
+              } @else {
+                <i class="pi pi-trash" aria-hidden="true"></i>
+              }
+            </button>
           </div>
         </header>
 
@@ -189,7 +203,9 @@
                           </div>
                         </td>
                         <td class="py-3.5 px-4">
-                          <pantry-badge variant="location">{{ item.location.name }}</pantry-badge>
+                          <pantry-badge variant="location" [borderless]="true">{{
+                            item.location.name
+                          }}</pantry-badge>
                         </td>
                         <td
                           class="py-3.5 px-4 tabular-nums whitespace-nowrap text-surface-800 dark:text-surface-200">
@@ -213,7 +229,7 @@
                             <a
                               [routerLink]="['/inventory/items', item.id, 'edit']"
                               [queryParams]="returnParams()"
-                              class="btn-icon"
+                              class="btn-icon !border-transparent"
                               [attr.aria-label]="
                                 t('ingredientDetail.editItem', { name: item.name })
                               "
@@ -221,7 +237,7 @@
                             ></a>
                             <button
                               type="button"
-                              class="btn-icon"
+                              class="btn-icon !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
                               [disabled]="deletingId() !== null"
                               (click)="deleteItem(item)"
                               [attr.aria-label]="
@@ -270,12 +286,12 @@
                         <a
                           [routerLink]="['/inventory/items', item.id, 'edit']"
                           [queryParams]="returnParams()"
-                          class="btn-icon shrink-0"
+                          class="btn-icon shrink-0 !border-transparent"
                           [attr.aria-label]="t('ingredientDetail.editItem', { name: item.name })"
                           ><i class="pi pi-pencil" aria-hidden="true"></i></a
                         ><button
                           type="button"
-                          class="btn-icon"
+                          class="btn-icon !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
                           [disabled]="deletingId() !== null"
                           (click)="deleteItem(item)"
                           [attr.aria-label]="t('ingredientDetail.deleteItem', { name: item.name })">
@@ -284,7 +300,9 @@
                       </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                      <pantry-badge variant="location">{{ item.location.name }}</pantry-badge
+                      <pantry-badge variant="location" [borderless]="true">{{
+                        item.location.name
+                      }}</pantry-badge
                       ><pantry-badge [variant]="itemStatus(item).variant">{{
                         t(itemStatus(item).key)
                       }}</pantry-badge>

@@ -40,24 +40,26 @@
           </p>
         </div>
 
-        <button
-          type="button"
-          class="btn-secondary shrink-0 self-start sm:self-center"
-          [disabled]="item.alreadyOnShoppingList || addingIngredientId() === item.ingredientId"
-          [attr.aria-busy]="addingIngredientId() === item.ingredientId"
-          (click)="addToShoppingList.emit(item)">
-          @if (addingIngredientId() === item.ingredientId) {
-            <pantry-spinner [announce]="false" size="sm" />
-          } @else if (item.alreadyOnShoppingList) {
-            <i class="pi pi-check" aria-hidden="true"></i>
-          } @else {
-            <i class="pi pi-shopping-cart" aria-hidden="true"></i>
-          }
-          <span>{{
-            (item.alreadyOnShoppingList ? 'HOME.LOW_STOCK.ON_LIST' : 'HOME.LOW_STOCK.ADD_TO_LIST')
-              | transloco
-          }}</span>
-        </button>
+        @if (canEdit()) {
+          <button
+            type="button"
+            class="btn-secondary shrink-0 self-start sm:self-center"
+            [disabled]="item.alreadyOnShoppingList || addingIngredientId() === item.ingredientId"
+            [attr.aria-busy]="addingIngredientId() === item.ingredientId"
+            (click)="addToShoppingList.emit(item)">
+            @if (addingIngredientId() === item.ingredientId) {
+              <pantry-spinner [announce]="false" size="sm" />
+            } @else if (item.alreadyOnShoppingList) {
+              <i class="pi pi-check" aria-hidden="true"></i>
+            } @else {
+              <i class="pi pi-shopping-cart" aria-hidden="true"></i>
+            }
+            <span>{{
+              (item.alreadyOnShoppingList ? 'HOME.LOW_STOCK.ON_LIST' : 'HOME.LOW_STOCK.ADD_TO_LIST')
+                | transloco
+            }}</span>
+          </button>
+        }
       </div>
     }
   </div>

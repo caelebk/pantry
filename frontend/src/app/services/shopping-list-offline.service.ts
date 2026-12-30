@@ -42,6 +42,8 @@ export class ShoppingListOfflineService {
   private replayHandler: OfflineMutationReplayHandler | null = null;
   private onReplayCompleteHandler: (() => void) | null = null;
   private activeReplayPromise: Promise<void> | null = null;
+  private activeReplayKitchenId: string | null = null;
+  private pendingReplayKitchenId: string | null = null;
 
   constructor() {
     effect(() => {
@@ -165,11 +167,14 @@ export class ShoppingListOfflineService {
   }
 
   async replayQueue(kitchenId?: string): Promise<void> {
+    const targetKitchenId = kitchenId ?? this.currentKitchenId();
     if (this.activeReplayPromise) {
+      if (targetKitchenId && targetKitchenId !== this.activeReplayKitchenId) {
+        this.pendingReplayKitchenId = targetKitchenId;
+      }
       return await this.activeReplayPromise;
     }
 
-    const targetKitchenId = kitchenId ?? this.currentKitchenId();
     if (!targetKitchenId || !this.replayHandler || !this.isOnlineSignal()) {
       return;
     }
@@ -180,9 +185,10 @@ export class ShoppingListOfflineService {
       return;
     }
 
+    this.activeReplayKitchenId = targetKitchenId;
     this.activeReplayPromise = (async () => {
       this.isSyncingSignal.set(true);
-      let processedAny = false;
+      let needsRefresh = false;
       try {
         while (this.isOnlineSignal()) {
           const currentQueue = this.readQueue(targetKitchenId);
@@ -191,11 +197,12 @@ export class ShoppingListOfflineService {
           const next = currentQueue[0];
           try {
             await this.replayHandler!(next, targetKitchenId);
-            processedAny = true;
+            needsRefresh = true;
             this.removeMutationById(targetKitchenId, next.id);
           } catch (error) {
             if (this.isPermanentClientRejection(error)) {
-              // Item was deleted or conflicted remotely; drop stale queued mutation
+              // Item was deleted or conflicted remotely; drop stale queued mutation and refresh UI
+              needsRefresh = true;
               this.removeMutationById(targetKitchenId, next.id);
               continue;
             }
@@ -204,10 +211,16 @@ export class ShoppingListOfflineService {
           }
         }
       } finally {
+        const queuedNextKitchen = this.pendingReplayKitchenId;
+        this.pendingReplayKitchenId = null;
+        this.activeReplayKitchenId = null;
         this.isSyncingSignal.set(false);
         this.activeReplayPromise = null;
-        if (processedAny && this.readQueue(targetKitchenId).length === 0) {
+        if (needsRefresh && this.readQueue(targetKitchenId).length === 0) {
           this.onReplayCompleteHandler?.();
+        }
+        if (queuedNextKitchen && queuedNextKitchen !== targetKitchenId && this.isOnlineSignal()) {
+          void this.replayQueue(queuedNextKitchen);
         }
       }
     })();

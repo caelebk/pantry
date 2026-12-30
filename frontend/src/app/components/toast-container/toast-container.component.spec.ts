@@ -38,6 +38,11 @@ describe('ToastContainerComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    const stack = fixture.nativeElement.querySelector('.toast-stack') as HTMLElement;
+    const style = getComputedStyle(stack);
+    expect(style.top).not.toBe('auto');
+    expect(style.right).not.toBe('auto');
+    expect(style.bottom).toBe('auto');
     trigger.remove();
   });
 });

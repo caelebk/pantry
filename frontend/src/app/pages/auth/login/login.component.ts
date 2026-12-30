@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import {
   AlertComponent,
@@ -233,6 +233,7 @@ export class LoginComponent implements OnInit {
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private toastService = inject(ToastService);
   private themeService = inject(ThemeService);
   private transloco = inject(TranslocoService);
@@ -288,7 +289,17 @@ export class LoginComponent implements OnInit {
     this.authService.login({ identifier: identifier!.trim(), password: password! }).subscribe({
       next: () => {
         this.toastService.showSuccess(this.transloco.translate('auth.loginSuccess'));
-        this.router.navigate(['/']);
+        const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+        if (
+          returnUrl &&
+          returnUrl.startsWith('/') &&
+          !returnUrl.startsWith('//') &&
+          !returnUrl.startsWith('/auth')
+        ) {
+          this.router.navigateByUrl(returnUrl);
+        } else {
+          this.router.navigate(['/']);
+        }
       },
       error: (err) => {
         this.isSubmitting.set(false);

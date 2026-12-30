@@ -180,7 +180,11 @@ describe('InventoryComponent', () => {
     ]);
     fixture.detectChanges();
 
-    expect(component.ingredientSelectOptions().map((o) => o.name)).toEqual(['Cheese', 'Milk']);
+    expect(component.ingredientSelectOptions().map((o) => o.name)).toEqual([
+      'inventoryTable.allIngredients',
+      'Cheese',
+      'Milk',
+    ]);
 
     component.selectedIngredientId = 'ing-milk';
     expect(component.filteredItems.map((i) => i.id)).toEqual(['item-a', 'item-b']);

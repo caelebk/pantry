@@ -4,17 +4,6 @@
       <p class="type-meta text-surface-600 dark:text-surface-400 mb-1">{{ currentDateString() }}</p>
       <h1 class="type-page-title text-surface-900 dark:text-white">{{ kitchenName() }}</h1>
     </div>
-    @if (!loadFailed() && (isLoading() || totalItemsCount() > 0)) {
-      <div class="page-header__actions">
-        <button (click)="onNavigateToAddItem()" class="btn-primary">
-          <i class="pi pi-plus" aria-hidden="true"></i>
-          {{ 'home.overview.addItem' | transloco }}
-        </button>
-        <button (click)="onNavigateToAddRecipe()" class="btn-secondary">
-          {{ 'home.overview.addRecipe' | transloco }}
-        </button>
-      </div>
-    }
   </div>
   @if (isLoading()) {
     <div
@@ -62,26 +51,35 @@
     }
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
       <section
-        class="flex flex-col gap-4 min-w-0"
+        class="flex flex-col min-w-0 min-h-[340px] lg:max-h-[480px]"
         [attr.aria-label]="'home.overview.stockOverview' | transloco">
-        @if (expiredItemsCount() > 0) {
-          <pantry-items-container
-            [titleKey]="'dashboard.expiredItems.title'"
-            [items]="expiredItems()"
-            [footerMessageKey]="'dashboard.expiredItems.moreItems'"
-            (removeItem)="onRemoveItem($event)">
-          </pantry-items-container>
-        }
-        @if (expiringSoonItemsCount() > 0) {
-          <pantry-items-container
-            [titleKey]="'dashboard.expiringSoonItems.title'"
-            [items]="soonToExpireItems()"
-            [footerMessageKey]="'dashboard.expiringSoonItems.moreItems'"
-            (removeItem)="onRemoveItem($event)">
-          </pantry-items-container>
-        }
-        @if (expiredItemsCount() === 0 && expiringSoonItemsCount() === 0) {
+        @if (expiredItemsCount() > 0 || expiringSoonItemsCount() > 0) {
+          <div
+            pantryCard
+            padding="md"
+            class="flex flex-col gap-6 min-h-0 flex-1 lg:overflow-y-auto">
+            @if (expiredItemsCount() > 0) {
+              <pantry-items-container
+                [embedded]="true"
+                [titleKey]="'dashboard.expiredItems.title'"
+                [items]="expiredItems()"
+                [footerMessageKey]="'dashboard.expiredItems.moreItems'"
+                (removeItem)="onRemoveItem($event)">
+              </pantry-items-container>
+            }
+            @if (expiringSoonItemsCount() > 0) {
+              <pantry-items-container
+                [embedded]="true"
+                [titleKey]="'dashboard.expiringSoonItems.title'"
+                [items]="soonToExpireItems()"
+                [footerMessageKey]="'dashboard.expiringSoonItems.moreItems'"
+                (removeItem)="onRemoveItem($event)">
+              </pantry-items-container>
+            }
+          </div>
+        } @else {
           <pantry-empty-state
+            class="flex-1 h-full"
             icon="pi pi-check"
             [title]="'home.overview.allClear' | transloco"
             [description]="'home.overview.allClearDescription' | transloco"
@@ -91,7 +89,7 @@
         }
       </section>
       <pantry-cookable-recipes-container
-        class="min-w-0 h-full"
+        class="min-w-0 h-full min-h-[340px] lg:max-h-[480px]"
         [recipes]="recipes()"
         [allRecipes]="allRecipes()"
         [units]="units()"

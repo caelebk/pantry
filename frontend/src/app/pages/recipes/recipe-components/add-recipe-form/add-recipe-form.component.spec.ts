@@ -380,18 +380,22 @@ describe('AddRecipeFormComponent', () => {
     expect(fixture.nativeElement.querySelector('#recipe-tags')).toBeNull();
   });
 
-  it('uses a two-pane desktop flow without nested sub-cards and provides bottom save actions', () => {
+  it('uses a centered stacked-card flow without nested sub-cards and provides bottom save actions', () => {
     const el: HTMLElement = fixture.nativeElement;
     const form = el.querySelector('form');
     expect(form).toBeTruthy();
     expect(form?.classList.contains('flex')).toBeTrue();
     expect(form?.classList.contains('flex-col')).toBeTrue();
     expect(form?.classList.contains('gap-6')).toBeTrue();
-    expect(form?.querySelector('.lg\\:grid-cols-12')).toBeTruthy();
+    expect(form?.classList.contains('md:w-[50vw]')).toBeTrue();
+    expect(form?.classList.contains('mx-auto')).toBeTrue();
+    expect(form?.querySelector('.lg\\:grid-cols-12')).toBeFalsy();
     expect(form?.querySelectorAll('pantry-card[variant="sub"]').length).toBe(0);
     expect(form?.querySelectorAll('.sub-card').length).toBe(0);
     form?.querySelectorAll('pantry-card').forEach((card) => {
       expect(card.classList.contains('block')).toBeTrue();
+      expect(card.classList.contains('w-full')).toBeTrue();
+      expect(card.classList.contains('min-w-0')).toBeTrue();
     });
 
     const footerSubmit = form?.querySelector('button[type="submit"]');
@@ -617,15 +621,28 @@ describe('AddRecipeFormComponent', () => {
     });
   });
 
-  it('uses a full-width two-pane desktop layout with aligned header actions and neutral optional badges', () => {
+  it('uses a centered stacked-card layout with aligned header actions and neutral optional badges', () => {
     const root = fixture.nativeElement.querySelector('.page-layout') as HTMLElement | null;
     expect(root).toBeTruthy();
     expect(root?.classList.contains('page-layout--form')).toBeFalse();
+    expect(root?.className).not.toContain('max-w-');
+    expect(root?.className).not.toContain('mx-auto');
 
-    const grid = root?.querySelector('.lg\\:grid-cols-12');
-    expect(grid).toBeTruthy();
-    expect(grid?.querySelector('.lg\\:col-span-5')).toBeTruthy();
-    expect(grid?.querySelector('.lg\\:col-span-7')).toBeTruthy();
+    const form = root?.querySelector('form') as HTMLFormElement | null;
+    expect(form).toBeTruthy();
+    expect(form?.className).toContain('md:w-[50vw]');
+    expect(form?.className).toContain('mx-auto');
+
+    expect(root?.querySelector('.lg\\:grid-cols-12')).toBeFalsy();
+    expect(root?.querySelector('.lg\\:col-span-5')).toBeFalsy();
+    expect(root?.querySelector('.lg\\:col-span-7')).toBeFalsy();
+
+    const cards = Array.from(form?.querySelectorAll('pantry-card') ?? []) as HTMLElement[];
+    expect(cards.length).toBe(3);
+    for (const card of cards) {
+      expect(card.className).toContain('w-full');
+      expect(card.className).toContain('min-w-0');
+    }
 
     const headerActions = root?.querySelector('.page-header .page-header__actions');
     expect(headerActions).toBeTruthy();

@@ -12,6 +12,7 @@ import {
   AiProviderConfigDTO,
 } from '../../models/ai.model';
 import { AiAssistantService, ChatTurnView } from '../../services/ai-assistant.service';
+import { ItemPhotoAssistService } from '../../services/item-photo-assist.service';
 import { AssistantComponent } from './assistant.component';
 
 describe('AssistantComponent', () => {
@@ -113,6 +114,7 @@ describe('AssistantComponent', () => {
         provideNoopAnimations(),
         { provide: AiAssistantService, useValue: mockAiService },
         { provide: AuthService, useValue: mockAuthService },
+        { provide: ItemPhotoAssistService, useValue: { invalidateCapabilities: vi.fn() } },
       ],
     });
   });
@@ -163,5 +165,108 @@ describe('AssistantComponent', () => {
 
     fixture.destroy();
     expect(mockAiService.stopStreaming).not.toHaveBeenCalled();
+  });
+
+  it('uses agent-agnostic terminology without Hermes references', () => {
+    createComponent();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).not.toMatch(/hermes/i);
+    const mcpBtn = element.querySelector(`button[aria-label="${translations.assistant.mcpBtn}"]`);
+    expect(mcpBtn).toBeTruthy();
+  });
+
+  it('toggles history drawer via History button and closes on Escape', () => {
+    const sampleConv: AiConversationDTO = {
+      id: 'conv-1',
+      kitchenId: 'kitchen-1',
+      userId: 'user-1',
+      title: 'Weeknight pasta ideas',
+      createdAt: '2026-12-09T00:00:00Z',
+      updatedAt: '2026-12-09T00:00:00Z',
+    };
+    mockAiService.providers.set([sampleProvider]);
+    mockAiService.conversations.set([sampleConv]);
+    createComponent();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[role="dialog"]')).toBeNull();
+
+    const historyBtn = element.querySelector(
+      `button[aria-label="${translations.assistant.historyBtn}"]`,
+    ) as HTMLButtonElement | null;
+    expect(historyBtn).toBeTruthy();
+    historyBtn!.click();
+    fixture.detectChanges();
+
+    const drawer = element.querySelector('[role="dialog"]');
+    expect(drawer).toBeTruthy();
+    expect(drawer?.textContent).toContain(sampleConv.title);
+
+    const convBtn = Array.from(drawer!.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes(sampleConv.title),
+    ) as HTMLButtonElement;
+    convBtn.click();
+    fixture.detectChanges();
+    expect(mockAiService.selectConversation).toHaveBeenCalledWith(sampleConv);
+    expect(component.historyOpen()).toBe(false);
+    expect(historyBtn!.getAttribute('aria-expanded')).toBe('false');
+
+    // Re-open and close via Escape
+    historyBtn!.click();
+    fixture.detectChanges();
+    expect(component.historyOpen()).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(component.historyOpen()).toBe(false);
+  });
+
+  it('renders example prompt cards with titles and allows dismissing them', () => {
+    mockAiService.providers.set([sampleProvider]);
+    mockAiService.selectedProviderId.set('prov-1');
+    createComponent();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain(translations.assistant.examplesHeading);
+    expect(element.textContent).toContain(translations.assistant.promptExpiringTitle);
+    expect(element.textContent).toContain(translations.assistant.promptCookableTitle);
+    expect(element.textContent).toContain(translations.assistant.promptPlanWeekTitle);
+    expect(element.textContent).toContain(translations.assistant.promptShoppingTitle);
+
+    const dismissBtn = element.querySelector(
+      `button[aria-label="${translations.assistant.hideExamplesAria}"]`,
+    ) as HTMLButtonElement | null;
+    expect(dismissBtn).toBeTruthy();
+    dismissBtn!.click();
+    fixture.detectChanges();
+
+    expect(element.textContent).not.toContain(translations.assistant.examplesHeading);
+    expect(element.textContent).not.toContain(translations.assistant.promptExpiringTitle);
+  });
+
+  it('renders conversation turns and docked composer without hero examples', () => {
+    mockAiService.providers.set([sampleProvider]);
+    mockAiService.selectedProviderId.set('prov-1');
+    mockAiService.turns.set([
+      {
+        id: 't1',
+        role: 'user',
+        content: 'What is expiring soon?',
+        tools: [],
+      },
+      {
+        id: 't2',
+        role: 'assistant',
+        content: 'Milk expires in 2 days.',
+        tools: [],
+      },
+    ]);
+    createComponent();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('What is expiring soon?');
+    expect(element.textContent).toContain('Milk expires in 2 days.');
+    expect(element.textContent).not.toContain(translations.assistant.examplesHeading);
+    expect(element.querySelector('textarea')).toBeTruthy();
   });
 });

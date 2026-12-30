@@ -1,5 +1,6 @@
 import { Item } from '@models/items.model';
 import { Recipe } from '@models/recipe.model';
+import { parseItemDate } from '@utility/itemUtility/ItemMapper';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const EXPIRING_WINDOW_DAYS = 7;
@@ -11,7 +12,7 @@ export interface ClientRecipeRankingMetrics {
 }
 
 /**
- * Returns whole non-negative days until expiry relative to `now`,
+ * Returns whole non-negative days until expiry relative to `now` (calendar day granularity),
  * or `null` if missing, invalid, or already expired.
  */
 export function getNonNegativeDaysUntilExpiry(
@@ -19,12 +20,14 @@ export function getNonNegativeDaysUntilExpiry(
   now: Date = new Date(),
 ): number | null {
   if (!expirationDate) return null;
-  const parsed = expirationDate instanceof Date ? expirationDate : new Date(expirationDate);
-  const expMs = parsed.getTime();
-  if (!Number.isFinite(expMs)) return null;
-  const diffMs = expMs - now.getTime();
-  if (diffMs < 0) return null;
-  return Math.floor(diffMs / MS_PER_DAY);
+  const parsed =
+    typeof expirationDate === 'string' ? parseItemDate(expirationDate) : expirationDate;
+  if (!Number.isFinite(parsed.getTime())) return null;
+  const expDayMs = Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  const todayDayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((expDayMs - todayDayMs) / MS_PER_DAY);
+  if (diffDays < 0) return null;
+  return diffDays;
 }
 
 /**

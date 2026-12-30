@@ -216,11 +216,11 @@ Error text is the exception. Error text and the `btn-danger` text use `rose-600`
 
 ## Layout
 
-The app shell owns the outer gutters inside a 1280px workspace: 16px on phones, 24px from 640px, 32px from 1024px. Pages must not add another outer horizontal or vertical padding wrapper. The breadcrumb, page heading, and content share the shell edge.
+The app shell owns the outer gutters across the full width beside the sidebar: 16px on phones, 24px from 640px, 32px from 1024px. Pages must not add another outer horizontal or vertical padding wrapper. The breadcrumb, Back link, and page root sit flush against the left shell edge next to the sidebar.
 
 - **Page layout:** full workspace width, 24px gaps between sections. The root element of a page template must not set `max-w-*` with `mx-auto`. Use `page-layout` and `page-header`.
 - **Auth pages:** the login and sign-up halves sit on the same continuous shell surface. Neither half has decorative floating drawings, a tinted or blurred side panel, or a divider. The theme toggle is opaque. The form sits inside a `pantry-card`, not directly on the surface.
-- **Form layout:** all Add, Edit, and management pages use the full `1280px` `.page-layout` workspace so the page header aligns flush with the shell breadcrumb edge. Multi-section forms organize related cards into `lg:grid-cols-12` two-pane desktop grids (`5 / 7`, `7 / 5`, or `4 / 8`, stacking single-column below `lg`) with a full-width bottom action footer. Compact 2-field forms arrange fields side-by-side (`md:grid-cols-2`) inside a full-width card. Never narrow page headers or cards inside a centered column on desktop.
+- **Form layout:** all Add, Edit, and management pages keep `.page-layout` as the un-narrowed page root (never put `max-w-*` with `mx-auto` on the template's first root element — enforced by `no-page-root-wrapper`). The Back link sits in a full-width wrapper above the header with `-ms-3.5` so the breadcrumb and Back link span full width and sit left-aligned directly next to the sidebar. The `.page-header` (title, subtitle, actions), form-level alerts, stacked `pantry-card`s, loading skeletons, and bottom action footers all share a centered column (`w-full md:w-[50vw] max-w-full mx-auto`, full width below `md` and capped so it never overflows the workspace) so the title header aligns with the cards. Multi-section forms stack cards vertically (`flex flex-col gap-6`, `w-full min-w-0`), placing optional disclosure sections (such as "More details") inside the primary card above secondary cards (such as "Photo details"). Card headings (`h2` / `h3`, section hints, and section header action rows) remain left-aligned at the card padding edge; inner form fields and row lists sit centered at `w-full md:w-4/5 mx-auto` (80% width, leaving 10% left and 10% right breathing room on `md+`).
 - **Page header:** title and context first, then actions. It stacks on phones and goes horizontal from 640px. The action group wraps with 12px gaps.
 - **Compact header:** If a page has a back link, put the back link above the title, inside the header. Align the back link flush with the left edge of the title. Do not put the back action on the same row as the title.
 - **Toolbars** wrap instead of squeezing. Search keeps a 240px minimum on desktop. Filter buttons keep 42px targets and unbroken labels.
@@ -262,8 +262,9 @@ Buttons are global CSS classes in `frontend/src/styles.scss`, applied as `<butto
 - **Secondary (`btn-secondary`):** transparent with a 1px Slate 200 border and Slate 700 text; hover fills with Slate 100. In dark mode it uses a Slate 700 border, Slate 300 text, and Slate 800 hover.
 - **Ghost (`btn-ghost`):** transparent, Slate 500 text (dark: Slate 300), 14px padding. Hover darkens the text and fills with Slate 100 (dark: Slate 800).
 - **Danger (`btn-danger`):** rose at 10% fill with a 20% rose border and `rose-600` text (dark: `rose-400`). Hover goes to 20% fill. It uses 16px side padding, not 20px. When you next change button padding, align it with the other buttons.
-- **Icon (`btn-icon`):** 42×42, bordered, Slate 500 icon (dark: Slate 400). The icon must have at least 3:1 contrast.
-- **Compact icon (`btn-icon-sm`):** 32×32 with an 8px radius. It uses the same icon colors as `btn-icon`. It must always carry an `aria-label`. There are no further sizes. See [Sizing](#sizing) for where to use it.
+- **Icon (`btn-icon`):** 42×42, transparent background with no border outline at rest (bare icon — no button-esque box styling), Slate 500 icon (dark: Slate 400). Hover/focus adds a subtle surface tint (`Slate 100`, dark: `Slate 800`) and keyboard focus ring. Destructive icon buttons use rose hover color (`rose-600`, dark: `rose-400`). The icon must have at least 3:1 contrast and always carry an `aria-label`.
+- **Compact icon (`btn-icon-sm`):** 32×32 with an 8px radius. Follows the same borderless, bare-icon rule and colors as `btn-icon`. It must always carry an `aria-label`. There are no further sizes. See [Sizing](#sizing) for where to use it.
+- **Icon-only button rule:** If a button contains only an icon (no visible text label), omit resting background fill and border/outline styling. Never wrap an icon-only control in `.btn-secondary`, `.btn-danger`, or a bordered box; use `.btn-icon` / `.btn-icon-sm` instead.
 - **Labels:** all `btn-*` classes use `white-space: nowrap`. Keep button labels short.
 - **Disclosure toggle variant:** the category disclosure on the Ingredient Groups page is a `btn-ghost`. It has a documented restyle: full-width, left-aligned, and a rotating chevron. Do not copy it to other pages.
 - **Transitions:** `180ms` ease on color, border, and background; `120ms` on active `scale(0.98)` press (never `transition: all`).
@@ -308,6 +309,8 @@ Motion follows Operate-mode restraint: fast feedback (`120–240ms`), compositor
   - A plain input without Angular forms needs `#fieldControl`.
   - A PrimeNG combobox (`p-select`, `p-autoComplete`) uses a template reference on the field and binds the label: `<pantry-form-field #f ...><p-select [ariaLabelledBy]="f.labelId()" /></pantry-form-field>`. The field finds `[role="combobox"]` in the projected content.
 - **Search (`pantry-search-input`):** the only search field. 42px, leading search icon, clear button, Escape clears, focus managed.
+- **Photo picker (`pantry-photo-picker`):** empty state uses a taller, centered dropzone (`min-h-48 py-8 px-6`) with vertically and horizontally centered icon, helper copy, and "Add photo" button.
+- **Filled from photo:** report the result with one `pantry-alert` that offers Undo, and mark low-confidence values using the `pantry-form-field` hint—never add per-field badges.
 
 ### Segmented control (`pantry-segmented-control`)
 
@@ -315,7 +318,7 @@ Use it for a single choice among two to five short options: view toggles, filter
 
 - **API:** `[options]` is an array of `{ value, label, icon? }`. Two-way bind the selection with `[(value)]`. Optional inputs are `disabled`, `ariaLabel`, and `ariaLabelledBy`. Always set one of `ariaLabel` or `ariaLabelledBy`.
 - **Semantics:** the control is a `radiogroup` of `radio` buttons. The selected option is the only tab stop (roving `tabindex`). The arrow keys, Home, and End move and select.
-- **Style:** each option is at least 42px tall. The selected option uses the Ember Orange tint (10% fill, dark 20%) with `primary-700` text (dark: `primary-400`). Orange for selection is intentional (see The One Warm Note Rule).
+- **Style:** each option is at least 42px tall. The selected option uses the primary button fill (`primary-700`, Ember Orange Deep) with semibold white text (matching `btn-primary` and maintaining 5.18:1 contrast in both themes). Orange for selection is intentional (see The One Warm Note Rule).
 
 ### Checkbox
 
@@ -343,7 +346,12 @@ Use it for an inline message inside a page or form: info, success, warning, or d
 - Always PrimeNG `p-select` (with `[filter]="true"` for type-to-filter) or `p-autoComplete`. Never a native `<select>` or a hand-rolled `<ul><li>` menu.
 - Always `appendTo="body"` on `p-select`, `p-dialog`, and `p-datepicker` to prevent clipping.
 - **Trigger:** 42px, 12px radius, 1px Slate 200 border (dark: Slate 700). Form selects are the default (`data-select-variant="form"` is optional). Outside `pantry-form-field` they inherit the global input surface.
-- **Filter variant:** toolbar filters and sort controls carry `data-select-variant="filter"` to keep the segmented pill-bar surface (Slate 100 / Slate 800) and muted labels. Clearable table filters use `styleClass="pantry-filter-select"` with `[showClear]="true"`: the trigger fits its content with 4px extra inline padding, a trailing chevron, and a 30px borderless clear area only while a selection is active. Long labels truncate; clearing restores the unfiltered state.
+- **Filter variant:** toolbar filters and sort controls carry `data-select-variant="filter"` to keep the segmented pill-bar surface (Slate 100 / Slate 800) and always format the closed trigger as **`<filter type>: <selected option>`** (e.g., `Sort: Available`, `Group: All`, `Ingredient: All`, `Location: All`, `Store: All`):
+  - **Descriptor label:** muted and normal weight (`text-surface-500 dark:text-surface-400 font-normal`).
+  - **Selected value:** higher contrast and medium weight (`text-surface-900 dark:text-white`), truncating long labels with `truncate`.
+  - **Default option:** include an explicit unfiltered option displayed as `All` (or `Any` for time ranges) rather than falling back to a greyed-out placeholder, a redundant `All <items>` label, or a leading icon.
+  - **Clear button (`[showClear]`):** show the trailing `×` button only while a non-default filter value is active; clicking `×` resets the filter to its default (`All` / `Any`) option.
+  - Table filters use `styleClass="pantry-filter-select"` with `panelStyleClass="pantry-filter-select-overlay"` so triggers fit their content cleanly.
 - **Overlay:** Slate 100 (dark: Slate 800), 12px radius, floating overlay shadow.
 
 ### Feedback & Loading
@@ -355,6 +363,13 @@ Use it for an inline message inside a page or form: info, success, warning, or d
 - **Notifications:** success is a polite status announcement. Errors are assertive alerts that persist until dismissed. Neither moves focus. Toasts wrap long text, respect safe areas, and fit a narrow viewport. Toasts use an opaque background, `rounded-xl`, and the floating overlay shadow. An actionable save error belongs next to the form, with retry and retained input. A toast only complements confirmed success.
 
 ### Dialogs
+
+All PrimeNG `p-dialog` modals and `pantry-confirm-dialog` share one unified elevated surface tuned to the active color palette (`ember`, `ocean`, `sage`, `plum`) in both light and dark modes:
+
+- **Surface & elevation:** opaque `#ffffff` in light mode (`1px solid rgba(var(--color-surface-200-rgb), 0.9)`) and opaque `surface-800` in dark mode (`1px solid rgba(255, 255, 255, 0.1)` with a subtle `1px` top inner highlight), `16px` (`rounded-2xl`) corners, and the floating overlay shadow so dialogs visibly lift above the `surface-900` dark page base and match `.glass-card` and overlay chrome.
+- **Backdrop scrim:** `.p-dialog-mask.p-overlay-mask` uses a solid tinted scrim (`rgba(var(--color-surface-900-rgb), 0.45)` light, `rgba(0, 0, 0, 0.62)` dark) without backdrop blur.
+- **Header, title & close button:** `.p-dialog-header` (`20px 24px 16px 24px`) sits above a subtle hairline divider (`surface-200/75` light, `white/8` dark). `.p-dialog-title` uses the `type-section-title` scale (`18px`, 600 weight, `−0.015em` tracking). The close button follows `.btn-icon-sm` / `.btn-icon` (36px desktop, 42px on phones and coarse pointers, `12px` radius, bare icon at rest, soft hover tint, Ember Orange focus ring).
+- **Content, controls & footer:** `.p-dialog-content` uses `20px 24px 24px 24px` padding; `.p-dialog-footer` uses `16px 24px 20px 24px` with a top hairline divider and `12px` action gap. Form inputs inside dialogs use a recessed surface (`surface-50` light, `surface-900` at 80% dark), info alerts use an opaque recessed neutral surface (`color-mix(in srgb, surface-900 48%, surface-800)` in dark mode), and secondary/ghost buttons use `white/8` hover on dark modal surfaces.
 
 Body-mounted dialogs have viewport bounds and restore focus to a visible, non-inert opener (breakpoint changes may update `returnFocusTo`). Kitchen creation always uses the shared `KitchenCreateDialogComponent` (sidebar and Profile): it owns validation, the pending request, the `KitchenService` cache update, translated success feedback, and persistent inline failure. A pending create blocks dismissal and duplicate submission. Full-size photo previews use the shared `ImageLightboxComponent` (`pantry-image-lightbox` from `@ui`), a body-mounted modal dialog (`w-[94vw] max-w-4xl`) that displays authenticated images via `pantry-auth-image`, supports an optional caption, and restores focus to `returnFocusTo` or the captured opener on close.
 

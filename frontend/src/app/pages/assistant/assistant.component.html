@@ -1,161 +1,148 @@
-<div class="page-layout assistant-page">
-  <!-- Page Header -->
-  <header class="page-header">
-    <div>
-      <h1 class="type-page-title text-surface-900 dark:text-white">
-        {{ 'assistant.title' | transloco }}
-      </h1>
-      <p class="type-body text-surface-600 dark:text-surface-400 mt-1">
-        {{ 'assistant.subtitle' | transloco }}
-      </p>
+<div class="page-layout assistant-page flex-1 flex flex-col min-h-0">
+  <!-- Minimal Top Utility Bar -->
+  <header class="flex items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
+      @if (turns().length > 0 || activeConversationId()) {
+        <h1
+          class="type-section-title text-surface-900 dark:text-white truncate max-w-[24ch] sm:max-w-[40ch]">
+          {{ activeConversationTitle() || ('assistant.title' | transloco) }}
+        </h1>
+      }
     </div>
 
-    <div class="page-header__actions flex flex-wrap items-center gap-2.5">
-      @if (providers().length > 0) {
-        <p-select
-          [ngModel]="selectedProviderId()"
-          (ngModelChange)="selectedProviderId.set($event)"
-          [options]="providerOptions()"
-          optionLabel="label"
-          optionValue="value"
-          [placeholder]="'assistant.modelSelectPlaceholder' | transloco"
-          [ariaLabel]="'assistant.modelSelectAria' | transloco"
-          appendTo="body"
-          styleClass="w-full sm:w-56" />
+    <div class="flex items-center gap-1 ms-auto shrink-0">
+      @if (turns().length > 0 || activeConversationId()) {
+        <button
+          type="button"
+          (click)="startNewChat()"
+          [attr.aria-label]="'assistant.newChat' | transloco"
+          [attr.title]="'assistant.newChat' | transloco"
+          class="btn-icon-sm border-0 bg-transparent hover:bg-surface-200/60 dark:hover:bg-surface-800/70">
+          <i class="pi pi-plus text-sm" aria-hidden="true"></i>
+        </button>
       }
 
       <button
         type="button"
         (click)="showProviderDialog.set(true)"
-        class="btn-secondary inline-flex items-center gap-2">
+        [attr.aria-label]="'assistant.endpointsBtn' | transloco"
+        [attr.title]="'assistant.endpointsBtn' | transloco"
+        class="btn-icon-sm border-0 bg-transparent hover:bg-surface-200/60 dark:hover:bg-surface-800/70">
         <i class="pi pi-sliders-h text-sm" aria-hidden="true"></i>
-        <span>{{ 'assistant.endpointsBtn' | transloco }}</span>
       </button>
 
       <button
         type="button"
         (click)="showMcpDialog.set(true)"
-        class="btn-secondary inline-flex items-center gap-2">
+        [attr.aria-label]="'assistant.mcpBtn' | transloco"
+        [attr.title]="'assistant.mcpBtn' | transloco"
+        class="btn-icon-sm border-0 bg-transparent hover:bg-surface-200/60 dark:hover:bg-surface-800/70">
         <i class="pi pi-key text-sm" aria-hidden="true"></i>
-        <span>{{ 'assistant.mcpBtn' | transloco }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="historyOpen.set(!historyOpen())"
+        [attr.aria-expanded]="historyOpen()"
+        [attr.aria-label]="'assistant.historyBtn' | transloco"
+        [attr.title]="'assistant.historyBtn' | transloco"
+        class="btn-icon-sm border-0 bg-transparent hover:bg-surface-200/60 dark:hover:bg-surface-800/70"
+        [class.text-primary-700]="historyOpen()"
+        [class.dark:text-primary-400]="historyOpen()">
+        <i class="pi pi-history text-sm" aria-hidden="true"></i>
       </button>
     </div>
   </header>
 
-  @if (warningBanner()) {
-    <pantry-alert variant="warning">{{ warningBanner() }}</pantry-alert>
+  @if (warningBanner() || !canWriteKitchen()) {
+    <div class="w-full max-w-4xl mx-auto space-y-2 shrink-0">
+      @if (warningBanner()) {
+        <pantry-alert variant="warning">{{ warningBanner() }}</pantry-alert>
+      }
+
+      @if (!canWriteKitchen()) {
+        <pantry-alert variant="info">{{ 'assistant.viewerNote' | transloco }}</pantry-alert>
+      }
+    </div>
   }
 
-  @if (!canWriteKitchen()) {
-    <pantry-alert variant="info">{{ 'assistant.viewerNote' | transloco }}</pantry-alert>
-  }
+  <!-- Main Open Canvas -->
+  @if (loadingWorkspace() || loadingConversation()) {
+    <div class="flex-1 flex items-center justify-center">
+      <pantry-spinner size="md" />
+    </div>
+  } @else if (providers().length === 0) {
+    <div class="flex-1 flex flex-col items-center justify-center py-8">
+      <h1 class="sr-only">{{ 'assistant.title' | transloco }}</h1>
+      <pantry-empty-state
+        variant="plain"
+        icon="pi pi-sliders-h"
+        [title]="'assistant.emptyNoProviderTitle' | transloco"
+        [description]="'assistant.emptyNoProviderDesc' | transloco"
+        [actionText]="
+          isKitchenOwner() ? ('assistant.emptyNoProviderAction' | transloco) : undefined
+        "
+        actionIcon="pi pi-plus"
+        (actionClick)="showProviderDialog.set(true)" />
+    </div>
+  } @else if (turns().length === 0) {
+    <!-- Linear-inspired Centered Hero & Composer -->
+    <div
+      class="flex-1 flex flex-col items-center justify-center py-6 sm:py-12 w-full max-w-4xl mx-auto">
+      <h1 class="type-page-title text-surface-900 dark:text-white text-center">
+        {{ 'assistant.emptyReadyTitle' | transloco }}
+      </h1>
+      <p class="type-body text-surface-500 dark:text-surface-400 mt-2 text-center max-w-xl">
+        {{ 'assistant.emptyReadyDesc' | transloco }}
+      </p>
 
-  <!-- Main Ledger Workspace (Single cohesive surface, no nested cards) -->
-  <section
-    class="glass-card rounded-2xl border border-surface-200/80 dark:border-surface-800/80 overflow-hidden flex flex-col lg:flex-row assistant-shell">
-    <!-- Conversation History Rail -->
-    <aside
-      class="lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-surface-200 dark:border-surface-800 bg-surface-50/60 dark:bg-surface-900/40 flex flex-col">
-      <div
-        class="p-3 flex items-center justify-between gap-2 border-b border-surface-200/70 dark:border-surface-800/70">
-        <button
-          type="button"
-          (click)="startNewChat()"
-          class="btn-primary flex-1 inline-flex items-center justify-center gap-2">
-          <i class="pi pi-plus text-xs" aria-hidden="true"></i>
-          <span>{{ 'assistant.newChat' | transloco }}</span>
-        </button>
-
-        <button
-          type="button"
-          (click)="mobileHistoryOpen.set(!mobileHistoryOpen())"
-          [attr.aria-expanded]="mobileHistoryOpen()"
-          [attr.aria-label]="'assistant.historyBtn' | transloco"
-          class="btn-icon lg:hidden">
-          <i class="pi pi-history" aria-hidden="true"></i>
-        </button>
+      <div class="w-full mt-7">
+        <ng-container [ngTemplateOutlet]="composerBox" />
       </div>
 
-      <div
-        [class.hidden]="!mobileHistoryOpen()"
-        class="lg:block flex-1 overflow-y-auto p-2 space-y-1 max-h-56 lg:max-h-none">
-        <p class="px-2.5 py-1.5 type-meta text-surface-500 dark:text-surface-400">
-          {{ 'assistant.conversationsTitle' | transloco }}
-        </p>
+      @if (showExamples()) {
+        <section class="w-full mt-8">
+          <div class="flex items-center justify-between gap-2">
+            <p class="type-meta text-surface-500 dark:text-surface-400">
+              {{ 'assistant.examplesHeading' | transloco }}
+            </p>
+            <button
+              type="button"
+              (click)="showExamples.set(false)"
+              [attr.aria-label]="'assistant.hideExamplesAria' | transloco"
+              class="btn-icon-sm">
+              <i class="pi pi-times text-xs" aria-hidden="true"></i>
+            </button>
+          </div>
 
-        @if (conversations().length === 0) {
-          <p class="px-2.5 py-3 type-meta text-surface-500 dark:text-surface-400">
-            {{ 'assistant.noConversations' | transloco }}
-          </p>
-        } @else {
-          @for (conv of conversations(); track conv.id) {
-            <div
-              class="group flex items-center gap-1 rounded-xl transition-colors"
-              [class.bg-primary-500/10]="activeConversationId() === conv.id"
-              [class.hover:bg-surface-200/60]="activeConversationId() !== conv.id"
-              [class.dark:hover:bg-surface-800/60]="activeConversationId() !== conv.id">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+            @for (item of quickPrompts; track item.promptKey) {
               <button
                 type="button"
-                (click)="selectConversation(conv)"
-                class="min-h-[42px] flex-1 min-w-0 px-2.5 py-2 text-left type-label truncate cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-xl"
-                [class.text-primary-700]="activeConversationId() === conv.id"
-                [class.dark:text-primary-300]="activeConversationId() === conv.id"
-                [class.text-surface-700]="activeConversationId() !== conv.id"
-                [class.dark:text-surface-300]="activeConversationId() !== conv.id">
-                {{ conv.title }}
+                (click)="sendQuickPrompt(item.promptKey)"
+                class="rounded-2xl border border-surface-200/90 dark:border-surface-700/80 bg-white/90 dark:bg-surface-800/60 hover:border-surface-300 dark:hover:border-surface-600 hover:bg-white dark:hover:bg-surface-800/90 p-4 text-left flex flex-col gap-2.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                <i
+                  [class]="item.icon + ' text-base text-surface-500 dark:text-surface-400'"
+                  aria-hidden="true"></i>
+                <div class="space-y-1">
+                  <p class="type-label font-semibold text-surface-900 dark:text-white">
+                    {{ item.titleKey | transloco }}
+                  </p>
+                  <p class="type-meta text-surface-500 dark:text-surface-400">
+                    {{ item.promptKey | transloco }}
+                  </p>
+                </div>
               </button>
-              <button
-                type="button"
-                (click)="deleteConversation($event, conv)"
-                [attr.aria-label]="'assistant.deleteConversationAria' | transloco"
-                class="btn-icon opacity-70 hover:opacity-100 shrink-0">
-                <i class="pi pi-trash text-xs" aria-hidden="true"></i>
-              </button>
-            </div>
-          }
-        }
-      </div>
-    </aside>
-
-    <!-- Chat Ledger & Composer -->
-    <div class="flex-1 min-w-0 flex flex-col">
-      <!-- Message Stream -->
-      <div #messageScroll class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 assistant-messages">
-        @if (loadingWorkspace() || loadingConversation()) {
-          <div class="py-12 flex justify-center">
-            <pantry-spinner size="md" />
+            }
           </div>
-        } @else if (providers().length === 0) {
-          <pantry-empty-state
-            variant="plain"
-            icon="pi pi-sliders-h"
-            [title]="'assistant.emptyNoProviderTitle' | transloco"
-            [description]="'assistant.emptyNoProviderDesc' | transloco"
-            [actionText]="
-              isKitchenOwner() ? ('assistant.emptyNoProviderAction' | transloco) : undefined
-            "
-            actionIcon="pi pi-plus"
-            (actionClick)="showProviderDialog.set(true)" />
-        } @else if (turns().length === 0) {
-          <div class="py-6 sm:py-10 flex flex-col items-center text-center space-y-6">
-            <pantry-empty-state
-              variant="plain"
-              icon="pi pi-sparkles"
-              [title]="'assistant.emptyReadyTitle' | transloco"
-              [description]="'assistant.emptyReadyDesc' | transloco" />
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-2xl">
-              @for (promptKey of quickPromptKeys; track promptKey) {
-                <button
-                  type="button"
-                  (click)="sendQuickPrompt(promptKey)"
-                  class="min-h-[42px] px-4 py-3 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900/70 hover:border-primary-500/50 hover:bg-surface-50 dark:hover:bg-surface-800/80 text-left type-body text-surface-700 dark:text-surface-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                  {{ promptKey | transloco }}
-                </button>
-              }
-            </div>
-          </div>
-        } @else {
+        </section>
+      }
+    </div>
+  } @else {
+    <!-- Active Conversation Stream -->
+    <div class="flex-1 min-h-0 flex flex-col">
+      <div #messageScroll class="flex-1 overflow-y-auto assistant-messages py-4">
+        <div class="w-full max-w-4xl mx-auto space-y-6">
           @for (turn of turns(); track turn.id) {
             <article
               class="flex flex-col gap-2"
@@ -170,7 +157,7 @@
 
               @if (turn.role === 'user') {
                 <div
-                  class="px-4 py-3 rounded-2xl bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-sm text-surface-900 dark:text-surface-100 max-w-[min(85%,62ch)] whitespace-pre-wrap break-words">
+                  class="px-4 py-3 rounded-2xl bg-surface-100 dark:bg-surface-800 border border-surface-200/80 dark:border-surface-700/80 text-sm text-surface-900 dark:text-surface-100 max-w-[min(85%,62ch)] whitespace-pre-wrap break-words">
                   {{ turn.content }}
                 </div>
               } @else {
@@ -193,14 +180,13 @@
                   }
 
                   @if (turn.content) {
-                    <div
-                      class="px-4 py-3.5 rounded-2xl bg-white dark:bg-surface-900/80 border border-surface-200/90 dark:border-surface-800">
+                    <div class="px-1">
                       <pantry-safe-markdown [content]="turn.content" />
                     </div>
                   } @else if (streaming()) {
                     <div
                       class="flex items-center gap-2.5 px-1 py-2 text-surface-500 dark:text-surface-400">
-                      <pantry-spinner size="sm" />
+                      <pantry-spinner size="sm" [announce]="false" />
                       <span class="type-meta">{{ 'assistant.thinking' | transloco }}</span>
                     </div>
                   }
@@ -239,49 +225,150 @@
               </div>
             </div>
           }
-        }
+        </div>
       </div>
 
-      <!-- Sticky Composer Bar -->
-      <div
-        class="p-3 sm:p-4 border-t border-surface-200 dark:border-surface-800 bg-surface-50/70 dark:bg-surface-900/60">
-        <div class="flex items-end gap-2.5">
-          <textarea
-            rows="1"
-            [ngModel]="draftMessage()"
-            (ngModelChange)="draftMessage.set($event)"
-            (keydown)="onComposerKeydown($event)"
-            [disabled]="streaming()"
-            [placeholder]="'assistant.composerPlaceholder' | transloco"
-            [attr.aria-label]="'assistant.composerAria' | transloco"
-            class="flex-1 min-h-[42px] max-h-36 px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-950 border border-surface-200 dark:border-surface-700 text-sm text-surface-900 dark:text-surface-100 placeholder:text-surface-500 dark:placeholder:text-surface-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 focus-visible:border-primary-500 resize-y"></textarea>
-
-          @if (streaming()) {
-            <button
-              type="button"
-              (click)="stopStreaming()"
-              class="btn-danger shrink-0 inline-flex items-center gap-2">
-              <i class="pi pi-stop-circle text-sm" aria-hidden="true"></i>
-              <span>{{ 'assistant.stopBtn' | transloco }}</span>
-            </button>
-          } @else {
-            <button
-              type="button"
-              (click)="sendMessage()"
-              [disabled]="!draftMessage().trim()"
-              class="btn-primary shrink-0 inline-flex items-center gap-2">
-              <i class="pi pi-send text-sm" aria-hidden="true"></i>
-              <span>{{ 'assistant.sendBtn' | transloco }}</span>
-            </button>
-          }
-        </div>
-        <p class="mt-1.5 type-meta text-surface-500 dark:text-surface-400">
+      <!-- Docked Bottom Composer -->
+      <div class="shrink-0 pt-3 pb-1 w-full max-w-4xl mx-auto">
+        <ng-container [ngTemplateOutlet]="composerBox" />
+        <p class="mt-2 text-center type-meta text-surface-500 dark:text-surface-400">
           {{ 'assistant.composerHint' | transloco }}
         </p>
       </div>
     </div>
-  </section>
+  }
 </div>
+
+<!-- Shared Unified Composer Template -->
+<ng-template #composerBox>
+  <div
+    class="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800/90 shadow-sm focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/25 transition-colors">
+    <textarea
+      #composerTextarea
+      rows="1"
+      [ngModel]="draftMessage()"
+      (ngModelChange)="draftMessage.set($event)"
+      (input)="autoResizeTextarea($event)"
+      (keydown)="onComposerKeydown($event)"
+      [disabled]="streaming()"
+      [placeholder]="'assistant.composerPlaceholder' | transloco"
+      [attr.aria-label]="'assistant.composerAria' | transloco"
+      class="assistant-composer-input w-full min-h-[48px] max-h-48 px-4 pt-3.5 pb-2 bg-transparent border-0 text-sm text-surface-900 dark:text-surface-100 placeholder:text-surface-500 dark:placeholder:text-surface-400 focus:outline-none focus-visible:outline-none resize-none overflow-y-auto"></textarea>
+
+    <div class="flex items-center justify-between gap-2 px-2.5 pb-2.5 pt-0.5">
+      <div class="min-w-0 flex-1">
+        @if (providers().length > 0) {
+          <p-select
+            [ngModel]="selectedProviderId()"
+            (ngModelChange)="selectedProviderId.set($event)"
+            [options]="providerOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'assistant.modelSelectPlaceholder' | transloco"
+            [ariaLabel]="'assistant.modelSelectAria' | transloco"
+            appendTo="body"
+            styleClass="assistant-model-select"
+            panelStyleClass="assistant-model-select-overlay" />
+        }
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        @if (streaming()) {
+          <button
+            type="button"
+            (click)="stopStreaming()"
+            [attr.aria-label]="'assistant.stopBtn' | transloco"
+            class="w-8 h-8 rounded-full shrink-0 inline-flex items-center justify-center bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40">
+            <i class="pi pi-stop text-xs" aria-hidden="true"></i>
+          </button>
+        } @else {
+          <button
+            type="button"
+            (click)="sendMessage()"
+            [disabled]="!draftMessage().trim()"
+            [attr.aria-label]="'assistant.sendBtn' | transloco"
+            class="w-8 h-8 rounded-full shrink-0 inline-flex items-center justify-center bg-primary-700 hover:bg-primary-800 active:scale-95 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40">
+            <i class="pi pi-arrow-up text-xs" aria-hidden="true"></i>
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<!-- Slide-Over Recent Chats Sidebar -->
+@if (historyOpen()) {
+  <div
+    @backdropFade
+    class="fixed inset-0 z-40 bg-surface-950/25 dark:bg-surface-950/45"
+    (click)="historyOpen.set(false)"
+    aria-hidden="true"></div>
+
+  <aside
+    @historyDrawerMotion
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'assistant.conversationsTitle' | transloco"
+    class="fixed inset-y-0 right-0 z-50 w-72 max-w-[85vw] bg-surface-50 dark:bg-surface-900 border-l border-surface-200 dark:border-white/[0.08] shadow-xl flex flex-col">
+    <div
+      class="px-4 py-3.5 flex items-center justify-between gap-2 border-b border-surface-200 dark:border-surface-800">
+      <h2 class="type-section-title text-surface-900 dark:text-white">
+        {{ 'assistant.conversationsTitle' | transloco }}
+      </h2>
+      <button
+        type="button"
+        (click)="historyOpen.set(false)"
+        [attr.aria-label]="'assistant.closeHistoryAria' | transloco"
+        class="btn-icon-sm">
+        <i class="pi pi-times text-xs" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="p-3 border-b border-surface-200/70 dark:border-surface-800/70">
+      <button
+        type="button"
+        (click)="startNewChat()"
+        class="btn-primary w-full inline-flex items-center justify-center gap-2">
+        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+        <span>{{ 'assistant.newChat' | transloco }}</span>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-2 space-y-1">
+      @if (conversations().length === 0) {
+        <p class="px-3 py-6 text-center type-meta text-surface-500 dark:text-surface-400">
+          {{ 'assistant.noConversations' | transloco }}
+        </p>
+      } @else {
+        @for (conv of conversations(); track conv.id) {
+          <div
+            class="group flex items-center gap-1 rounded-xl transition-colors"
+            [class.bg-primary-500/10]="activeConversationId() === conv.id"
+            [class.hover:bg-surface-200/60]="activeConversationId() !== conv.id"
+            [class.dark:hover:bg-surface-800/60]="activeConversationId() !== conv.id">
+            <button
+              type="button"
+              (click)="selectConversation(conv)"
+              class="min-h-[42px] flex-1 min-w-0 px-2.5 py-2 text-left type-label truncate cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-xl"
+              [class.text-primary-700]="activeConversationId() === conv.id"
+              [class.dark:text-primary-300]="activeConversationId() === conv.id"
+              [class.text-surface-700]="activeConversationId() !== conv.id"
+              [class.dark:text-surface-300]="activeConversationId() !== conv.id">
+              {{ conv.title }}
+            </button>
+            <button
+              type="button"
+              (click)="deleteConversation($event, conv)"
+              [attr.aria-label]="'assistant.deleteConversationAria' | transloco"
+              class="btn-icon-sm opacity-70 hover:opacity-100 shrink-0 me-1">
+              <i class="pi pi-trash text-xs" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      }
+    </div>
+  </aside>
+}
 
 <pantry-provider-settings-dialog
   [(visible)]="showProviderDialog"
