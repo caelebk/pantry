@@ -625,13 +625,17 @@ textarea[pTextarea],
 
 /* Form fields share the same surface across inputs and dropdowns. */
 pantry-form-field {
-  --pantry-form-control-background: rgba(255, 255, 255, 0.8);
-  --pantry-form-control-border: var(--color-surface-200);
+  --pantry-form-control-background: #ffffff;
+  --pantry-form-control-border: var(--color-surface-300);
 }
 
 :where(.dark, .dark *) pantry-form-field {
-  --pantry-form-control-background: color-mix(in srgb, var(--color-surface-900) 80%, transparent);
-  --pantry-form-control-border: var(--color-surface-700);
+  --pantry-form-control-background: color-mix(
+    in srgb,
+    var(--color-surface-700) 45%,
+    var(--color-surface-800)
+  );
+  --pantry-form-control-border: rgba(255, 255, 255, 0.14);
 }
 
 pantry-form-field
@@ -1393,11 +1397,17 @@ p-inputnumber {
 
 /* Harmonize controls & info alerts sitting on the elevated dialog surface */
 .p-dialog pantry-form-field {
-  --pantry-form-control-background: var(--color-surface-50);
+  --pantry-form-control-background: #ffffff;
+  --pantry-form-control-border: var(--color-surface-300);
 }
 
 :where(.dark, .dark *) .p-dialog pantry-form-field {
-  --pantry-form-control-background: color-mix(in srgb, var(--color-surface-900) 80%, transparent);
+  --pantry-form-control-background: color-mix(
+    in srgb,
+    var(--color-surface-700) 45%,
+    var(--color-surface-800)
+  );
+  --pantry-form-control-border: rgba(255, 255, 255, 0.14);
 }
 
 :where(.dark, .dark *)
@@ -1411,7 +1421,12 @@ p-inputnumber {
     .p-inputnumber-input,
     .p-datepicker-input
   ) {
-  background-color: color-mix(in srgb, var(--color-surface-900) 80%, transparent) !important;
+  background-color: color-mix(
+    in srgb,
+    var(--color-surface-700) 45%,
+    var(--color-surface-800)
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 :where(.dark, .dark *) .p-dialog .btn-secondary {
