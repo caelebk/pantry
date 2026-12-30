@@ -259,7 +259,7 @@ Buttons are global CSS classes in `frontend/src/styles.scss`, applied as `<butto
 
 - **Shape:** gently rounded (12px), always 42px tall.
 - **Primary (`btn-primary`):** Ember Orange Deep (`primary-700`) fill, white 14px semibold text, 20px side padding, 8px icon gap, no shadow. Hover goes to `primary-800`. Active goes to `primary-900` and scales to 0.98. Disabled is 50% opacity.
-- **Secondary (`btn-secondary`):** transparent with a 1px Slate 200 border and Slate 700 text; hover fills with Slate 100. In dark mode it uses a Slate 700 border, Slate 300 text, and Slate 800 hover.
+- **Secondary (`btn-secondary`):** soft filled Slate 100 surface with a 1px Slate 200 border and Slate 800 text; hover fills with Slate 200. In dark mode it uses `rgba(255, 255, 255, 0.08)` fill and border with Slate 100 text, and `rgba(255, 255, 255, 0.14)` on hover.
 - **Ghost (`btn-ghost`):** transparent, Slate 500 text (dark: Slate 300), 14px padding. Hover darkens the text and fills with Slate 100 (dark: Slate 800).
 - **Danger (`btn-danger`):** rose at 10% fill with a 20% rose border and `rose-600` text (dark: `rose-400`). Hover goes to 20% fill. It uses 16px side padding, not 20px. When you next change button padding, align it with the other buttons.
 - **Icon (`btn-icon`):** 42×42, transparent background with no border outline at rest (bare icon — no button-esque box styling), Slate 500 icon (dark: Slate 400). Hover/focus adds a subtle surface tint (`Slate 100`, dark: `Slate 800`) and keyboard focus ring. Destructive icon buttons use rose hover color (`rose-600`, dark: `rose-400`). The icon must have at least 3:1 contrast and always carry an `aria-label`.
