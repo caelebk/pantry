@@ -473,9 +473,9 @@ One quiet range status and a plain page indicator with `aria-current="page"`; ev
 The shopping list and the meal planner follow these layout and content rules.
 
 - **Shopping list:** Uses the full `1280px` workspace (`.page-layout`) aligned with the shell breadcrumb edge.
-  - Below `page-header`, a single horizontal desktop toolbar row (`flex-col lg:flex-row`) pairs the inline Quick Add bar (`input` + primary submit button) on the left with the store filter `p-select` (`data-select-variant="filter"`) and remaining to-buy item count on the right. Default store filter is "All stores."
+  - Below `page-header`, an `8 / 4` desktop toolbar (`grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-center`) aligns with the store cards and cart panel below it: a unified inline Quick Add bar with a leading `+` icon and an embedded right-edge submit action spans `lg:col-span-8`, and the full-width store filter `p-select` (`data-select-variant="filter"`) sits in `lg:col-span-4`. Default store filter is "All stores."
   - Below the toolbar, the body uses an `8 / 4` two-pane desktop grid (`lg:grid-cols-12 gap-6 items-start`):
-    - **Left pane (`lg:col-span-8`):** Unchecked items grouped by store in A to Z order ("No store" last), stacked in a single column (`flex-col gap-5`). Each group is one bordered `pantryCard` (`padding="none"`) with its store header (icon, store name, and remaining count `pantry-badge`) inside the top of the card (`border-b`); stores with a saved aisle order render aisle sub-headers inside the card.
+    - **Left pane (`lg:col-span-8`):** Unchecked items grouped by store in A to Z order ("Any store" last), stacked in a single column (`flex-col gap-5`). Each group is one bordered `pantryCard` (`padding="none"`) with its store header (icon, store name, and remaining count `pantry-badge`) inside the top of the card (`border-b`).
     - **Right pane (`lg:col-span-4 lg:sticky lg:top-6`):** On `lg+`, holds the collapsible "In cart" & Restock card (with checked items, `Clear`, ready hint, and full-width primary `Restock` footer) — or a calm empty-cart placeholder card when nothing is checked so the layout stays balanced.
   - Each row has a checkbox in a 42px hit area and a link to the item edit page showing the name above a meta line ("For <recipe>" or the category, and the price when set).
   - Unchecked rows show inline `-` / quantity+unit / `+` stepper controls (`btn-icon-sm`) and an inline `btn-icon-sm` remove button on the right.
@@ -486,20 +486,37 @@ The shopping list and the meal planner follow these layout and content rules.
   - When "All stores" is selected, in-cart rows include the item's store name in their meta line so items keep their store context.
   - On `<lg` only, a sticky bottom Restock bar pins within the workspace while items are in the cart (with `pb-28` scroll clearance on the page layout, reset on `lg:pb-0`). It displays a Fresh Emerald `pantry-badge` (`N in cart`) that jumps to the inline cart section, plus the primary `Restock` action. At rest it uses a flat card border and ambient shadow; when pinned above scrolling checklist rows it lifts with the floating overlay shadow.
   - With one store selected, Restock sends only that store's checked items in the `ids` query parameter, and Clear removes only that store's checked items.
-- **Secondary actions:** Stores and Add from meal plan are shown as `btn-secondary` buttons in the header on `md+` and inside a `p-menu` popup (opened by a `btn-icon` ellipsis button) on `<md`.
+- **Secondary actions:** Stores and Add from meal plan are shown as borderless `btn-ghost` buttons in the header on `md+` (leaving `+ Add item` as the sole primary CTA) and inside a `p-menu` popup (opened by a `btn-icon` ellipsis button) on `<md`.
 - **Meal planner:** The planner is one table.
   - The rows are Breakfast, Lunch, Dinner, and Snacks. The columns are the days, from Monday to Sunday.
   - Today's day name and its "Today" label are orange. Today's column header has `aria-current="date"`.
-  - A filled cell shows the recipe name and one status. The status is "Cooked", "N missing", or "In stock."
+  - A filled recipe cell shows the recipe name and one status. The status is "Cooked", "N missing", or "In stock."
+  - A filled dining (eat-out) cell shows the restaurant name (`type-label`) on the first line and a meta line with the order-type icon and label (`pi-building` Restaurant, `pi-shop` Takeout, `pi-truck` Delivery) followed by the per-meal total in `tabular-nums`: prefixed with `"Est."` before it is eaten (e.g. `· Est. $45.00`) or plain after (e.g. `· $47.20`). Status is neutral `"Eaten"` or omitted—never `"N missing"` or `"In stock"`, and never orange because the cell is not a link target.
   - A "N missing" status has a neutral hollow dot. Missing is not a food condition. It never uses a status hue.
-  - The cell actions (cooked toggle and remove) are hidden until the cell is hovered or focused. The empty-cell "Add <meal type>" pills reveal vertically down the hovered or focused day column.
+  - The cell actions (cooked/eaten toggle, **Edit** opening `/meal-planner/plan?mealId=…`, and remove) are hidden until the cell is hovered or focused. The empty-cell "Add <meal type>" pills reveal vertically down the hovered or focused day column.
   - On devices without hover, these controls are always visible.
   - One footer line under the table counts the missing ingredients. It offers "Add to shopping list."
 - **Below md:** The table becomes one card with a list of days.
-  - Each day shows only its planned meals.
+  - Each day shows only its planned meals with the same recipe or dining content.
   - The actions are 42px and always visible.
   - Each day has an "Add" button.
-- **Not shown:** These pages do not show budget totals, progress bars, calories, prep time, bulk select, or "added by" metadata. Do not add them back.
+- **Not shown:** These pages do not show budget roll-ups, progress bars, calories, prep time, bulk select, or "added by" metadata. Per-meal totals are allowed on dining cells and order history rows; never add weekly/monthly budget totals back.
+
+#### Dining order form
+
+Used on `/meal-planner/plan` when the source toggle (`pantry-segmented-control`: `Cook a recipe` | `Eat out`) is set to `Eat out`. It follows the standard form layout (`.page-layout` root, centered `w-full md:w-[50vw] max-w-full mx-auto` column, stacked `pantry-card`s with `gap-6`, inner fields at `w-full md:w-4/5 mx-auto`).
+
+- **Receipt-shaped order card:** Top-to-bottom reading order mirrors a receipt—header row (`Order` title, optional `Scan receipt` `btn-secondary` with `pi-receipt`, and local/cloud provider disclosure in `type-meta`), scan status alert, order type `pantry-segmented-control` with icons, restaurant `p-autoComplete` (`appendTo="body"`, recent first, inline `Add "X"` row), dish rows, fees and tax rows with `pantry-menu-button` (`Add fee`), tip control, summary totals (`type-value`, right-aligned `tabular-nums`, polite live region debounced 500 ms), and a disclosure for notes and receipt photo thumbnail (`pantry-image-lightbox`).
+- **Dish row anatomy:** Desktop places `[dish name p-autoComplete (flex-1)] [pantry-quantity-stepper] [price 8rem, right-aligned] [btn-icon-sm remove]` on one line; phones put the name full-width with qty, price, and remove on a second line. Rows separate with hairlines, never nested cards (One Frame Rule). Pressing Enter on the last price field adds a row and focuses its name; removing a row moves focus to the previous row's name (or `Add dish`). Picking a saved dish fills the last-paid price for the current order type (with a meta hint) or shows the last-paid price for another order type without filling it.
+- **Tip control:** Uses `pantry-segmented-control` presets with live dollar previews (calculated on the **pre-tax subtotal minus discounts**, never fees or tax) plus a `Custom` option switching between `$` and `%`. Presets recalculate as dishes change; a custom `$` amount does not.
+- **Total-only mode:** When there are 0 dishes and 0 fees, the summary Total becomes an editable currency input (`p-inputNumber mode="currency"`) with a helper hint inviting users to itemize or just enter what they paid.
+- **Reconciliation alert:** When a scanned receipt's printed total differs from the calculated total, a warning `pantry-alert` reports both amounts and offers `Use receipt total` (adds a single `adjustment` or `discount` row labeled `"Receipt adjustment"`) and `Keep mine`.
+- **Sticky mobile summary bar:** On `<lg`, a sticky bottom bar reuses the Restock dock pattern (flat card border and ambient shadow at rest, floating overlay shadow when pinned) to keep **Total** and **Save** reachable.
+
+#### Restaurants list and detail pages
+
+- **`/meal-planner/restaurants` (list):** Uses `pantry-page-header` with an `Add restaurant` primary action, a `pantry-search-input`, and a `Show archived` `pantry-checkbox-row`. Each row displays the restaurant name and order meta (`N orders · last on <date>`), linking to the detail page with a trailing chevron.
+- **`/meal-planner/restaurants/:id` (detail):** Uses `pantry-page-header` with Back, the name (rename via `btn-ghost` opening a `pantry-dialog`), and a `pantry-menu-button` holding Archive or Restore (confirmed via `pantry-confirm-dialog`). Two cards follow: **Dishes** (table on desktop with `Dish | Restaurant | Takeout | Delivery` inline currency inputs and per-row menu; stacked label/value rows on phones) and **Recent orders** (last 10 orders linking to `/meal-planner/plan?mealId=…` as per-restaurant history, not a budget roll-up).
 
 ### Shell Surface (flat slate + matte grain)
 
