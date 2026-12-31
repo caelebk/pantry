@@ -6,7 +6,12 @@ import { Ingredient } from '@models/ingredient.model';
 import { Item } from '@models/items.model';
 import { Recipe, RecipeIngredientDTO } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
-import { AuthImageComponent, BadgeComponent, CardSurfaceDirective } from '@ui';
+import {
+  AuthImageComponent,
+  BadgeComponent,
+  CardSurfaceDirective,
+  ProgressBarComponent,
+} from '@ui';
 import {
   isIngredientAvailable,
   RecipeAvailability,
@@ -26,6 +31,7 @@ import { resolveRecipeRanking } from '../../recipe-ranking';
     CardSurfaceDirective,
     AuthImageComponent,
     BadgeComponent,
+    ProgressBarComponent,
   ],
   templateUrl: './recipe-card.component.html',
   styleUrl: './recipe-card.component.scss',

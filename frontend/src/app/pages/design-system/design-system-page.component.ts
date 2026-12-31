@@ -7,11 +7,20 @@ import {
   BadgeComponent,
   BarcodeScannerComponent,
   CardComponent,
+  CheckboxRowComponent,
   ConfirmDialogService,
   DataTablePaginationComponent,
+  DialogComponent,
+  DisclosureComponent,
   EmptyStateComponent,
+  FilterSelectComponent,
+  FilterSelectOption,
   FormFieldComponent,
+  MenuButtonComponent,
+  PageHeaderComponent,
   PhotoPickerComponent,
+  ProgressBarComponent,
+  QuantityStepperComponent,
   SearchInputComponent,
   SegmentedControlComponent,
   SegmentedOption,
@@ -19,9 +28,8 @@ import {
   SpinnerComponent,
   TooltipComponent,
 } from '@ui';
-import { CheckboxModule } from 'primeng/checkbox';
+import { MenuItem } from 'primeng/api';
 import { DatePickerModule } from 'primeng/datepicker';
-import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
@@ -43,18 +51,24 @@ import { TextareaModule } from 'primeng/textarea';
     BadgeComponent,
     BarcodeScannerComponent,
     CardComponent,
+    CheckboxRowComponent,
     DataTablePaginationComponent,
+    DialogComponent,
+    DisclosureComponent,
     EmptyStateComponent,
+    FilterSelectComponent,
     FormFieldComponent,
+    MenuButtonComponent,
+    PageHeaderComponent,
     PhotoPickerComponent,
+    ProgressBarComponent,
+    QuantityStepperComponent,
     SearchInputComponent,
     SegmentedControlComponent,
     SkeletonComponent,
     SpinnerComponent,
     TooltipComponent,
-    CheckboxModule,
     DatePickerModule,
-    DialogModule,
     InputNumberModule,
     InputTextModule,
     SelectModule,
@@ -227,29 +241,15 @@ import { TextareaModule } from 'primeng/textarea';
             inputStyleClass="w-full text-center tabular-nums" />
         </pantry-form-field>
         <div class="flex flex-col justify-end">
-          <label class="type-label text-surface-700 dark:text-surface-300 mb-1.5" for="ds-filter">
-            Filter select variant
-          </label>
-          <p-select
+          <span class="type-label text-surface-700 dark:text-surface-300 mb-1.5">
+            Filter select
+          </span>
+          <pantry-filter-select
             inputId="ds-filter"
-            data-select-variant="filter"
-            styleClass="pantry-filter-select w-full"
-            panelStyleClass="pantry-filter-select-overlay"
+            label="Location"
             [options]="filterOptions"
-            optionLabel="label"
-            optionValue="value"
-            [ngModel]="selectedFilter()"
-            (ngModelChange)="selectedFilter.set($event)"
-            appendTo="body">
-            <ng-template #selectedItem let-option>
-              <span class="truncate">
-                <span class="text-surface-500 dark:text-surface-400 font-normal">Location: </span>
-                <span class="text-surface-900 dark:text-white font-medium">{{
-                  option?.label
-                }}</span>
-              </span>
-            </ng-template>
-          </p-select>
+            [(value)]="selectedFilter"
+            defaultValue="all" />
         </div>
         <div class="sm:col-span-2">
           <pantry-form-field label="Notes" forId="ds-notes" badge="Optional">
@@ -262,21 +262,15 @@ import { TextareaModule } from 'primeng/textarea';
           </pantry-form-field>
         </div>
         <div class="sm:col-span-2 flex flex-wrap items-center gap-6">
-          <label class="inline-flex min-h-[42px] items-center gap-2.5 cursor-pointer select-none">
-            <p-checkbox
-              [binary]="true"
-              [ngModel]="checkboxChecked()"
-              (ngModelChange)="checkboxChecked.set(!!$event)" />
-            <span class="type-label text-surface-700 dark:text-surface-200">Standard checkbox</span>
-          </label>
-          <label class="inline-flex min-h-[42px] items-center gap-2.5 cursor-pointer select-none">
-            <p-checkbox
-              class="checkbox-in-cart"
-              [binary]="true"
-              [ngModel]="inCartChecked()"
-              (ngModelChange)="inCartChecked.set(!!$event)" />
-            <span class="type-label text-surface-700 dark:text-surface-200">In-cart checkbox</span>
-          </label>
+          <pantry-checkbox-row [(checked)]="checkboxChecked" label="Standard checkbox" />
+          <pantry-checkbox-row
+            [(checked)]="inCartChecked"
+            label="In-cart checkbox"
+            variant="in-cart" />
+        </div>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-6">
+          <pantry-quantity-stepper [(value)]="stepperQty" [min]="1" [max]="12" unit="pcs" />
+          <pantry-menu-button ariaLabel="More actions" [items]="sampleMenuItems" />
         </div>
       </div>
     </pantry-card>
@@ -378,6 +372,55 @@ import { TextareaModule } from 'primeng/textarea';
         itemLabel="items" />
     </pantry-card>
 
+    <!-- Page Header & Disclosure & Progress -->
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Page Header</h2>
+      <pantry-page-header
+        title="Fresh Fruit Salad"
+        subtitle="Example detail page header primitive"
+        backLabel="Back to recipes">
+        <span headerMeta class="type-meta text-surface-500 dark:text-surface-400">
+          5 min prep · 2 servings
+        </span>
+        <pantry-tooltip headerActions text="Edit recipe" position="bottom">
+          <button type="button" class="btn-icon" aria-label="Edit recipe">
+            <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
+          </button>
+        </pantry-tooltip>
+        <pantry-menu-button headerActions ariaLabel="Recipe actions" [items]="sampleMenuItems" />
+      </pantry-page-header>
+    </pantry-card>
+
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Progress Bars</h2>
+      <div class="space-y-4 max-w-md">
+        <pantry-progress-bar [value]="85" variant="fresh" size="sm" ariaLabel="Fresh stock" />
+        <pantry-progress-bar [value]="55" variant="expiring" size="md" ariaLabel="Expiring stock" />
+        <pantry-progress-bar [value]="25" variant="expired" size="md" ariaLabel="Expired stock" />
+        <pantry-progress-bar [value]="68" variant="primary" size="lg" ariaLabel="Recipe progress" />
+      </div>
+    </pantry-card>
+
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Disclosures</h2>
+      <div class="space-y-4 max-w-xl">
+        <pantry-disclosure label="More details" meta="Optional" [(open)]="ghostDisclosureOpen">
+          <p class="type-body text-surface-600 dark:text-surface-300">
+            Ghost disclosure for optional form sections and inline notes.
+          </p>
+        </pantry-disclosure>
+        <pantry-disclosure
+          label="In cart"
+          meta="3 items"
+          variant="card"
+          [(open)]="cardDisclosureOpen">
+          <p class="type-body text-surface-600 dark:text-surface-300">
+            Card disclosure for collapsible panels and grouped checklists.
+          </p>
+        </pantry-disclosure>
+      </div>
+    </pantry-card>
+
     <!-- Tooltips -->
     <pantry-card>
       <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Tooltips</h2>
@@ -432,15 +475,7 @@ import { TextareaModule } from 'primeng/textarea';
       }
     </pantry-card>
 
-    <p-dialog
-      header="Example modal dialog"
-      [visible]="sampleDialogVisible()"
-      (visibleChange)="sampleDialogVisible.set($event)"
-      [modal]="true"
-      [draggable]="false"
-      [resizable]="false"
-      [style]="{ width: '28rem', maxWidth: 'calc(100vw - 2rem)' }"
-      appendTo="body">
+    <pantry-dialog header="Example modal dialog" [(visible)]="sampleDialogVisible" size="md">
       <div class="space-y-4">
         <pantry-alert variant="info">
           Dialogs share one opaque elevated surface, header hairline, and control styling.
@@ -448,17 +483,16 @@ import { TextareaModule } from 'primeng/textarea';
         <pantry-form-field label="Kitchen name" forId="ds-dialog-input" [required]="true">
           <input pInputText id="ds-dialog-input" placeholder="e.g. Home Kitchen" class="w-full" />
         </pantry-form-field>
-        <div
-          class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/75 dark:border-white/10">
-          <button type="button" class="btn-secondary" (click)="sampleDialogVisible.set(false)">
-            Cancel
-          </button>
-          <button type="button" class="btn-primary" (click)="sampleDialogVisible.set(false)">
-            Save
-          </button>
-        </div>
       </div>
-    </p-dialog>
+      <ng-container dialogFooter>
+        <button type="button" class="btn-secondary" (click)="sampleDialogVisible.set(false)">
+          Cancel
+        </button>
+        <button type="button" class="btn-primary" (click)="sampleDialogVisible.set(false)">
+          Save
+        </button>
+      </ng-container>
+    </pantry-dialog>
 
     <pantry-barcode-scanner
       [visible]="barcodeScannerVisible()"
@@ -471,15 +505,22 @@ export class DesignSystemPageComponent {
   readonly selectedUnit = signal<string>('g');
   readonly selectedDate = signal<Date | null>(null);
   readonly servings = signal<number>(2);
-  readonly filterOptions = [
+  readonly filterOptions: readonly FilterSelectOption<string>[] = [
     { label: 'All', value: 'all' },
     { label: 'Fridge', value: 'fridge' },
     { label: 'Freezer', value: 'freezer' },
     { label: 'Pantry', value: 'pantry' },
   ];
-  readonly selectedFilter = signal<string>('all');
+  readonly selectedFilter = signal<string | null>('all');
   readonly checkboxChecked = signal<boolean>(true);
   readonly inCartChecked = signal<boolean>(true);
+  readonly stepperQty = signal<number>(2);
+  readonly ghostDisclosureOpen = signal<boolean>(false);
+  readonly cardDisclosureOpen = signal<boolean>(true);
+  readonly sampleMenuItems: MenuItem[] = [
+    { label: 'Manage stores', icon: 'pi pi-shop' },
+    { label: 'Add from meal plan', icon: 'pi pi-calendar' },
+  ];
 
   readonly demoPhotoId = signal<string | null>(null);
   readonly demoPhotoUrl = signal<string | null>(null);
