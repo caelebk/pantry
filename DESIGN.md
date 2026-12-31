@@ -326,6 +326,13 @@ Use PrimeNG `p-checkbox`. Put it in a hit area of at least 42×42px. Include its
 
 A checked shopping-list item in the in-cart tray uses Fresh Emerald instead of the orange checked state. Add the class `checkbox-in-cart` to the `p-checkbox` host. The global rule in `frontend/src/styles.scss` sets the emerald fill and border. Use it only for in-cart items.
 
+### Checkbox row (`pantry-checkbox-row`)
+
+Use `<pantry-checkbox-row>` (`CheckboxRowComponent`, `CheckboxRowVariant = 'default' | 'in-cart'`) from `@ui` to wrap a PrimeNG `p-checkbox [binary]="true"` inside a 42px minimum `<label>` hit target.
+
+- **API:** `checked` (two-way model), `label`, `hint`, `disabled`, `variant` (`'default' | 'in-cart'`), and `inputId`. Falls back to `<ng-content />` when `label` is empty.
+- **Behavior:** the full `<label>` row is clickable, meeting the 42px touch-target contract without manual checkbox wrapper markup. Use `variant="in-cart"` only for in-cart shopping-list items.
+
 ### Alert (`pantry-alert`)
 
 Use it for an inline message inside a page or form: info, success, warning, or danger. Do not hand-roll a colored message box.
@@ -354,6 +361,13 @@ Use it for an inline message inside a page or form: info, success, warning, or d
   - Table filters use `styleClass="pantry-filter-select"` with `panelStyleClass="pantry-filter-select-overlay"` so triggers fit their content cleanly.
 - **Overlay:** Slate 100 (dark: Slate 800), 12px radius, floating overlay shadow.
 
+### Filter select (`pantry-filter-select`)
+
+Use `<pantry-filter-select>` (`FilterSelectComponent<T>`, `FilterSelectOption<T>`) from `@ui` for toolbar filters and sort controls instead of configuring `p-select` templates per page.
+
+- **API:** `label`, `options`, `value` (two-way model), `defaultValue`, `filter`, `inputId`, and `ariaLabel`.
+- **Behavior & style:** wraps PrimeNG `p-select` with `data-select-variant="filter"` and `appendTo="body"`, formats the closed trigger as `Descriptor: SelectedValue`, and resets `value` to `defaultValue` when cleared.
+
 ### Feedback & Loading
 
 - **Spinner (`pantry-spinner`):** sizes `xs`–`lg`; colors `primary`, `white`, `surface`; `inline` or `stacked`. It announces itself (`role="status"`, polite). Set `[announce]="false"` when it sits in a button or beside visible loading text, so screen readers do not hear it twice. Never copy an `animate-spin` SVG or border spinner into a page.
@@ -381,6 +395,14 @@ All PrimeNG `p-dialog` modals and `pantry-confirm-dialog` share one unified elev
 
 Body-mounted dialogs have viewport bounds and restore focus to a visible, non-inert opener (breakpoint changes may update `returnFocusTo`). Kitchen creation always uses the shared `KitchenCreateDialogComponent` (sidebar and Profile): it owns validation, the pending request, the `KitchenService` cache update, translated success feedback, and persistent inline failure. A pending create blocks dismissal and duplicate submission. Full-size photo previews use the shared `ImageLightboxComponent` (`pantry-image-lightbox` from `@ui`), a body-mounted modal dialog (`w-[94vw] max-w-4xl`) that displays authenticated images via `pantry-auth-image`, supports an optional caption, and restores focus to `returnFocusTo` or the captured opener on close.
 
+### Dialog (`pantry-dialog`)
+
+Use `<pantry-dialog>` (`DialogComponent`, `DialogSize = 'sm' | 'md' | 'lg' | 'xl'`) from `@ui` for standard modal dialogs instead of repeating PrimeNG `p-dialog` boilerplate.
+
+- **API:** `header`, `visible` (two-way model), `size` (`'sm' | 'md' | 'lg' | 'xl'`), `closable`, `closeOnEscape`, `dismissableMask`, `blockScroll`, `closeAriaLabel`, and `styleClass`. Outputs: `shown`, `hidden`.
+- **Slots:** default body content and `[dialogFooter]` for action buttons.
+- **Behavior & style:** wraps PrimeNG `p-dialog` with `appendTo="body"`, modal scrim, non-draggable/non-resizable bounds, and responsive viewport sizing (`calc(100vw - 2rem)`, `calc(100dvh - 2rem)`).
+
 ### Confirmation (`pantry-confirm-dialog`)
 
 Use it for every confirmation. Never call native `confirm()`.
@@ -389,6 +411,42 @@ Use it for every confirmation. Never call native `confirm()`.
 - **Call:** `const ok = await confirmDialog.confirm({ title, message, acceptLabel?, rejectLabel?, destructive?, icon? })` with `ConfirmDialogService` from `@ui`. The promise resolves `true` on accept. It resolves `false` on cancel, Escape, or backdrop dismissal.
 - **Destructive:** set `destructive: true` for an action that removes data or signs the user out. The accept button becomes `btn-danger` and the icon becomes a warning triangle. Focus goes to Cancel first.
 - **Copy:** the title names the action as a question ("Log out of all devices?"). The message states the effect. Use specific button labels, not "OK".
+
+### Page header (`pantry-page-header`)
+
+Use `<pantry-page-header>` (`PageHeaderComponent`) from `@ui` for routed page titles, optional back navigation, metadata, and header actions.
+
+- **API:** `title`, `subtitle`, `backLabel`, `backAriaLabel`, `backLink`, `backDisabled`, and `centered`. Output: `backClick`.
+- **Slots:** `[headerMeta]` and `[headerActions]`.
+- **Behavior & layout:** renders a flush-left back link/button (`-ms-3.5`) above `h1.type-page-title` and optional `subtitle`. Setting `centered` applies the standard form-page column (`w-full md:w-[50vw] max-w-full mx-auto`).
+
+### Disclosure (`pantry-disclosure`)
+
+Use `<pantry-disclosure>` (`DisclosureComponent`, `DisclosureVariant = 'ghost' | 'card'`) from `@ui` for accessible collapsible sections.
+
+- **API:** `label`, `meta`, `open` (two-way model), and `variant` (`'ghost' | 'card'`).
+- **Behavior & accessibility:** renders a 42px trigger wired with `aria-expanded`, `aria-controls`, and a rotating chevron. Body expansion uses a bounded `grid-template-rows` animation that respects `prefers-reduced-motion`.
+
+### Progress bar (`pantry-progress-bar`)
+
+Use `<pantry-progress-bar>` (`ProgressBarComponent`, `ProgressBarVariant = 'primary' | 'fresh' | 'expiring' | 'expired'`, `ProgressBarSize = 'sm' | 'md' | 'lg'`) from `@ui` for horizontal progress meters.
+
+- **API:** `value` (clamped 0–100), `variant`, `size`, and optional `ariaLabel`.
+- **Behavior & accessibility:** uses `.progress-track` with `role="progressbar"`, `aria-valuenow`, `aria-valuemin`, and `aria-valuemax`.
+
+### Quantity stepper (`pantry-quantity-stepper`)
+
+Use `<pantry-quantity-stepper>` (`QuantityStepperComponent`) from `@ui` for inline numeric adjustments.
+
+- **API:** `value` (two-way model), `min`, `max`, `step`, `unit`, `disabled`, `decrementLabel`, and `incrementLabel`.
+- **Style:** renders an inline `- / value / +` control using `.btn-icon-sm` (which grows to 42px on phones and coarse pointers) and `tabular-nums` for the value readout.
+
+### Menu button (`pantry-menu-button`)
+
+Use `<pantry-menu-button>` (`MenuButtonComponent`) from `@ui` for overflow or secondary action menus behind an icon trigger.
+
+- **API:** `icon`, `ariaLabel`, `items`, and `disabled`.
+- **Behavior & accessibility:** pairs a bare `.btn-icon` trigger (`aria-haspopup="menu"`) with a PrimeNG `p-menu [popup]="true" appendTo="body"`.
 
 ### Pagination
 
@@ -469,7 +527,7 @@ The theme is the stored choice (`localStorage` key `pantry.theme`) when it exist
 - **Do** verify light and dark themes together; check contrast against the composited card surface, not the raw token.
 - **Do** provide `prefers-reduced-motion` fallbacks for any animation.
 - **Do** use design tokens (`primary-*`, `surface-*`, `navy-900`) instead of hex values in templates.
-- **Do** use `pantry-confirm-dialog` for confirmations, `pantry-alert` for inline messages, and `pantry-segmented-control` for single-choice toggles.
+- **Do** use `pantry-confirm-dialog` for confirmations, `pantry-alert` for inline messages, `pantry-segmented-control` for single-choice toggles, and the shared `@ui` primitives (`pantry-dialog`, `pantry-page-header`, `pantry-checkbox-row`, `pantry-disclosure`, `pantry-progress-bar`, `pantry-filter-select`, `pantry-quantity-stepper`, `pantry-menu-button`) instead of hand-rolled equivalents.
 - **Do** use sentence case for all UI text.
 - **Do** keep touch targets at 42px or larger on phones.
 
@@ -486,7 +544,7 @@ The theme is the stored choice (`localStorage` key `pantry.theme`) when it exist
 - **Don't** put backdrop blur on panels over the surface.
 - **Don't** use translucent fills for status surfaces. Alerts and status call-outs stay opaque, so the shell surface does not show through them.
 - **Don't** shrink desktop tables or controls to fit phones; restructure instead.
-- **Don't** hand-roll search inputs, spinners, skeletons, empty states, badge pills, segmented controls, alerts, confirm dialogs, native selects, or popup menus. Use the `@ui` primitive or PrimeNG control.
+- **Don't** hand-roll search inputs, spinners, skeletons, empty states, badge pills, segmented controls, alerts, confirm dialogs, dialogs, page headers, checkbox rows, disclosures, progress bars, filter selects, quantity steppers, menu buttons, native selects, or popup menus. Use the `@ui` primitive or PrimeNG control.
 - **Don't** write long inline Tailwind button strings; use the `btn-*` classes.
 - **Don't** hardcode brand hexes (`#ea580c`, `#141c2e`, `#0d1322`, `#f8fafc`) in templates.
 - **Don't** use native `confirm()`, `pi-spin`, `font-extrabold`, `text-gray-*`, `red-*` colors, or text smaller than 12px.
