@@ -27,6 +27,7 @@ import {
   SearchInputComponent,
   SkeletonComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import { DialogModule } from 'primeng/dialog';
 import { forkJoin, Subscription } from 'rxjs';
@@ -52,6 +53,7 @@ interface AssignableIngredientOption {
     SearchInputComponent,
     SkeletonComponent,
     SpinnerComponent,
+    TooltipComponent,
   ],
   templateUrl: './ingredient-group-detail-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

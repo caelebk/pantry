@@ -35,6 +35,7 @@ import {
   ImageLightboxComponent,
   SkeletonComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import {
   getItemTimeStatus,
@@ -71,6 +72,7 @@ import { AuthService } from '../../../core/services/auth.service';
     ImageLightboxComponent,
     SkeletonComponent,
     SpinnerComponent,
+    TooltipComponent,
   ],
   templateUrl: './item-detail-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

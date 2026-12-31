@@ -66,28 +66,30 @@
             </div>
           </div>
           <div class="page-header__actions">
-            <a
-              [routerLink]="['/inventory/ingredients', ingredient.id, 'edit']"
-              [queryParams]="returnParams()"
-              class="btn-icon shrink-0 !border-transparent"
-              [attr.aria-label]="t('ingredientDetail.editIngredient')"
-              [attr.title]="t('ingredientDetail.editIngredient')">
-              <i class="pi pi-pencil" aria-hidden="true"></i>
-            </a>
-            <button
-              type="button"
-              class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
-              [disabled]="isDeletingIngredient()"
-              [attr.aria-busy]="isDeletingIngredient()"
-              [attr.aria-label]="t('ingredientDetail.deleteIngredient')"
-              [attr.title]="t('ingredientDetail.deleteIngredient')"
-              (click)="deleteIngredient()">
-              @if (isDeletingIngredient()) {
-                <pantry-spinner [announce]="false" size="sm" />
-              } @else {
-                <i class="pi pi-trash" aria-hidden="true"></i>
-              }
-            </button>
+            <pantry-tooltip [text]="t('ingredientDetail.editIngredient')" position="bottom">
+              <a
+                [routerLink]="['/inventory/ingredients', ingredient.id, 'edit']"
+                [queryParams]="returnParams()"
+                class="btn-icon shrink-0 !border-transparent"
+                [attr.aria-label]="t('ingredientDetail.editIngredient')">
+                <i class="pi pi-pencil" aria-hidden="true"></i>
+              </a>
+            </pantry-tooltip>
+            <pantry-tooltip [text]="t('ingredientDetail.deleteIngredient')" position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+                [disabled]="isDeletingIngredient()"
+                [attr.aria-busy]="isDeletingIngredient()"
+                [attr.aria-label]="t('ingredientDetail.deleteIngredient')"
+                (click)="deleteIngredient()">
+                @if (isDeletingIngredient()) {
+                  <pantry-spinner [announce]="false" size="sm" />
+                } @else {
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                }
+              </button>
+            </pantry-tooltip>
           </div>
         </header>
 
@@ -226,25 +228,33 @@
                         </td>
                         <td class="py-3.5 px-4 text-right">
                           <div class="flex justify-end gap-1">
-                            <a
-                              [routerLink]="['/inventory/items', item.id, 'edit']"
-                              [queryParams]="returnParams()"
-                              class="btn-icon !border-transparent"
-                              [attr.aria-label]="
-                                t('ingredientDetail.editItem', { name: item.name })
-                              "
-                              ><i class="pi pi-pencil" aria-hidden="true"></i
-                            ></a>
-                            <button
-                              type="button"
-                              class="btn-icon !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
-                              [disabled]="deletingId() !== null"
-                              (click)="deleteItem(item)"
-                              [attr.aria-label]="
-                                t('ingredientDetail.deleteItem', { name: item.name })
-                              ">
-                              <i class="pi pi-trash" aria-hidden="true"></i>
-                            </button>
+                            <pantry-tooltip
+                              [text]="t('ingredientDetail.editItem', { name: item.name })"
+                              position="top">
+                              <a
+                                [routerLink]="['/inventory/items', item.id, 'edit']"
+                                [queryParams]="returnParams()"
+                                class="btn-icon !border-transparent"
+                                [attr.aria-label]="
+                                  t('ingredientDetail.editItem', { name: item.name })
+                                "
+                                ><i class="pi pi-pencil" aria-hidden="true"></i
+                              ></a>
+                            </pantry-tooltip>
+                            <pantry-tooltip
+                              [text]="t('ingredientDetail.deleteItem', { name: item.name })"
+                              position="top">
+                              <button
+                                type="button"
+                                class="btn-icon !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+                                [disabled]="deletingId() !== null"
+                                (click)="deleteItem(item)"
+                                [attr.aria-label]="
+                                  t('ingredientDetail.deleteItem', { name: item.name })
+                                ">
+                                <i class="pi pi-trash" aria-hidden="true"></i>
+                              </button>
+                            </pantry-tooltip>
                           </div>
                         </td>
                       </tr>

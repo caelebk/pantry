@@ -148,7 +148,7 @@ describe('InventoryOverviewPageComponent', () => {
     items.mockRestore();
   });
 
-  it('collapses the 4-tier guide behind an on-demand disclosure with aria-expanded and keeps destinations available', () => {
+  it('shows the 4-tier guide by default without a toggle button and keeps destinations available', () => {
     component.fetchInventoryData();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -157,19 +157,8 @@ describe('InventoryOverviewPageComponent', () => {
     expect(guide).toBeTruthy();
     expect(guide?.textContent).toContain('How inventory is organized');
     expect(guide?.querySelector('dl')).toBeNull();
-    expect(root.querySelector('#inventory-guide-panel')).toBeNull();
-
-    const toggle = guide?.querySelector(
-      'button[aria-controls="inventory-guide-panel"]',
-    ) as HTMLButtonElement | null;
-    expect(toggle).not.toBeNull();
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle?.textContent?.trim()).toContain('Show guide');
-
-    toggle!.click();
-    fixture.detectChanges();
-    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-    expect(toggle?.textContent?.trim()).toContain('Hide guide');
+    expect(root.querySelector('#inventory-guide-panel')).not.toBeNull();
+    expect(guide?.querySelector('button[aria-controls="inventory-guide-panel"]')).toBeNull();
 
     const cards = Array.from(guide?.querySelectorAll('.glass-card') ?? []);
     expect(cards).toHaveLength(4);
@@ -211,12 +200,7 @@ describe('InventoryOverviewPageComponent', () => {
 
     const guide = root.querySelector('#inventory-guide')?.closest('section');
     expect(guide).toBeTruthy();
-    const toggle = guide?.querySelector(
-      'button[aria-controls="inventory-guide-panel"]',
-    ) as HTMLButtonElement | null;
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    toggle?.click();
-    fixture.detectChanges();
+    expect(guide?.querySelector('button[aria-controls="inventory-guide-panel"]')).toBeNull();
     expect(guide?.textContent).toContain('200 g in the fridge');
 
     for (const href of ['/inventory/ingredients', '/inventory/items', '/inventory/groups']) {

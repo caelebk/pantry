@@ -27,15 +27,15 @@
         }
       </div>
     </div>
+  </div>
+
+  <div class="recipe-card__description flex flex-col gap-3">
     @if (resolvedPhotoUrl; as photoSrc) {
       <div
-        class="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800">
+        class="w-full max-w-sm mx-auto aspect-video rounded-xl overflow-hidden border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800">
         <pantry-auth-image [src]="photoSrc" [alt]="recipe.name" />
       </div>
     }
-  </div>
-
-  <div class="recipe-card__description">
     @if (recipe.description) {
       <p class="type-body text-surface-600 dark:text-surface-300 line-clamp-2">
         {{ recipe.description }}

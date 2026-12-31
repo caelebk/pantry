@@ -15,3 +15,4 @@ export * from './search-input/search-input.component';
 export * from './segmented-control/segmented-control.component';
 export * from './skeleton/skeleton.component';
 export * from './spinner/spinner.component';
+export * from './tooltip/tooltip.component';

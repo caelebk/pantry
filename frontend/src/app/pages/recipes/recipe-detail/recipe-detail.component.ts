@@ -29,6 +29,7 @@ import {
   ImageLightboxComponent,
   SkeletonComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import { buildAvailableBaseMap, isIngredientAvailable } from '@utility/recipe-stock';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -60,6 +61,7 @@ import { CookRecipeDialogComponent } from '../recipe-components/cook-recipe-dial
     SkeletonComponent,
     AuthImageComponent,
     ImageLightboxComponent,
+    TooltipComponent,
     CookRecipeDialogComponent,
   ],
   templateUrl: './recipe-detail.component.html',

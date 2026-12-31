@@ -1681,7 +1681,7 @@
     "shoppingListAddedMessage": "Added \"{{ name }}\" to your shopping list.",
     "shoppingListAlreadyMessage": "\"{{ name }}\" is already on your shopping list.",
     "shoppingListAddFailed": "Failed to add \"{{ name }}\" to your shopping list.",
-    "quantityOnHand": "Quantity on hand",
+    "quantityOnHand": "Quantity",
     "freshness": "Freshness",
     "storageLocation": "Storage location",
     "shelfLife": "Shelf life",
@@ -2083,7 +2083,7 @@
     "FINISH_AND_COOK": "Finish & mark as cooked"
   },
   "MEAL_PLAN_SYNC": {
-    "OPEN_BUTTON": "Sync to shopping list",
+    "OPEN_BUTTON": "Sync",
     "DIALOG_TITLE": "Sync meal plan to shopping list",
     "START_DATE": "Start date",
     "END_DATE": "End date",

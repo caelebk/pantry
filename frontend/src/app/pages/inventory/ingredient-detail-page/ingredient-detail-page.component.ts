@@ -31,6 +31,7 @@ import {
   ImageLightboxComponent,
   SkeletonComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import { mapItemDTOToItem } from '@utility/itemUtility/ItemMapper';
 import { isExpired, isExpiringSoon } from '@utility/itemUtility/ItemUtility';
@@ -51,6 +52,7 @@ import { AuthService } from '../../../core/services/auth.service';
     SkeletonComponent,
     SpinnerComponent,
     ImageLightboxComponent,
+    TooltipComponent,
   ],
   templateUrl: './ingredient-detail-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -46,7 +46,9 @@ let nextFieldId = 0;
             </label>
           }
           @if (badge()) {
-            <pantry-badge variant="neutral" size="sm" class="shrink-0">{{ badge() }}</pantry-badge>
+            <pantry-badge variant="neutral" size="sm" [borderless]="true" class="shrink-0">{{
+              badge()
+            }}</pantry-badge>
           }
         </div>
       }

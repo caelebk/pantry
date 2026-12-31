@@ -250,7 +250,7 @@ describe('MealPlannerComponent', () => {
       return { fixture, el: fixture.nativeElement as HTMLElement };
     };
 
-    it('shows the meal count, missing summary footer, and single Sync to shopping list action', () => {
+    it('shows the meal count, missing summary footer, and single Sync action', () => {
       const { el } = render();
       expect(el.querySelector('h1')?.textContent).toContain('Meal planner');
       expect(el.textContent).toContain('2 meals planned');
@@ -258,7 +258,7 @@ describe('MealPlannerComponent', () => {
       expect(el.textContent).not.toContain('Add to shopping list');
       const syncButtons = Array.from(el.querySelectorAll('button')).filter(
         (b) =>
-          b.textContent?.includes('Sync to shopping list') ||
+          b.textContent?.trim() === 'Sync' ||
           b.textContent?.includes('Add to shopping list'),
       );
       expect(syncButtons).toHaveLength(1);
@@ -333,10 +333,10 @@ describe('MealPlannerComponent', () => {
       fixture.detectChanges();
     });
 
-    it('opens the MealPlanSyncDialog from the toolbar Sync to shopping list button for the displayed week', () => {
+    it('opens the MealPlanSyncDialog from the toolbar Sync button for the displayed week', () => {
       const { fixture, el } = render('2026-11-30');
-      const syncBtn = Array.from(el.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Sync to shopping list'),
+      const syncBtn = Array.from(el.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Sync',
       );
       expect(syncBtn).toBeTruthy();
 

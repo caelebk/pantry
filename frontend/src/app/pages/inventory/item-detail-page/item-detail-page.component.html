@@ -80,53 +80,58 @@
             </div>
           </div>
           <div class="page-header__actions shrink-0">
-            <a
-              [routerLink]="['/inventory/items', current.id, 'edit']"
-              [queryParams]="returnParams()"
-              class="btn-icon shrink-0 !border-transparent"
-              [attr.aria-label]="t('itemDetail.editItem')"
-              [attr.title]="t('itemDetail.editItem')">
-              <i class="pi pi-pencil" aria-hidden="true"></i>
-            </a>
-            <button
-              type="button"
-              class="btn-icon shrink-0 !border-transparent"
-              [disabled]="addedToShoppingList() || isDeleting()"
-              [attr.aria-label]="
+            <pantry-tooltip
+              [text]="
                 t(
                   addedToShoppingList()
                     ? 'itemDetail.onShoppingList'
                     : 'itemDetail.addToShoppingList'
                 )
               "
-              [attr.title]="
-                t(
-                  addedToShoppingList()
-                    ? 'itemDetail.onShoppingList'
-                    : 'itemDetail.addToShoppingList'
-                )
-              "
-              (click)="openShoppingListDialog()">
-              @if (addedToShoppingList()) {
-                <i class="pi pi-check" aria-hidden="true"></i>
-              } @else {
-                <i class="pi pi-shopping-cart" aria-hidden="true"></i>
-              }
-            </button>
-            <button
-              type="button"
-              class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
-              [disabled]="isDeleting()"
-              [attr.aria-busy]="isDeleting()"
-              [attr.aria-label]="t('shoppingList.actions.delete')"
-              [attr.title]="t('shoppingList.actions.delete')"
-              (click)="deleteItem()">
-              @if (isDeleting()) {
-                <pantry-spinner [announce]="false" size="sm" />
-              } @else {
-                <i class="pi pi-trash" aria-hidden="true"></i>
-              }
-            </button>
+              position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0 !border-transparent"
+                [disabled]="addedToShoppingList() || isDeleting()"
+                [attr.aria-label]="
+                  t(
+                    addedToShoppingList()
+                      ? 'itemDetail.onShoppingList'
+                      : 'itemDetail.addToShoppingList'
+                  )
+                "
+                (click)="openShoppingListDialog()">
+                @if (addedToShoppingList()) {
+                  <i class="pi pi-check" aria-hidden="true"></i>
+                } @else {
+                  <i class="pi pi-shopping-cart" aria-hidden="true"></i>
+                }
+              </button>
+            </pantry-tooltip>
+            <pantry-tooltip [text]="t('itemDetail.editItem')" position="bottom">
+              <a
+                [routerLink]="['/inventory/items', current.id, 'edit']"
+                [queryParams]="returnParams()"
+                class="btn-icon shrink-0 !border-transparent"
+                [attr.aria-label]="t('itemDetail.editItem')">
+                <i class="pi pi-pencil" aria-hidden="true"></i>
+              </a>
+            </pantry-tooltip>
+            <pantry-tooltip [text]="t('shoppingList.actions.delete')" position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+                [disabled]="isDeleting()"
+                [attr.aria-busy]="isDeleting()"
+                [attr.aria-label]="t('shoppingList.actions.delete')"
+                (click)="deleteItem()">
+                @if (isDeleting()) {
+                  <pantry-spinner [announce]="false" size="sm" />
+                } @else {
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                }
+              </button>
+            </pantry-tooltip>
           </div>
         </header>
 
@@ -145,7 +150,7 @@
                   <dd class="type-value text-surface-900 dark:text-white">
                     {{ current.quantity | number: '1.0-3' }}
                     <span class="type-label text-surface-500 dark:text-surface-400">
-                      {{ current.unit.shortName || current.unit.name }}
+                      {{ current.unit.name || current.unit.shortName }}
                     </span>
                   </dd>
                 </div>

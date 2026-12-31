@@ -350,7 +350,12 @@ describe('IngredientGroupDetailPageComponent', () => {
 
     expect(deleteBtn).toBeTruthy();
     expect(deleteBtn.disabled).toBe(false);
-    expect(deleteBtn.getAttribute('title')).toContain('Remove or reassign all ingredients');
+    const deleteTooltip = deleteBtn.closest('pantry-tooltip') as HTMLElement;
+    deleteTooltip.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(deleteTooltip.querySelector('[role="tooltip"]')?.textContent).toContain(
+      'Remove or reassign all ingredients',
+    );
 
     deleteBtn.click();
     fixture.detectChanges();

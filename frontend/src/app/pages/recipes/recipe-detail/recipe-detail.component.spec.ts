@@ -325,7 +325,7 @@ describe('RecipeDetailComponent simplified view and cook checklist', () => {
   it('opens the cook dialog when Mark as cooked is clicked and refreshes stock after cook', () => {
     const cookBtn = Array.from(
       fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
-    ).find((b) => b.textContent?.includes('Mark as cooked'));
+    ).find((b) => b.getAttribute('aria-label') === 'Mark as cooked');
     expect(cookBtn).toBeTruthy();
 
     cookBtn!.click();

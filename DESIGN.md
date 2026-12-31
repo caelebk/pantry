@@ -362,6 +362,14 @@ Use it for an inline message inside a page or form: info, success, warning, or d
 - **Empty state (`pantry-empty-state`):** title, optional description, icon, and one action; `glass` or `plain`.
 - **Notifications:** success is a polite status announcement. Errors are assertive alerts that persist until dismissed. Neither moves focus. Toasts wrap long text, respect safe areas, and fit a narrow viewport. Toasts use an opaque background, `rounded-xl`, and the floating overlay shadow. An actionable save error belongs next to the form, with retry and retained input. A toast only complements confirmed success.
 
+### Tooltips (`pantry-tooltip`)
+
+Use `<pantry-tooltip>` from `@ui` to label icon-only controls (`btn-icon`, `btn-icon-sm`) or provide brief hover/focus hints instead of relying solely on native `title` attributes.
+
+- **API:** `text` (required string), `position` (`'top' | 'bottom' | 'left' | 'right'`, default `'top'`), `disabled` (boolean, default `false`).
+- **Behavior & accessibility:** displays on pointer hover (`mouseenter`) and keyboard focus (`focusin`), hides on `mouseleave`, `focusout`, or `Escape`. Always keep an explicit `aria-label` on the wrapped icon button.
+- **Style:** opaque floating pill (`rounded-lg`, `px-2.5 py-1.5`, `type-meta font-medium`, `shadow-lg`), `surface-900` with white text in light mode and `surface-700` with `surface-50` text and a `white/15` hairline border in dark mode. Uses `--motion-duration-instant` entrance and respects `prefers-reduced-motion`.
+
 ### Dialogs
 
 All PrimeNG `p-dialog` modals and `pantry-confirm-dialog` share one unified elevated surface tuned to the active color palette (`ember`, `ocean`, `sage`, `plum`) in both light and dark modes:

@@ -58,32 +58,36 @@
             </div>
           </div>
           <div class="page-header__actions">
-            <a
-              [routerLink]="['/inventory/groups', group.id, 'edit']"
-              [queryParams]="returnParams()"
-              class="btn-icon shrink-0 !border-transparent"
-              [attr.aria-label]="t('groupDetail.editGroup')"
-              [attr.title]="t('groupDetail.editGroup')">
-              <i class="pi pi-pencil" aria-hidden="true"></i>
-            </a>
-            <button
-              type="button"
-              class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
-              [disabled]="isDeletingGroup()"
-              [attr.aria-busy]="isDeletingGroup()"
-              [attr.aria-label]="t('groupDetail.deleteGroup')"
-              [attr.title]="
+            <pantry-tooltip [text]="t('groupDetail.editGroup')" position="bottom">
+              <a
+                [routerLink]="['/inventory/groups', group.id, 'edit']"
+                [queryParams]="returnParams()"
+                class="btn-icon shrink-0 !border-transparent"
+                [attr.aria-label]="t('groupDetail.editGroup')">
+                <i class="pi pi-pencil" aria-hidden="true"></i>
+              </a>
+            </pantry-tooltip>
+            <pantry-tooltip
+              [text]="
                 groupIngredients().length > 0
                   ? t('groupDetail.deleteBlockedHint')
                   : t('groupDetail.deleteGroup')
               "
-              (click)="deleteGroup()">
-              @if (isDeletingGroup()) {
-                <pantry-spinner [announce]="false" size="sm" />
-              } @else {
-                <i class="pi pi-trash" aria-hidden="true"></i>
-              }
-            </button>
+              position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+                [disabled]="isDeletingGroup()"
+                [attr.aria-busy]="isDeletingGroup()"
+                [attr.aria-label]="t('groupDetail.deleteGroup')"
+                (click)="deleteGroup()">
+                @if (isDeletingGroup()) {
+                  <pantry-spinner [announce]="false" size="sm" />
+                } @else {
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                }
+              </button>
+            </pantry-tooltip>
           </div>
         </header>
 
@@ -197,17 +201,20 @@
                         </p>
                       }
                     </div>
-                    <button
-                      type="button"
-                      class="btn-icon shrink-0 !border-transparent"
-                      [disabled]="mutatingIngredientId() !== null"
-                      (click)="$event.stopPropagation(); removeFromGroup(ingredient)"
-                      [attr.aria-label]="
-                        t('groupDetail.removeFromGroup', { name: ingredient.name })
-                      "
-                      [attr.title]="t('groupDetail.removeFromGroup', { name: ingredient.name })">
-                      <i class="pi pi-times" aria-hidden="true"></i>
-                    </button>
+                    <pantry-tooltip
+                      [text]="t('groupDetail.removeFromGroup', { name: ingredient.name })"
+                      position="left">
+                      <button
+                        type="button"
+                        class="btn-icon shrink-0 !border-transparent"
+                        [disabled]="mutatingIngredientId() !== null"
+                        (click)="$event.stopPropagation(); removeFromGroup(ingredient)"
+                        [attr.aria-label]="
+                          t('groupDetail.removeFromGroup', { name: ingredient.name })
+                        ">
+                        <i class="pi pi-times" aria-hidden="true"></i>
+                      </button>
+                    </pantry-tooltip>
                   </li>
                 }
               </ul>
