@@ -333,7 +333,15 @@ describe('IngredientGroupsPageComponent', () => {
     expect(emptyCta?.textContent).toContain('Add category');
   });
 
-  it('renders edit and delete actions outside the disclosure button on real categories only', () => {
+  it('renders edit and delete actions inside the expanded panel on real categories only', () => {
+    const sectionsCollapsed = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('section.taxonomy-section'),
+    );
+    const proteinCollapsed = sectionsCollapsed.find((s) => s.textContent?.includes('Protein'))!;
+    expect(proteinCollapsed.querySelector('a[href="/inventory/categories/1/edit"]')).toBeNull();
+    expect(proteinCollapsed.querySelector('button[aria-label="Delete category Protein"]')).toBeNull();
+
+    expandCategories();
     const sections = Array.from<HTMLElement>(
       fixture.nativeElement.querySelectorAll('section.taxonomy-section'),
     );
@@ -392,6 +400,7 @@ describe('IngredientGroupsPageComponent', () => {
   });
 
   it('confirms category deletion with group-count-specific copy, deletes, toasts, and refreshes', async () => {
+    expandCategories();
     const deleteButton = fixture.nativeElement.querySelector(
       'button[aria-label="Delete category Protein"]',
     ) as HTMLButtonElement;
@@ -413,6 +422,7 @@ describe('IngredientGroupsPageComponent', () => {
   });
 
   it('uses empty and singular deletion messages and respects cancel and errors', async () => {
+    expandCategories();
     confirmDialog.confirm.mockResolvedValueOnce(false);
     const produceDelete = fixture.nativeElement.querySelector(
       'button[aria-label="Delete category Produce"]',
@@ -434,6 +444,7 @@ describe('IngredientGroupsPageComponent', () => {
     );
     fixture.componentInstance.retry();
     fixture.detectChanges();
+    expandCategories();
 
     categoryService.deleteIngredientCategory.mockReturnValueOnce(
       throwError(() => new Error('boom')),

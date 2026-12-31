@@ -362,21 +362,21 @@
                 <!-- Freshness / Stock Status -->
                 <td class="py-3 px-4 align-middle">
                   @if (isOutOfStockItem(item)) {
-                    <pantry-badge variant="neutral" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
                       {{ 'inventoryTable.badgeOutOfStock' | transloco }}
-                    </pantry-badge>
+                    </span>
                   } @else if (isExpiredItem(item)) {
-                    <pantry-badge variant="expired" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-rose-700 dark:text-rose-400 shrink-0">
                       {{ 'inventoryTable.badgeExpired' | transloco }}
-                    </pantry-badge>
+                    </span>
                   } @else if (isExpiringSoonItem(item)) {
-                    <pantry-badge variant="expiring" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
                       {{ 'inventoryTable.badgeExpiringSoon' | transloco }}
-                    </pantry-badge>
+                    </span>
                   } @else {
-                    <pantry-badge variant="fresh" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                       {{ 'inventoryTable.badgeFresh' | transloco }}
-                    </pantry-badge>
+                    </span>
                   }
                 </td>
               </tr>
@@ -451,21 +451,21 @@
                 item.location.name
               }}</pantry-badge>
               @if (isOutOfStockItem(item)) {
-                <pantry-badge variant="neutral" size="sm" class="shrink-0">
+                <span class="text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
                   {{ 'inventoryTable.badgeOutOfStock' | transloco }}
-                </pantry-badge>
+                </span>
               } @else if (isExpiredItem(item)) {
-                <pantry-badge variant="expired" size="sm" class="shrink-0">
+                <span class="text-xs font-medium text-rose-700 dark:text-rose-400 shrink-0">
                   {{ 'inventoryTable.badgeExpired' | transloco }}
-                </pantry-badge>
+                </span>
               } @else if (isExpiringSoonItem(item)) {
-                <pantry-badge variant="expiring" size="sm" class="shrink-0">
+                <span class="text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
                   {{ 'inventoryTable.badgeExpiringSoon' | transloco }}
-                </pantry-badge>
+                </span>
               } @else {
-                <pantry-badge variant="fresh" size="sm" class="shrink-0">
+                <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                   {{ 'inventoryTable.badgeFresh' | transloco }}
-                </pantry-badge>
+                </span>
               }
               @if (getIngredientName(item.ingredientId); as ingredientName) {
                 <a

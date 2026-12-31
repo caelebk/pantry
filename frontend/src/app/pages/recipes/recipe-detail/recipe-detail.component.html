@@ -44,6 +44,27 @@
           <span>{{ 'recipeDetail.backToRecipes' | transloco }}</span>
         </a>
 
+        @if (resolvedPhotoUrl; as heroPhotoUrl) {
+          <button
+            type="button"
+            (click)="openHeroPhoto($event)"
+            class="group relative block max-w-4xl w-full mb-4 rounded-2xl overflow-hidden cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            [attr.aria-label]="'photoPicker.viewItemPhotoAria' | transloco: { name: recipe.name }">
+            <pantry-auth-image
+              [src]="heroPhotoUrl"
+              [alt]="recipe.name"
+              imgClass="w-full h-auto max-h-[36rem] object-contain block" />
+            <span
+              class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-950/0 group-hover:bg-surface-950/25 transition-colors"
+              aria-hidden="true">
+              <span
+                class="w-11 h-11 rounded-full bg-surface-950/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                <i class="pi pi-search-plus text-base"></i>
+              </span>
+            </span>
+          </button>
+        }
+
         <h1 class="type-page-title text-surface-900 dark:text-white break-words">
           {{ recipe.name }}
         </h1>
@@ -145,29 +166,6 @@
         }
       </div>
     </header>
-
-    @if (resolvedPhotoUrl; as heroPhotoUrl) {
-      <div class="flex justify-center">
-        <button
-          type="button"
-          (click)="openHeroPhoto($event)"
-          class="group relative inline-flex items-center justify-center max-w-full rounded-2xl overflow-hidden border border-surface-200/80 dark:border-surface-700/80 bg-surface-100 dark:bg-surface-800 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-          [attr.aria-label]="'photoPicker.viewItemPhotoAria' | transloco: { name: recipe.name }">
-          <pantry-auth-image
-            [src]="heroPhotoUrl"
-            [alt]="recipe.name"
-            imgClass="max-h-80 sm:max-h-96 w-auto max-w-full object-contain block" />
-          <span
-            class="pointer-events-none absolute inset-0 flex items-center justify-center bg-surface-950/0 group-hover:bg-surface-950/25 transition-colors"
-            aria-hidden="true">
-            <span
-              class="w-11 h-11 rounded-full bg-surface-950/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-              <i class="pi pi-search-plus text-base"></i>
-            </span>
-          </span>
-        </button>
-      </div>
-    }
 
     <!-- Main Content 2-Column Ledger -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

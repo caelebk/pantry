@@ -261,6 +261,7 @@
     },
     "taxonomy": {
       "title": "Ingredient categories & groups",
+      "groupsHeading": "Ingredient Groups",
       "addCategory": "Add category",
       "addGroup": "Add group",
       "addGroupToCategory": "Add ingredient group to {{name}}",

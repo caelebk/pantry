@@ -1279,8 +1279,7 @@ p-inputnumber {
   color: var(--color-surface-900) !important;
   font-family: var(--font-sans) !important;
   overflow: hidden;
-  transform-origin: center center;
-  animation: pantryOverlayIn var(--motion-duration-control) var(--motion-ease-enter);
+  isolation: isolate;
 }
 
 :where(.dark, .dark *) .p-dialog {

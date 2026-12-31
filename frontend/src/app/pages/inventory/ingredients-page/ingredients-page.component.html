@@ -243,16 +243,20 @@
                   <!-- Physical Stock Status -->
                   <td class="py-3 px-4 align-middle">
                     @if (getConnectedItems(ing.id).length > 0) {
-                      <pantry-badge variant="fresh" size="sm" [dot]="true" class="shrink-0">
+                      <span
+                        class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
                         {{
                           'ingredientsCatalog.inStock'
                             | transloco: { count: getConnectedItems(ing.id).length }
                         }}
-                      </pantry-badge>
+                      </span>
                     } @else {
-                      <pantry-badge variant="neutral" size="sm" [dot]="true" class="shrink-0">
+                      <span
+                        class="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>
                         {{ 'ingredientsCatalog.outOfStock' | transloco }}
-                      </pantry-badge>
+                      </span>
                     }
                   </td>
                 </tr>
@@ -300,16 +304,20 @@
                 }
 
                 @if (getConnectedItems(ing.id).length > 0) {
-                  <pantry-badge variant="fresh" size="sm" [dot]="true" class="shrink-0">
+                  <span
+                    class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
                     {{
                       'ingredientsCatalog.inStock'
                         | transloco: { count: getConnectedItems(ing.id).length }
                     }}
-                  </pantry-badge>
+                  </span>
                 } @else {
-                  <pantry-badge variant="neutral" size="sm" [dot]="true" class="shrink-0">
+                  <span
+                    class="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>
                     {{ 'ingredientsCatalog.outOfStock' | transloco }}
-                  </pantry-badge>
+                  </span>
                 }
               </div>
 
