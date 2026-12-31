@@ -136,15 +136,16 @@ export function getUserActiveSessions(
   currentSessionTokenHash?: string,
 ): UserSessionDTO[] {
   const db = getDB();
+  const nowIso = new Date().toISOString();
   const query = `
     SELECT id, user_agent, ip_address, expires_at, created_at, refresh_token_hash
     FROM sessions
-    WHERE user_id = ? AND revoked_at IS NULL AND expires_at > datetime('now')
+    WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
     ORDER BY created_at DESC;
   `;
 
   const stmt = db.prepare(query);
-  const rows = stmt.values(userId);
+  const rows = stmt.values(userId, nowIso);
   stmt.finalize();
 
   return rows.map((r: unknown[]) => ({

@@ -2,6 +2,7 @@ import { Context, Hono } from 'hono';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
 import { AuthContextVars, authMiddleware } from '../middleware/auth.ts';
 import { AppError } from '../middleware/errorHandler.ts';
+import { rateLimitMiddleware } from '../middleware/rate-limit.ts';
 import { digestService } from '../services/digest.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
 import { validateUpdateNotificationPreferences } from '../validators/notification.validator.ts';
@@ -82,7 +83,7 @@ notificationRoutes.get('/digest-preview', (c) => {
 });
 
 // POST /api/v1/notifications/send-test-digest
-notificationRoutes.post('/send-test-digest', async (c) => {
+notificationRoutes.post('/send-test-digest', rateLimitMiddleware(5, 15), async (c) => {
   const user = c.get('user');
   const kitchenId = c.get('activeKitchenId');
   if (!kitchenId) {

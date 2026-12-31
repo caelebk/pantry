@@ -1,10 +1,12 @@
-<div class="page-layout page-layout--form">
-  <header class="page-header">
+<div class="page-layout">
+  <div class="w-full">
+    <button (click)="onCancel()" type="button" class="btn-ghost -ms-3.5 hover:!bg-transparent mb-2">
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      <span>{{ 'nav.back' | transloco }}</span>
+    </button>
+  </div>
+  <header class="page-header w-full md:w-[50vw] max-w-full mx-auto">
     <div>
-      <button (click)="onCancel()" type="button" class="btn-ghost hover:!bg-transparent mb-2">
-        <i class="pi pi-arrow-left" aria-hidden="true"></i>
-        <span>{{ 'nav.back' | transloco }}</span>
-      </button>
       <h1 class="type-page-title text-surface-900 dark:text-white">
         {{ 'ingredientForm.editTitle' | transloco }}
       </h1>
@@ -12,7 +14,10 @@
   </header>
 
   @if (isLoading()) {
-    <pantry-skeleton variant="card" height="320px" />
+    <div class="flex flex-col gap-6 w-full md:w-[50vw] max-w-full mx-auto">
+      <pantry-skeleton class="w-full" variant="card" height="320px" />
+      <pantry-skeleton class="w-full" variant="card" height="320px" />
+    </div>
   } @else if (loadFailed()) {
     <div role="alert">
       <pantry-empty-state
@@ -23,92 +28,105 @@
         (actionClick)="retryLoad()"></pantry-empty-state>
     </div>
   } @else {
-    @if (submitError()) {
-      <pantry-alert variant="danger">{{ submitError() }}</pantry-alert>
-    }
+    <div class="w-full md:w-[50vw] max-w-full mx-auto space-y-6">
+      @if (submitError()) {
+        <pantry-alert variant="danger">{{ submitError() }}</pantry-alert>
+      }
 
-    <!-- Form Card -->
-    <pantry-card padding="md">
       <form [formGroup]="ingredientForm" (ngSubmit)="onSubmit()" class="space-y-6">
-        <!-- Name Field -->
-        <pantry-form-field
-          [label]="'ingredientForm.name' | transloco"
-          forId="edit-ingredient-name"
-          [required]="true"
-          [error]="
-            ingredientForm.get('name')?.invalid && ingredientForm.get('name')?.touched
-              ? ('ingredientForm.nameError' | transloco)
-              : ''
-          ">
-          <input
-            pInputText
-            type="text"
-            id="edit-ingredient-name"
-            formControlName="name"
-            [placeholder]="'ingredientForm.namePlaceholder' | transloco"
-            class="w-full" />
-        </pantry-form-field>
+        <div class="flex flex-col gap-6">
+          <pantry-card padding="md" class="w-full min-w-0">
+            <div class="space-y-5">
+              <h2 class="type-section-title text-surface-900 dark:text-white">
+                {{ 'ingredientForm.detailsSectionTitle' | transloco }}
+              </h2>
+              <div class="w-full md:w-4/5 mx-auto space-y-5">
+                <!-- Name Field -->
+                <pantry-form-field
+                  [label]="'ingredientForm.name' | transloco"
+                  forId="edit-ingredient-name"
+                  [required]="true"
+                  [error]="
+                    ingredientForm.get('name')?.invalid && ingredientForm.get('name')?.touched
+                      ? ('ingredientForm.nameError' | transloco)
+                      : ''
+                  ">
+                  <input
+                    pInputText
+                    type="text"
+                    id="edit-ingredient-name"
+                    formControlName="name"
+                    [placeholder]="'ingredientForm.namePlaceholder' | transloco"
+                    class="w-full" />
+                </pantry-form-field>
 
-        <!-- Ingredient Group Select -->
-        <pantry-form-field
-          [label]="'ingredientForm.group' | transloco"
-          #groupField
-          forId="edit-ingredient-group">
-          <p-select
-            inputId="edit-ingredient-group"
-            [ariaLabelledBy]="groupField.labelId()"
-            [options]="ingredientGroups()"
-            formControlName="ingredientGroup"
-            dataKey="id"
-            optionLabel="name"
-            [placeholder]="'ingredientForm.groupPlaceholder' | transloco"
-            [filter]="true"
-            filterBy="name"
-            [filterPlaceholder]="'ingredientForm.groupFilterPlaceholder' | transloco"
-            [showClear]="true"
-            class="w-full"
-            appendTo="body">
-          </p-select>
-        </pantry-form-field>
+                <!-- Ingredient Group Select -->
+                <pantry-form-field
+                  [label]="'ingredientForm.group' | transloco"
+                  #groupField
+                  forId="edit-ingredient-group">
+                  <p-select
+                    inputId="edit-ingredient-group"
+                    [ariaLabelledBy]="groupField.labelId()"
+                    [options]="ingredientGroups()"
+                    formControlName="ingredientGroup"
+                    dataKey="id"
+                    optionLabel="name"
+                    [placeholder]="'ingredientForm.groupPlaceholder' | transloco"
+                    [filter]="true"
+                    filterBy="name"
+                    [filterPlaceholder]="'ingredientForm.groupFilterPlaceholder' | transloco"
+                    [showClear]="true"
+                    class="w-full"
+                    appendTo="body">
+                  </p-select>
+                </pantry-form-field>
 
-        <!-- Default Unit Select -->
-        <pantry-form-field
-          [label]="'ingredientForm.unit' | transloco"
-          #unitField
-          forId="edit-default-unit"
-          [required]="true"
-          [error]="
-            ingredientForm.get('defaultUnit')?.invalid && ingredientForm.get('defaultUnit')?.touched
-              ? ('ingredientForm.unitError' | transloco)
-              : ''
-          ">
-          <p-select
-            inputId="edit-default-unit"
-            [ariaLabelledBy]="unitField.labelId()"
-            [options]="units()"
-            formControlName="defaultUnit"
-            dataKey="id"
-            optionLabel="name"
-            [placeholder]="'ingredientForm.unitPlaceholder' | transloco"
-            [filter]="true"
-            filterBy="name"
-            [filterPlaceholder]="'ingredientForm.unitFilterPlaceholder' | transloco"
-            [showClear]="true"
-            class="w-full"
-            appendTo="body">
-          </p-select>
-        </pantry-form-field>
+                <!-- Default Unit Select -->
+                <pantry-form-field
+                  [label]="'ingredientForm.unit' | transloco"
+                  #unitField
+                  forId="edit-default-unit"
+                  [required]="true"
+                  [error]="
+                    ingredientForm.get('defaultUnit')?.invalid &&
+                    ingredientForm.get('defaultUnit')?.touched
+                      ? ('ingredientForm.unitError' | transloco)
+                      : ''
+                  ">
+                  <p-select
+                    inputId="edit-default-unit"
+                    [ariaLabelledBy]="unitField.labelId()"
+                    [options]="units()"
+                    formControlName="defaultUnit"
+                    dataKey="id"
+                    optionLabel="name"
+                    [placeholder]="'ingredientForm.unitPlaceholder' | transloco"
+                    [filter]="true"
+                    filterBy="name"
+                    [filterPlaceholder]="'ingredientForm.unitFilterPlaceholder' | transloco"
+                    [showClear]="true"
+                    class="w-full"
+                    appendTo="body">
+                  </p-select>
+                </pantry-form-field>
+              </div>
+            </div>
+          </pantry-card>
 
-        <pantry-ingredient-staple-fields
-          [form]="ingredientForm"
-          [shelfLivesForm]="shelfLivesForm"
-          [units]="units()"
-          [locations]="locations()"
-          idPrefix="edit-ingredient" />
+          <pantry-card padding="md" class="w-full min-w-0">
+            <pantry-ingredient-staple-fields
+              [form]="ingredientForm"
+              [shelfLivesForm]="shelfLivesForm"
+              [units]="units()"
+              [locations]="locations()"
+              idPrefix="edit-ingredient" />
+          </pantry-card>
+        </div>
 
         <!-- Action Buttons -->
         <div
-          class="flex items-center justify-end gap-3 pt-4 border-t border-surface-200/40 dark:border-surface-800/40">
+          class="flex items-center justify-end gap-3 pt-4 border-t border-surface-200/60 dark:border-surface-800/60">
           <button type="button" (click)="onCancel()" class="btn-secondary">
             {{ 'ingredientForm.cancel' | transloco }}
           </button>
@@ -124,6 +142,6 @@
           </button>
         </div>
       </form>
-    </pantry-card>
+    </div>
   }
 </div>

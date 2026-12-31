@@ -26,6 +26,7 @@ describe('MealPlannerComponent', () => {
     isLoading: () => boolean;
     missingByMealId: () => Map<string, { ingredientId: string; name: string }[]> | null;
     missingFor: (meal: PlannedMeal) => string[] | null;
+    getRecipeById: (id: string) => undefined;
     loadStock: ReturnType<typeof vi.fn>;
     loadMealsFromBackend: ReturnType<typeof vi.fn>;
     addMealPlan: ReturnType<typeof vi.fn>;
@@ -87,6 +88,7 @@ describe('MealPlannerComponent', () => {
       isLoading: () => false,
       missingByMealId: () => stock,
       missingFor: (meal: PlannedMeal) => stock?.get(meal.id)?.map((m) => m.name) ?? null,
+      getRecipeById: () => undefined,
       loadStock: vi.fn(),
       loadMealsFromBackend: vi.fn(),
       addMealPlan: vi.fn(),
@@ -248,16 +250,18 @@ describe('MealPlannerComponent', () => {
       return { fixture, el: fixture.nativeElement as HTMLElement };
     };
 
-    it('shows the meal count and the shopping list footer when ingredients are missing', () => {
+    it('shows the meal count, missing summary footer, and single Sync action', () => {
       const { el } = render();
       expect(el.querySelector('h1')?.textContent).toContain('Meal planner');
       expect(el.textContent).toContain('2 meals planned');
       expect(el.textContent).toContain('1 ingredient missing across 1 meal');
-      expect(el.textContent).toContain('Add to shopping list');
-      el.querySelectorAll('button').forEach((button) => {
-        if (button.textContent?.includes('Add to shopping list')) button.click();
-      });
-      expect(mockMealPlannerService.addAllMissingToShoppingList).toHaveBeenCalledTimes(1);
+      expect(el.textContent).not.toContain('Add to shopping list');
+      const syncButtons = Array.from(el.querySelectorAll('button')).filter(
+        (b) =>
+          b.textContent?.trim() === 'Sync' ||
+          b.textContent?.includes('Add to shopping list'),
+      );
+      expect(syncButtons).toHaveLength(1);
     });
 
     it('shows a quiet in-stock line when nothing is missing', () => {
@@ -317,7 +321,7 @@ describe('MealPlannerComponent', () => {
       expect(fixture.componentInstance.cookingMeal()?.id).toBe('mp-1');
       expect(
         (mockRecipeService as { previewCook: ReturnType<typeof vi.fn> }).previewCook,
-      ).toHaveBeenCalledWith('rec-1', 1);
+      ).toHaveBeenCalledWith('rec-1', 2);
 
       mockMealPlannerService.loadStock.mockClear();
       mockMealPlannerService.loadMealsFromBackend.mockClear();
@@ -329,10 +333,10 @@ describe('MealPlannerComponent', () => {
       fixture.detectChanges();
     });
 
-    it('opens the MealPlanSyncDialog from the toolbar Sync to shopping list button for the displayed week', () => {
+    it('opens the MealPlanSyncDialog from the toolbar Sync button for the displayed week', () => {
       const { fixture, el } = render('2026-11-30');
-      const syncBtn = Array.from(el.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Sync to shopping list'),
+      const syncBtn = Array.from(el.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Sync',
       );
       expect(syncBtn).toBeTruthy();
 

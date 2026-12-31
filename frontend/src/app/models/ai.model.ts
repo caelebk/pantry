@@ -26,6 +26,20 @@ export interface CreatedApiTokenDTO {
 
 export type AiProviderType = 'openai_compatible' | 'anthropic';
 
+export type VisionSupport = 'yes' | 'no' | 'unknown';
+
+export interface AiVisionCapabilityDTO {
+  available: boolean;
+  providerId: string | null;
+  providerName: string | null;
+  modelId: string | null;
+  isLocal: boolean | null;
+}
+
+export interface AiCapabilitiesDTO {
+  vision: AiVisionCapabilityDTO;
+}
+
 export interface AiProviderConfigDTO {
   id: string;
   kitchenId: string;
@@ -38,6 +52,8 @@ export interface AiProviderConfigDTO {
   isDefault: boolean;
   temperature: number;
   maxTokens?: number;
+  visionSupport?: VisionSupport;
+  isLocal?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +67,7 @@ export interface CreateAiProviderConfigDTO {
   isDefault?: boolean;
   temperature?: number;
   maxTokens?: number;
+  visionSupport?: VisionSupport;
 }
 
 export interface UpdateAiProviderConfigDTO {
@@ -62,6 +79,7 @@ export interface UpdateAiProviderConfigDTO {
   isDefault?: boolean;
   temperature?: number;
   maxTokens?: number | null;
+  visionSupport?: VisionSupport;
 }
 
 export interface DiscoverModelsResult {

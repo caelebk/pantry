@@ -1,4 +1,4 @@
-<div pantryCard class="stock-panel h-full flex flex-col">
+<ng-template #panelContent>
   <div class="flex items-center justify-between gap-3 min-h-[42px] mb-3">
     <h3 class="type-section-title text-surface-900 dark:text-white">
       {{ titleKey() | transloco }}
@@ -9,7 +9,9 @@
   </div>
   <div class="divide-y divide-surface-200/70 dark:divide-surface-700/70 flex-1">
     @for (item of visibleItems(); track item.id) {
-      <div class="stock-row py-3 flex flex-col gap-3">
+      <a
+        [routerLink]="['/inventory/items', item.id]"
+        class="stock-row group rounded-xl px-3 py-3 flex flex-col gap-3 transition-colors duration-[180ms] motion-reduce:transition-none hover:bg-surface-100/80 dark:hover:bg-surface-700/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 dark:focus-visible:ring-primary-500/35">
         <div class="min-w-0 flex-1">
           <h4 class="type-label text-surface-900 dark:text-white break-words">{{ item.name }}</h4>
           <p class="type-meta text-surface-600 dark:text-surface-300 mt-1 break-words">
@@ -23,23 +25,8 @@
             [variant]="timeDiff.isExpired ? 'expired' : timeDiff.isClose ? 'expiring' : 'fresh'">
             {{ timeDiff.label }}
           </pantry-badge>
-          <div class="flex gap-2 shrink-0">
-            <a
-              [routerLink]="['/inventory/items', item.id, 'edit']"
-              class="btn-icon"
-              [attr.aria-label]="'home.stock.editItem' | transloco: { name: item.name }">
-              <i class="pi pi-pencil" aria-hidden="true"></i>
-            </a>
-            <button
-              type="button"
-              (click)="onRemoveItem(item, $event)"
-              class="btn-icon"
-              [attr.aria-label]="'home.stock.removeItem' | transloco: { name: item.name }">
-              <i class="pi pi-trash" aria-hidden="true"></i>
-            </button>
-          </div>
         </div>
-      </div>
+      </a>
     } @empty {
       <pantry-empty-state variant="plain" [title]="'home.stock.emptyTitle' | transloco" />
     }
@@ -51,4 +38,14 @@
       <i class="pi pi-arrow-right" aria-hidden="true"></i>
     </a>
   }
-</div>
+</ng-template>
+
+@if (embedded()) {
+  <div class="stock-panel flex flex-col">
+    <ng-container *ngTemplateOutlet="panelContent"></ng-container>
+  </div>
+} @else {
+  <div pantryCard class="stock-panel h-full flex flex-col">
+    <ng-container *ngTemplateOutlet="panelContent"></ng-container>
+  </div>
+}

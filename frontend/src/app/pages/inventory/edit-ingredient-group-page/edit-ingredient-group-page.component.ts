@@ -15,6 +15,7 @@ import {
   SkeletonComponent,
   SpinnerComponent,
 } from '@ui';
+import { ingredientGroupDetailReturnTo } from '@utility/ingredient-detail-return';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 
@@ -52,6 +53,10 @@ export class EditIngredientGroupPageComponent implements OnInit {
   public loadFailed = signal<boolean>(false);
   public isSubmitting = signal<boolean>(false);
   public submitError = signal<string | null>(null);
+
+  private get returnTo(): string | null {
+    return ingredientGroupDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
+  }
 
   ngOnInit(): void {
     const idParam = this.route.snapshot.paramMap.get('id');
@@ -142,7 +147,7 @@ export class EditIngredientGroupPageComponent implements OnInit {
           this.toastService.showSuccess(
             this.transloco.translate('groupForm.updated', { name: val.name }),
           );
-          this.router.navigate(['/inventory/groups']);
+          this.router.navigate([this.returnTo ?? '/inventory/groups']);
         },
         error: (err) => {
           this.isSubmitting.set(false);
@@ -154,6 +159,6 @@ export class EditIngredientGroupPageComponent implements OnInit {
   }
 
   onCancel(): void {
-    this.router.navigate(['/inventory/groups']);
+    this.router.navigate([this.returnTo ?? '/inventory/groups']);
   }
 }

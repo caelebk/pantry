@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { effect, inject, Injectable } from '@angular/core';
 import { IngredientGroup } from '@models/ingredient-group.model';
+import { AuthService } from '../../../core/services/auth.service';
 
 interface CatalogView {
   search: string;
@@ -16,5 +17,16 @@ interface CatalogView {
 /** Retains navigation context per kitchen for the lifetime of the app session. */
 @Injectable({ providedIn: 'root' })
 export class IngredientCatalogStateService {
+  private readonly authService = inject(AuthService, { optional: true });
   readonly views = new Map<string, CatalogView>();
+
+  constructor() {
+    if (this.authService && typeof this.authService.currentUser === 'function') {
+      effect(() => {
+        if (!this.authService?.currentUser()) {
+          this.views.clear();
+        }
+      });
+    }
+  }
 }

@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, OnDestroy } from '@angular/core';
+import { effect, inject, Injectable, OnDestroy } from '@angular/core';
 import { ApiResponse } from '@models/http.model';
 import { MediaUploadResult } from '@models/media.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
@@ -20,6 +20,19 @@ export class MediaService implements OnDestroy {
 
   private readonly objectUrlCache = new Map<string, string>();
   private readonly inFlightRequests = new Map<string, Observable<string>>();
+  private lastKitchenId: string | null = null;
+
+  constructor() {
+    if (this.authService) {
+      effect(() => {
+        const kitchenId = this.authService?.activeKitchen()?.id ?? null;
+        if (this.lastKitchenId !== null && this.lastKitchenId !== kitchenId) {
+          this.clearCache();
+        }
+        this.lastKitchenId = kitchenId;
+      });
+    }
+  }
 
   uploadPhoto(file: File): Observable<MediaUploadResult> {
     if (!this.http) {

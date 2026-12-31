@@ -56,9 +56,9 @@ describe('ItemMapper', () => {
       expect(item.quantity).toBe(2);
       expect(item.unit).toEqual(mockUnit);
       expect(item.location).toEqual(mockLocation);
-      expect(item.purchaseDate).toEqual(new Date('2026-08-01T00:00:00.000Z'));
-      expect(item.openedDate).toEqual(new Date('2026-08-02T00:00:00.000Z'));
-      expect(item.expirationDate).toEqual(new Date('2026-08-15T00:00:00.000Z'));
+      expect(item.purchaseDate).toEqual(new Date(2026, 7, 1));
+      expect(item.openedDate).toEqual(new Date(2026, 7, 2));
+      expect(item.expirationDate).toEqual(new Date(2026, 7, 15));
       expect(item.notes).toBe('Keep cold');
     });
 
@@ -103,7 +103,10 @@ describe('ItemMapper', () => {
 
   describe('mapItemToItemDTO', () => {
     it('should map Item to ItemDTO', () => {
-      const item = mapItemDTOToItem(mockItemDTO, unitMap, locationMap);
+      const item: Item = {
+        ...mapItemDTOToItem(mockItemDTO, unitMap, locationMap),
+        expirationDate: new Date(2026, 7, 15),
+      };
       const dto = mapItemToItemDTO(item);
 
       expect(dto.id).toBe('item-uuid-1');
@@ -111,7 +114,7 @@ describe('ItemMapper', () => {
       expect(dto.quantity).toBe(2);
       expect(dto.unitId).toBe(1);
       expect(dto.locationId).toBe(1);
-      expect(dto.expirationDate).toBe('2026-08-15T00:00:00.000Z');
+      expect(dto.expirationDate).toBe('2026-08-15');
     });
 
     it('should set expirationDate to null when item has no expirationDate', () => {
@@ -147,7 +150,8 @@ describe('ItemMapper', () => {
       const updateDTO = mapItemToUpdateItemDTO(item);
       expect(updateDTO.quantity).toBe(0);
       expect(updateDTO.expirationDate).toBeNull();
-      expect(updateDTO.notes).toBeUndefined();
+      expect(updateDTO.openedDate).toBeNull();
+      expect(updateDTO.notes).toBe('');
     });
 
     it('preserves photoId: null when clearing item photo in UpdateItemDTO', () => {

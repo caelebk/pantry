@@ -16,6 +16,7 @@ import { mediaService } from './media.service.ts';
 import { toDate } from '../utils/dates.ts';
 import { calculateStringSimilarity } from '../utils/similarity.ts';
 import { isValidUUID } from '../utils/validators.ts';
+import { convertBetweenUnits } from './units.service.ts';
 
 export class IngredientItemService {
   private readonly millisecondsInDay: number = 24 * 60 * 60 * 1000;
@@ -103,6 +104,7 @@ export class IngredientItemService {
       const now = new Date().toISOString();
 
       let effectiveUnitId = data.unitId;
+      let effectiveQuantity = data.quantity;
       if (data.ingredientId) {
         const ingRow = db.prepare(
           'SELECT default_unit_id FROM ingredients WHERE id = ? AND kitchen_id = ?',
@@ -110,8 +112,25 @@ export class IngredientItemService {
           data.ingredientId,
           kitchenId,
         ) as { default_unit_id: number | null } | undefined;
-        if (ingRow && ingRow.default_unit_id) {
-          effectiveUnitId = ingRow.default_unit_id;
+        if (!ingRow) {
+          throw new AppError(404, 'Ingredient not found.');
+        }
+        if (ingRow.default_unit_id && ingRow.default_unit_id !== data.unitId) {
+          const fromUnit = db.prepare(
+            'SELECT id, type, to_base_factor AS toBaseFactor FROM units WHERE id = ?',
+          ).get(data.unitId) as { id: number; type: string; toBaseFactor: number } | undefined;
+          const toUnit = db.prepare(
+            'SELECT id, type, to_base_factor AS toBaseFactor FROM units WHERE id = ?',
+          ).get(ingRow.default_unit_id) as
+            | { id: number; type: string; toBaseFactor: number }
+            | undefined;
+          if (fromUnit && toUnit) {
+            const converted = convertBetweenUnits(data.quantity, fromUnit, toUnit);
+            if (converted !== null) {
+              effectiveUnitId = ingRow.default_unit_id;
+              effectiveQuantity = converted;
+            }
+          }
         }
       }
 
@@ -121,7 +140,7 @@ export class IngredientItemService {
         id,
         data.ingredientId ?? null,
         data.label,
-        data.quantity,
+        effectiveQuantity,
         effectiveUnitId,
         data.locationId,
         data.expirationDate ? toDate(data.expirationDate).toISOString() : null,
@@ -166,6 +185,15 @@ export class IngredientItemService {
       }
 
       const db = getDB();
+
+      if (data.ingredientId) {
+        const ingRow = db.prepare(
+          'SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?',
+        ).get(data.ingredientId, kitchenId);
+        if (!ingRow) {
+          throw new AppError(404, 'Ingredient not found.');
+        }
+      }
 
       db.prepare(
         `UPDATE ingredient_items SET 
@@ -226,7 +254,15 @@ export class IngredientItemService {
     }
     try {
       const db = getDB();
+      const existing = db.prepare(
+        'SELECT photo_id FROM ingredient_items WHERE id = ? AND kitchen_id = ?',
+      ).get(id, kitchenId) as { photo_id: string | null } | undefined;
       db.prepare('DELETE FROM ingredient_items WHERE id = ? AND kitchen_id = ?').run(id, kitchenId);
+      if (existing?.photo_id) {
+        mediaService.deleteUnreferencedMedia(existing.photo_id, kitchenId).catch((err) => {
+          console.warn('Best-effort deleted item media cleanup failed:', err);
+        });
+      }
       return Promise.resolve(true);
     } catch (error: unknown) {
       console.error('Error deleting ingredient item:', error);
@@ -326,7 +362,7 @@ export class IngredientItemService {
     const rows = db.prepare(`
       SELECT item.*, ing.name as ingredient_name
       FROM ingredient_items item
-      LEFT JOIN ingredients ing ON item.ingredient_id = ing.id
+      LEFT JOIN ingredients ing ON item.ingredient_id = ing.id AND ing.kitchen_id = item.kitchen_id
       WHERE item.kitchen_id = ?
       ORDER BY item.created_at DESC
     `).all(kitchenId) as (IngredientItemRow & { ingredient_name?: string })[];

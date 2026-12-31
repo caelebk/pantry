@@ -37,14 +37,18 @@ const defaultBodyLimit = bodyLimit({
 });
 
 const mediaBodyLimit = bodyLimit({
-  maxSize: 6 * 1024 * 1024, // 6MB payload limit for media uploads
+  maxSize: 8 * 1024 * 1024, // 8MB payload limit for media uploads & base64 receipt imports
   onError: (c) => {
-    return c.json({ status: 'error', message: 'Payload size exceeds 6MB limit' }, 413);
+    return c.json({ status: 'error', message: 'Payload size exceeds 8MB limit' }, 413);
   },
 });
 
 app.use('*', async (c, next) => {
-  if (c.req.path === '/api/v1/media' || c.req.path.startsWith('/api/v1/media/')) {
+  if (
+    c.req.path === '/api/v1/media' ||
+    c.req.path.startsWith('/api/v1/media/') ||
+    c.req.path === '/api/v1/ai/parse-receipt'
+  ) {
     return await mediaBodyLimit(c, next);
   }
   return await defaultBodyLimit(c, next);

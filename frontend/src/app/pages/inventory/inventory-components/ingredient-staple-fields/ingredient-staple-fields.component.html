@@ -1,8 +1,6 @@
 <div [formGroup]="form()" class="space-y-6">
   <!-- Staple Par Level Section -->
-  <section
-    class="pt-6 border-t border-surface-200/40 dark:border-surface-800/40 space-y-4"
-    [attr.aria-labelledby]="idPrefix() + '-par-level-heading'">
+  <section class="space-y-4" [attr.aria-labelledby]="idPrefix() + '-par-level-heading'">
     <div>
       <h2
         [id]="idPrefix() + '-par-level-heading'"
@@ -14,7 +12,7 @@
       </p>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="w-full md:w-4/5 mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
       <pantry-form-field
         [forId]="idPrefix() + '-par-quantity'"
         [label]="'INVENTORY.PAR_LEVEL.QUANTITY_LABEL' | transloco"
@@ -67,31 +65,33 @@
       </p>
     </div>
 
-    @if (locations().length > 0) {
-      <div [formGroup]="shelfLivesForm()" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        @for (loc of locations(); track loc.id) {
-          <pantry-form-field
-            [forId]="idPrefix() + '-shelf-life-' + loc.id"
-            [label]="'INVENTORY.SHELF_LIFE.DAYS_LABEL' | transloco: { location: loc.name }"
-            [hint]="'INVENTORY.SHELF_LIFE.DAYS_UNIT' | transloco"
-            [error]="shelfLifeError(loc.id)">
-            <p-inputnumber
-              [inputId]="idPrefix() + '-shelf-life-' + loc.id"
-              [formControlName]="loc.id.toString()"
-              [min]="1"
-              [maxFractionDigits]="0"
-              [useGrouping]="false"
-              [placeholder]="'INVENTORY.SHELF_LIFE.DAYS_PLACEHOLDER' | transloco"
-              class="w-full"
-              styleClass="w-full"
-              inputStyleClass="w-full" />
-          </pantry-form-field>
-        }
-      </div>
-    } @else {
-      <p class="type-meta text-surface-500 dark:text-surface-400">
-        {{ 'INVENTORY.SHELF_LIFE.EMPTY_LOCATIONS' | transloco }}
-      </p>
-    }
+    <div class="w-full md:w-4/5 mx-auto">
+      @if (locations().length > 0) {
+        <div [formGroup]="shelfLivesForm()" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          @for (loc of locations(); track loc.id) {
+            <pantry-form-field
+              [forId]="idPrefix() + '-shelf-life-' + loc.id"
+              [label]="'INVENTORY.SHELF_LIFE.DAYS_LABEL' | transloco: { location: loc.name }"
+              [hint]="'INVENTORY.SHELF_LIFE.DAYS_UNIT' | transloco"
+              [error]="shelfLifeError(loc.id)">
+              <p-inputnumber
+                [inputId]="idPrefix() + '-shelf-life-' + loc.id"
+                [formControlName]="loc.id.toString()"
+                [min]="1"
+                [maxFractionDigits]="0"
+                [useGrouping]="false"
+                [placeholder]="'INVENTORY.SHELF_LIFE.DAYS_PLACEHOLDER' | transloco"
+                class="w-full"
+                styleClass="w-full"
+                inputStyleClass="w-full" />
+            </pantry-form-field>
+          }
+        </div>
+      } @else {
+        <p class="type-meta text-surface-500 dark:text-surface-400">
+          {{ 'INVENTORY.SHELF_LIFE.EMPTY_LOCATIONS' | transloco }}
+        </p>
+      }
+    </div>
   </section>
 </div>

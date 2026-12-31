@@ -5,18 +5,35 @@ import { TranslocoModule } from '@jsverse/transloco';
 import {
   AlertComponent,
   BadgeComponent,
+  BarcodeScannerComponent,
   CardComponent,
+  CheckboxRowComponent,
   ConfirmDialogService,
+  DataTablePaginationComponent,
+  DialogComponent,
+  DisclosureComponent,
   EmptyStateComponent,
+  FilterSelectComponent,
+  FilterSelectOption,
   FormFieldComponent,
+  MenuButtonComponent,
+  PageHeaderComponent,
+  PhotoPickerComponent,
+  ProgressBarComponent,
+  QuantityStepperComponent,
   SearchInputComponent,
   SegmentedControlComponent,
   SegmentedOption,
   SkeletonComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
+import { MenuItem } from 'primeng/api';
+import { DatePickerModule } from 'primeng/datepicker';
+import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
+import { TextareaModule } from 'primeng/textarea';
 
 /**
  * Dev-only component gallery (`/design-system`).
@@ -32,15 +49,30 @@ import { SelectModule } from 'primeng/select';
     TranslocoModule,
     AlertComponent,
     BadgeComponent,
+    BarcodeScannerComponent,
     CardComponent,
+    CheckboxRowComponent,
+    DataTablePaginationComponent,
+    DialogComponent,
+    DisclosureComponent,
     EmptyStateComponent,
+    FilterSelectComponent,
     FormFieldComponent,
+    MenuButtonComponent,
+    PageHeaderComponent,
+    PhotoPickerComponent,
+    ProgressBarComponent,
+    QuantityStepperComponent,
     SearchInputComponent,
     SegmentedControlComponent,
     SkeletonComponent,
     SpinnerComponent,
-    SelectModule,
+    TooltipComponent,
+    DatePickerModule,
+    InputNumberModule,
     InputTextModule,
+    SelectModule,
+    TextareaModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="max-w-5xl mx-auto space-y-10">
@@ -143,9 +175,11 @@ import { SelectModule } from 'primeng/select';
       </div>
     </pantry-card>
 
-    <!-- Form field -->
+    <!-- Form field & controls -->
     <pantry-card>
-      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Form Field</h2>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">
+        Form Fields &amp; Controls
+      </h2>
       <div class="grid gap-6 sm:grid-cols-2 max-w-2xl">
         <pantry-form-field label="Ingredient name" forId="ds-name" [required]="true">
           <input pInputText id="ds-name" placeholder="e.g. Roma Tomato" class="w-full" />
@@ -173,6 +207,83 @@ import { SelectModule } from 'primeng/select';
             [ngModel]="selectedUnit()"
             (ngModelChange)="selectedUnit.set($event)" />
         </pantry-form-field>
+        <pantry-form-field
+          label="Barcode / UPC"
+          forId="ds-barcode"
+          badge="Optional"
+          icon="pi pi-barcode">
+          <input pInputText id="ds-barcode" placeholder="e.g. 012345678905" class="w-full" />
+        </pantry-form-field>
+        <pantry-form-field #dateField label="Expiry date" forId="ds-date" badge="Optional">
+          <p-datepicker
+            inputId="ds-date"
+            [ariaLabelledBy]="dateField.labelId()"
+            [ngModel]="selectedDate()"
+            (ngModelChange)="selectedDate.set($event)"
+            [showIcon]="true"
+            placeholder="Select date"
+            class="w-full"
+            appendTo="body" />
+        </pantry-form-field>
+        <pantry-form-field label="Servings" forId="ds-servings">
+          <p-inputnumber
+            inputId="ds-servings"
+            [ngModel]="servings()"
+            (ngModelChange)="servings.set($event)"
+            [min]="1"
+            [max]="20"
+            [showButtons]="true"
+            buttonLayout="horizontal"
+            incrementButtonIcon="pi pi-plus"
+            decrementButtonIcon="pi pi-minus"
+            class="w-full"
+            styleClass="w-full"
+            inputStyleClass="w-full text-center tabular-nums" />
+        </pantry-form-field>
+        <div class="flex flex-col justify-end">
+          <span class="type-label text-surface-700 dark:text-surface-300 mb-1.5">
+            Filter select
+          </span>
+          <pantry-filter-select
+            inputId="ds-filter"
+            label="Location"
+            [options]="filterOptions"
+            [(value)]="selectedFilter"
+            defaultValue="all" />
+        </div>
+        <div class="sm:col-span-2">
+          <pantry-form-field label="Notes" forId="ds-notes" badge="Optional">
+            <textarea
+              pTextarea
+              id="ds-notes"
+              rows="2"
+              placeholder="Storage notes or brand details"
+              class="w-full"></textarea>
+          </pantry-form-field>
+        </div>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-6">
+          <pantry-checkbox-row [(checked)]="checkboxChecked" label="Standard checkbox" />
+          <pantry-checkbox-row
+            [(checked)]="inCartChecked"
+            label="In-cart checkbox"
+            variant="in-cart" />
+        </div>
+        <div class="sm:col-span-2 flex flex-wrap items-center gap-6">
+          <pantry-quantity-stepper [(value)]="stepperQty" [min]="1" [max]="12" unit="pcs" />
+          <pantry-menu-button ariaLabel="More actions" [items]="sampleMenuItems" />
+        </div>
+      </div>
+    </pantry-card>
+
+    <!-- Photo picker -->
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Photo Picker</h2>
+      <div class="max-w-lg">
+        <pantry-photo-picker
+          [(photoId)]="demoPhotoId"
+          [(photoUrl)]="demoPhotoUrl"
+          label="Item photo"
+          hint="JPEG, PNG, or WebP up to 5 MB." />
       </div>
     </pantry-card>
 
@@ -248,26 +359,178 @@ import { SelectModule } from 'primeng/select';
       </div>
     </pantry-card>
 
-    <!-- Confirm dialog -->
+    <!-- Pagination -->
+    <pantry-card padding="none">
+      <div class="p-5 sm:p-6 pb-3">
+        <h2 class="type-section-title text-surface-900 dark:text-white">Pagination</h2>
+      </div>
+      <pantry-data-table-pagination
+        [totalItems]="42"
+        [(pageSize)]="pageSize"
+        [(currentPage)]="currentPage"
+        [pageSizeOptions]="[10, 20, 50]"
+        itemLabel="items" />
+    </pantry-card>
+
+    <!-- Page Header & Disclosure & Progress -->
     <pantry-card>
-      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Confirm Dialog</h2>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Page Header</h2>
+      <pantry-page-header
+        title="Fresh Fruit Salad"
+        subtitle="Example detail page header primitive"
+        backLabel="Back to recipes">
+        <span headerMeta class="type-meta text-surface-500 dark:text-surface-400">
+          5 min prep · 2 servings
+        </span>
+        <pantry-tooltip headerActions text="Edit recipe" position="bottom">
+          <button type="button" class="btn-icon" aria-label="Edit recipe">
+            <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
+          </button>
+        </pantry-tooltip>
+        <pantry-menu-button headerActions ariaLabel="Recipe actions" [items]="sampleMenuItems" />
+      </pantry-page-header>
+    </pantry-card>
+
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Progress Bars</h2>
+      <div class="space-y-4 max-w-md">
+        <pantry-progress-bar [value]="85" variant="fresh" size="sm" ariaLabel="Fresh stock" />
+        <pantry-progress-bar [value]="55" variant="expiring" size="md" ariaLabel="Expiring stock" />
+        <pantry-progress-bar [value]="25" variant="expired" size="md" ariaLabel="Expired stock" />
+        <pantry-progress-bar [value]="68" variant="primary" size="lg" ariaLabel="Recipe progress" />
+      </div>
+    </pantry-card>
+
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Disclosures</h2>
+      <div class="space-y-4 max-w-xl">
+        <pantry-disclosure label="More details" meta="Optional" [(open)]="ghostDisclosureOpen">
+          <p class="type-body text-surface-600 dark:text-surface-300">
+            Ghost disclosure for optional form sections and inline notes.
+          </p>
+        </pantry-disclosure>
+        <pantry-disclosure
+          label="In cart"
+          meta="3 items"
+          variant="card"
+          [(open)]="cardDisclosureOpen">
+          <p class="type-body text-surface-600 dark:text-surface-300">
+            Card disclosure for collapsible panels and grouped checklists.
+          </p>
+        </pantry-disclosure>
+      </div>
+    </pantry-card>
+
+    <!-- Tooltips -->
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">Tooltips</h2>
+      <div class="flex flex-wrap items-center gap-4">
+        <pantry-tooltip text="Top tooltip" position="top">
+          <button type="button" class="btn-secondary">Top</button>
+        </pantry-tooltip>
+        <pantry-tooltip text="Bottom tooltip" position="bottom">
+          <button type="button" class="btn-secondary">Bottom</button>
+        </pantry-tooltip>
+        <pantry-tooltip text="Left tooltip" position="left">
+          <button type="button" class="btn-secondary">Left</button>
+        </pantry-tooltip>
+        <pantry-tooltip text="Right tooltip" position="right">
+          <button type="button" class="btn-secondary">Right</button>
+        </pantry-tooltip>
+        <pantry-tooltip text="Edit recipe" position="top">
+          <button type="button" class="btn-icon" aria-label="Edit recipe">
+            <i class="pi pi-pencil text-sm" aria-hidden="true"></i>
+          </button>
+        </pantry-tooltip>
+      </div>
+    </pantry-card>
+
+    <!-- Confirm / Dialogs & overlays -->
+    <pantry-card>
+      <h2 class="type-section-title text-surface-900 dark:text-white mb-4">
+        Dialogs &amp; Overlays
+      </h2>
       <div class="flex flex-wrap items-center gap-3">
         <button type="button" class="btn-secondary" (click)="openConfirm(false)">Confirm</button>
         <button type="button" class="btn-danger" (click)="openConfirm(true)">
           Destructive confirm
         </button>
+        <button type="button" class="btn-secondary" (click)="sampleDialogVisible.set(true)">
+          Modal dialog
+        </button>
+        <button type="button" class="btn-secondary" (click)="barcodeScannerVisible.set(true)">
+          <i class="pi pi-barcode" aria-hidden="true"></i>
+          <span>Barcode scanner</span>
+        </button>
       </div>
       @if (confirmResult() !== null) {
         <p class="type-meta text-surface-500 dark:text-surface-400 mt-3">
-          Last result: {{ confirmResult() ? 'accepted' : 'cancelled' }}
+          Last confirm result: {{ confirmResult() ? 'accepted' : 'cancelled' }}
+        </p>
+      }
+      @if (lastScannedBarcode(); as code) {
+        <p class="type-meta text-surface-500 dark:text-surface-400 mt-1">
+          Last barcode: {{ code }}
         </p>
       }
     </pantry-card>
+
+    <pantry-dialog header="Example modal dialog" [(visible)]="sampleDialogVisible" size="md">
+      <div class="space-y-4">
+        <pantry-alert variant="info">
+          Dialogs share one opaque elevated surface, header hairline, and control styling.
+        </pantry-alert>
+        <pantry-form-field label="Kitchen name" forId="ds-dialog-input" [required]="true">
+          <input pInputText id="ds-dialog-input" placeholder="e.g. Home Kitchen" class="w-full" />
+        </pantry-form-field>
+      </div>
+      <ng-container dialogFooter>
+        <button type="button" class="btn-secondary" (click)="sampleDialogVisible.set(false)">
+          Cancel
+        </button>
+        <button type="button" class="btn-primary" (click)="sampleDialogVisible.set(false)">
+          Save
+        </button>
+      </ng-container>
+    </pantry-dialog>
+
+    <pantry-barcode-scanner
+      [visible]="barcodeScannerVisible()"
+      (visibleChange)="barcodeScannerVisible.set($event)"
+      (detected)="lastScannedBarcode.set($event)" />
   </div>`,
 })
 export class DesignSystemPageComponent {
   readonly units = ['g', 'kg', 'ml', 'l', 'pcs'];
   readonly selectedUnit = signal<string>('g');
+  readonly selectedDate = signal<Date | null>(null);
+  readonly servings = signal<number>(2);
+  readonly filterOptions: readonly FilterSelectOption<string>[] = [
+    { label: 'All', value: 'all' },
+    { label: 'Fridge', value: 'fridge' },
+    { label: 'Freezer', value: 'freezer' },
+    { label: 'Pantry', value: 'pantry' },
+  ];
+  readonly selectedFilter = signal<string | null>('all');
+  readonly checkboxChecked = signal<boolean>(true);
+  readonly inCartChecked = signal<boolean>(true);
+  readonly stepperQty = signal<number>(2);
+  readonly ghostDisclosureOpen = signal<boolean>(false);
+  readonly cardDisclosureOpen = signal<boolean>(true);
+  readonly sampleMenuItems: MenuItem[] = [
+    { label: 'Manage stores', icon: 'pi pi-shop' },
+    { label: 'Add from meal plan', icon: 'pi pi-calendar' },
+  ];
+
+  readonly demoPhotoId = signal<string | null>(null);
+  readonly demoPhotoUrl = signal<string | null>(null);
+
+  readonly pageSize = signal<number>(10);
+  readonly currentPage = signal<number>(1);
+
+  readonly sampleDialogVisible = signal<boolean>(false);
+  readonly barcodeScannerVisible = signal<boolean>(false);
+  readonly lastScannedBarcode = signal<string | null>(null);
 
   readonly viewOptions: SegmentedOption[] = [
     { value: 'all', label: 'All' },

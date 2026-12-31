@@ -8,6 +8,7 @@ import {
 } from '../models/data-models/meal-plan-sync.model.ts';
 import { mealPlanSyncService } from '../services/meal-plan-sync.service.ts';
 import { mealPlanService } from '../services/meal-plan.service.ts';
+import { shoppingListEvents } from '../services/shopping-list-events.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
 import {
   isValidCreateMealPlanDTO,
@@ -127,6 +128,10 @@ mealPlans.post('/sync-shopping-list', async (c: Context) => {
       userId,
       body.items,
     );
+    shoppingListEvents.publish(activeKitchenId, {
+      type: 'bulk_created',
+      updatedAt: new Date().toISOString(),
+    });
     return c.json(successResponse(synced), HttpStatusCode.OK);
   } catch (error: unknown) {
     if (error instanceof AppError) {
@@ -171,6 +176,12 @@ mealPlans.post('/', async (c: Context) => {
     const created = await mealPlanService.createMealPlan(body, activeKitchenId, userId);
     return c.json(successResponse(created), HttpStatusCode.CREATED);
   } catch (error: unknown) {
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON payload'), HttpStatusCode.BAD_REQUEST);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     console.error('Error creating meal plan:', error);
     return c.json(
       errorResponse('Failed to create meal plan'),
@@ -198,6 +209,12 @@ mealPlans.put('/:id', async (c: Context) => {
     }
     return c.json(errorResponse('Meal plan not found'), HttpStatusCode.NOT_FOUND);
   } catch (error: unknown) {
+    if (error instanceof SyntaxError) {
+      return c.json(errorResponse('Invalid JSON payload'), HttpStatusCode.BAD_REQUEST);
+    }
+    if (error instanceof AppError) {
+      return c.json(errorResponse(error.message), error.statusCode as ContentfulStatusCode);
+    }
     console.error('Error updating meal plan:', error);
     return c.json(
       errorResponse('Failed to update meal plan'),

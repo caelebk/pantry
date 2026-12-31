@@ -3,9 +3,13 @@ import { Item, ItemTimeStatus } from '@models/items.model';
 /** Number of days ahead that counts as "expiring soon" across the app. */
 export const EXPIRING_SOON_DAYS = 7;
 
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 export function isExpired(item: Item): boolean {
   if (!item.expirationDate || item.quantity <= 0) return false;
-  return new Date(item.expirationDate) <= new Date();
+  return startOfLocalDay(new Date(item.expirationDate)) < startOfLocalDay(new Date());
 }
 
 export function isOutOfStock(item: Item): boolean {
@@ -14,12 +18,12 @@ export function isOutOfStock(item: Item): boolean {
 
 export function isExpiringSoon(item: Item, days = EXPIRING_SOON_DAYS): boolean {
   if (!item.expirationDate || item.quantity <= 0) return false;
-  const currentDate = new Date();
-  const thresholdDate = new Date();
-  thresholdDate.setDate(currentDate.getDate() + days);
+  const today = startOfLocalDay(new Date());
+  const thresholdDate = new Date(today);
+  thresholdDate.setDate(today.getDate() + days);
 
-  const expirationDate = new Date(item.expirationDate);
-  return expirationDate > currentDate && expirationDate <= thresholdDate;
+  const expirationDate = startOfLocalDay(new Date(item.expirationDate));
+  return expirationDate >= today && expirationDate <= thresholdDate;
 }
 
 export function itemProgress(item: Item): number {
@@ -75,14 +79,14 @@ export function getItemTimeStatus(item: Item): ItemTimeStatus {
   if (!item.expirationDate) {
     return { label: 'No Expiration', isExpired: false, isClose: false };
   }
-  const now = new Date();
-  const expirationDate = new Date(item.expirationDate);
-  const diffMs = expirationDate.getTime() - now.getTime();
+  const today = startOfLocalDay(new Date());
+  const expirationDate = startOfLocalDay(new Date(item.expirationDate));
+  const diffMs = expirationDate.getTime() - today.getTime();
 
-  const label = getTimeDifferenceString(now, expirationDate);
-  const isExpired = diffMs < 0;
+  const label = getTimeDifferenceString(today, expirationDate);
+  const isExpiredItem = diffMs < 0;
   // "Close" matches the isExpiringSoon window
-  const isClose = !isExpired && diffMs <= EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000;
+  const isClose = !isExpiredItem && diffMs <= EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000;
 
-  return { label, isExpired, isClose };
+  return { label, isExpired: isExpiredItem, isClose };
 }

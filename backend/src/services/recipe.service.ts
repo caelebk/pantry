@@ -211,6 +211,12 @@ export class RecipeService {
       );
 
       if (data.ingredients && data.ingredients.length > 0) {
+        const checkIng = db.prepare('SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?');
+        for (const ing of data.ingredients) {
+          if (!checkIng.get(ing.ingredientId, kitchenId)) {
+            throw new AppError(404, 'Ingredient not found.');
+          }
+        }
         const insertIngredient = db.prepare(`
           INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id, ingredient_order, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -323,6 +329,12 @@ export class RecipeService {
       );
 
       if (data.ingredients) {
+        const checkIng = db.prepare('SELECT id FROM ingredients WHERE id = ? AND kitchen_id = ?');
+        for (const ing of data.ingredients) {
+          if (!checkIng.get(ing.ingredientId, kitchenId)) {
+            throw new AppError(404, 'Ingredient not found.');
+          }
+        }
         db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').run(id);
         const now = new Date().toISOString();
         const insertIngredient = db.prepare(`
@@ -369,6 +381,11 @@ export class RecipeService {
       }
 
       db.exec('COMMIT');
+      if (data.photoId !== undefined && existing.photoId && existing.photoId !== data.photoId) {
+        mediaService.deleteUnreferencedMedia(existing.photoId, kitchenId).catch((err) => {
+          console.warn('Best-effort replaced recipe media cleanup failed:', err);
+        });
+      }
       return await this.findById(id, kitchenId);
     } catch (error: unknown) {
       db.exec('ROLLBACK');
@@ -391,7 +408,15 @@ export class RecipeService {
     }
     try {
       const db = getDB();
+      const existing = db.prepare(
+        'SELECT photo_id FROM recipes WHERE id = ? AND kitchen_id = ?',
+      ).get(id, kitchenId) as { photo_id: string | null } | undefined;
       db.prepare('DELETE FROM recipes WHERE id = ? AND kitchen_id = ?').run(id, kitchenId);
+      if (existing?.photo_id) {
+        mediaService.deleteUnreferencedMedia(existing.photo_id, kitchenId).catch((err) => {
+          console.warn('Best-effort deleted recipe media cleanup failed:', err);
+        });
+      }
       return Promise.resolve(true);
     } catch (error: unknown) {
       console.error('Error deleting recipe:', error);
@@ -415,27 +440,35 @@ export class RecipeService {
       const db = getDB();
 
       // 1. Calculate available base quantities per ingredient in pantry
-      // items joined with units to get to_base_factor (excluding expired items)
+      // items joined with units to get to_base_factor and type (excluding expired and zero-qty items)
       const pantryRows = db.prepare(`
-        SELECT i.ingredient_id, i.quantity, i.expiration_date,
-               COALESCE(u.to_base_factor, 1.0) as to_base_factor
+        SELECT i.ingredient_id, i.quantity, i.expiration_date, i.unit_id,
+               COALESCE(u.to_base_factor, 1.0) as to_base_factor,
+               COALESCE(u.type, 'count') as unit_type
         FROM ingredient_items i
         LEFT JOIN units u ON i.unit_id = u.id
         WHERE i.ingredient_id IS NOT NULL
           AND i.kitchen_id = ?
-          AND (i.expiration_date IS NULL OR datetime(i.expiration_date) >= datetime('now'))
+          AND i.quantity > 0
+          AND (i.expiration_date IS NULL OR date(i.expiration_date) >= date('now'))
       `).all(kitchenId) as {
         ingredient_id: string;
         quantity: number;
         expiration_date: string | null;
+        unit_id: number | null;
         to_base_factor: number;
+        unit_type: string;
       }[];
+
+      const unitBucketKey = (ingId: string, unitType: string, unitId: number | null): string =>
+        unitType === 'count' ? `${ingId}:count:${unitId ?? 'none'}` : `${ingId}:${unitType}`;
 
       const availableMap = new Map<string, number>();
       const rankableItems: RankablePantryItem[] = [];
       for (const row of pantryRows) {
         const baseQty = row.quantity * row.to_base_factor;
-        availableMap.set(row.ingredient_id, (availableMap.get(row.ingredient_id) || 0) + baseQty);
+        const key = unitBucketKey(row.ingredient_id, row.unit_type, row.unit_id);
+        availableMap.set(key, (availableMap.get(key) || 0) + baseQty);
         rankableItems.push({
           ingredientId: row.ingredient_id,
           quantity: row.quantity,
@@ -443,14 +476,21 @@ export class RecipeService {
         });
       }
 
-      // 2. Fetch all recipes & unit factors
+      // 2. Fetch all recipes & unit factors/types
       const allRecipes = await this.findAll(kitchenId);
       const unitRows = db.prepare(
-        'SELECT id, COALESCE(to_base_factor, 1.0) as to_base_factor FROM units',
-      ).all() as { id: number; to_base_factor: number }[];
-      const unitFactorMap = new Map<number, number>();
+        "SELECT id, COALESCE(to_base_factor, 1.0) as to_base_factor, COALESCE(type, 'count') as unit_type FROM units",
+      ).all() as { id: number; to_base_factor: number; unit_type: string }[];
+      const unitInfoMap = new Map<number, { factor: number; type: string }>();
       for (const u of unitRows) {
-        unitFactorMap.set(u.id, u.to_base_factor);
+        unitInfoMap.set(u.id, { factor: u.to_base_factor, type: u.unit_type });
+      }
+      const ingredientDefaultUnitRows = db.prepare(
+        'SELECT id, default_unit_id FROM ingredients WHERE kitchen_id = ? AND default_unit_id IS NOT NULL',
+      ).all(kitchenId) as { id: string; default_unit_id: number }[];
+      const ingredientDefaultUnitMap = new Map<string, number>();
+      for (const row of ingredientDefaultUnitRows) {
+        ingredientDefaultUnitMap.set(row.id, row.default_unit_id);
       }
 
       // 3. Filter recipes where available quantity >= required quantity for all ingredients
@@ -460,9 +500,15 @@ export class RecipeService {
         }
 
         for (const reqIng of recipe.ingredients) {
-          const factor = reqIng.unitId ? (unitFactorMap.get(reqIng.unitId) ?? 1.0) : 1.0;
+          const resolvedUnitId = reqIng.unitId ??
+            ingredientDefaultUnitMap.get(reqIng.ingredientId) ??
+            null;
+          const info = resolvedUnitId ? unitInfoMap.get(resolvedUnitId) : undefined;
+          const factor = info?.factor ?? 1.0;
+          const unitType = info?.type ?? 'count';
           const requiredBaseQty = reqIng.quantity * factor;
-          const availableBaseQty = availableMap.get(reqIng.ingredientId) || 0;
+          const key = unitBucketKey(reqIng.ingredientId, unitType, resolvedUnitId);
+          const availableBaseQty = availableMap.get(key) || 0;
 
           // Epsilon margin for floating-point comparison
           if (availableBaseQty < requiredBaseQty - 1e-6) {

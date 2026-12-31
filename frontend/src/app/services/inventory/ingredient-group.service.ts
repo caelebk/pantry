@@ -3,8 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { ApiResponse } from '@models/http.model';
 import { IngredientGroup } from '@models/ingredient-group.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
-import { Observable } from 'rxjs';
-import { shareReplay, tap } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, shareReplay, tap } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 
 export interface CreateIngredientGroupDTO {
@@ -35,9 +35,14 @@ export class IngredientGroupService {
     const kitchenId = this.activeKitchenId;
     if (!this.groupsCache$ || this.cacheKitchenId !== kitchenId) {
       this.cacheKitchenId = kitchenId;
-      this.groupsCache$ = this.http
-        .get<ApiResponse<IngredientGroup[]>>(this.apiUrl)
-        .pipe(mapResponseData<IngredientGroup[]>(), shareReplay(1));
+      this.groupsCache$ = this.http.get<ApiResponse<IngredientGroup[]>>(this.apiUrl).pipe(
+        mapResponseData<IngredientGroup[]>(),
+        catchError((err) => {
+          this.groupsCache$ = undefined;
+          return throwError(() => err);
+        }),
+        shareReplay(1),
+      );
     }
     return this.groupsCache$;
   }

@@ -41,7 +41,8 @@ describe('SegmentedControlComponent', () => {
     expect(group.className).toContain('ring-1');
     expect(radios()[0].className).toContain('min-h-[42px]');
     expect(radios()[0].className).toContain('whitespace-nowrap');
-    expect(radios()[1].className).toContain('text-primary-800');
+    expect(radios()[1].className).toContain('text-white');
+    expect(radios()[1].className).toContain('font-semibold');
   });
 
   it('should select on click', () => {
@@ -74,8 +75,8 @@ describe('SegmentedControlComponent', () => {
 
   it('should keep fallback active button styling when width is 0 and slide the pill when measured', async () => {
     expect(fixture.nativeElement.querySelector('[data-testid="segmented-pill"]')).toBeNull();
-    expect(radios()[1].className).toContain('bg-primary-500/10');
-    expect(radios()[1].className).toContain('border-primary-500/20');
+    expect(radios()[1].className).toContain('bg-primary-700');
+    expect(radios()[1].className).toContain('border-primary-700');
 
     const rects = [
       { left: 0, width: 72 },
@@ -102,7 +103,7 @@ describe('SegmentedControlComponent', () => {
     expect(pill?.style.width).toBe('72px');
     expect(radios()[0].className).toContain('relative');
     expect(radios()[0].className).toContain('z-10');
-    expect(radios()[0].className).not.toContain('bg-primary-500/10');
+    expect(radios()[0].className).not.toContain('bg-primary-700');
 
     // Wait a frame so pillAnimated transitions from false -> true after initial measurement
     await new Promise((resolve) => setTimeout(resolve, 25));

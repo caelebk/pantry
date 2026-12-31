@@ -20,7 +20,6 @@ import {
 import { KitchenDTO } from '../models/data-models/kitchen.model.ts';
 import {
   createSession,
-  findSessionByToken,
   revokeAllSessionsForUser,
   revokeSessionByToken,
 } from './session.service.ts';
@@ -28,9 +27,9 @@ import { createKitchen, getUserKitchens } from './kitchen.service.ts';
 import { emailService, getAppBaseUrl } from './email.service.ts';
 import { config } from '../config/env.ts';
 
-// Pre-computed dummy Argon2id hash for constant-time missing user timing protection
+// Pre-computed valid Argon2id hash for constant-time missing user timing protection
 const DUMMY_HASH =
-  '$argon2id$v=19$m=65536,t=3,p=4$ZHVtbXlzYWx0MTIzNDU2Nw$dummyhash1234567890abcdefghijklmnopqrstuvwxyz';
+  '$argon2id$v=19$m=65536,t=3,p=4$ecwRrGbXtNS/1SuhdXj9XQ$LOvO6rOBvt2+af7mDlXnFLYZ07o7wXPfPNIBmx2jZwE';
 
 export async function signupUser(
   request: SignupRequest,
@@ -41,6 +40,14 @@ export async function signupUser(
   const normalizedEmail = request.email.trim().toLowerCase();
   const rawUsername = request.username?.trim() || request.email.split('@')[0];
   const normalizedUsername = rawUsername.toLowerCase();
+
+  let userId: string;
+  let email: string;
+  let username: string;
+  let globalRole: string;
+  let createdAt: string;
+  let updatedAt: string;
+  let kitchen: KitchenDTO;
 
   db.exec('BEGIN TRANSACTION;');
   try {
@@ -78,7 +85,7 @@ export async function signupUser(
     );
     userStmt.finalize();
 
-    const [userId, email, username, globalRole, createdAt, updatedAt] = userRows[0] as [
+    [userId, email, username, globalRole, createdAt, updatedAt] = userRows[0] as [
       string,
       string,
       string,
@@ -108,7 +115,7 @@ export async function signupUser(
 
     // 5. Create Default Personal Kitchen
     const kitchenName = `${request.fullName.trim()}'s Kitchen`;
-    const kitchen = createKitchen(kitchenName, 'Personal kitchen workspace', userId, true);
+    kitchen = createKitchen(kitchenName, 'Personal kitchen workspace', userId, true);
 
     // Set as primary kitchen
     const updatePrimaryKitchenQuery = `UPDATE users SET primary_kitchen_id = ? WHERE id = ?`;
@@ -117,62 +124,76 @@ export async function signupUser(
     pkStmt.finalize();
 
     db.exec('COMMIT;');
-
-    // 6. Create Session & Tokens
-    const refreshToken = generateRefreshToken();
-    await createSession(userId, refreshToken, userAgent, ipAddress);
-
-    const jwtPayload: JWTPayload = {
-      userId,
-      email,
-      globalRole,
-      primaryKitchenId: kitchen.id,
-    };
-
-    const accessToken = await generateAccessToken(
-      jwtPayload,
-      config.jwt.secret,
-      config.jwt.expiresInSeconds,
-    );
-
-    const userDTO: UserDTO = {
-      id: userId,
-      email,
-      username,
-      fullName: request.fullName.trim(),
-      globalRole,
-      themePreference: 'system',
-      colorPalette: 'ember',
-      locale: 'en',
-      primaryKitchenId: kitchen.id,
-      emailVerified: false,
-      createdAt,
-      updatedAt,
-    };
-
-    // Create Email Verification Token
-    const verificationToken = generateRefreshToken();
-    const tokenHash = await hashToken(verificationToken);
-    const insertTokenQuery = `
-      INSERT INTO email_verification_tokens (id, user_id, token_hash, expires_at, created_at)
-      VALUES (hex(randomblob(16)), ?, ?, datetime('now', '+24 hours'), datetime('now'));
-    `;
-    const tokenStmt = db.prepare(insertTokenQuery);
-    tokenStmt.run(userId, tokenHash);
-    tokenStmt.finalize();
-
-    return {
-      authResponse: {
-        user: userDTO,
-        accessToken,
-        expiresIn: config.jwt.expiresInSeconds,
-      },
-      refreshToken,
-    };
   } catch (error) {
     db.exec('ROLLBACK;');
     throw error;
   }
+
+  // 6. Create Session & Tokens (outside DB transaction so failures never rollback committed user)
+  const refreshToken = generateRefreshToken();
+  await createSession(userId, refreshToken, userAgent, ipAddress);
+
+  const jwtPayload: JWTPayload = {
+    userId,
+    email,
+    globalRole,
+    primaryKitchenId: kitchen.id,
+  };
+
+  const accessToken = await generateAccessToken(
+    jwtPayload,
+    config.jwt.secret,
+    config.jwt.expiresInSeconds,
+  );
+
+  const userDTO: UserDTO = {
+    id: userId,
+    email,
+    username,
+    fullName: request.fullName.trim(),
+    globalRole,
+    themePreference: 'system',
+    colorPalette: 'ember',
+    locale: 'en',
+    primaryKitchenId: kitchen.id,
+    emailVerified: false,
+    createdAt,
+    updatedAt,
+  };
+
+  // Create Email Verification Token & best-effort send verification email
+  const verificationToken = generateRefreshToken();
+  const tokenHash = await hashToken(verificationToken);
+  const insertTokenQuery = `
+    INSERT INTO email_verification_tokens (id, user_id, token_hash, expires_at, created_at)
+    VALUES (hex(randomblob(16)), ?, ?, datetime('now', '+24 hours'), datetime('now'));
+  `;
+  const tokenStmt = db.prepare(insertTokenQuery);
+  tokenStmt.run(userId, tokenHash);
+  tokenStmt.finalize();
+
+  try {
+    const verifyUrl = `${getAppBaseUrl()}/auth/verify-email?token=${
+      encodeURIComponent(verificationToken)
+    }`;
+    await emailService.sendEmail({
+      to: email,
+      subject: 'Verify your Pantry email address',
+      text: `Verify your email address by visiting: ${verifyUrl}`,
+      html: `<p>Verify your email address by clicking <a href="${verifyUrl}">this link</a>.</p>`,
+    });
+  } catch (emailErr) {
+    console.error('Failed to send signup verification email:', emailErr);
+  }
+
+  return {
+    authResponse: {
+      user: userDTO,
+      accessToken,
+      expiresIn: config.jwt.expiresInSeconds,
+    },
+    refreshToken,
+  };
 }
 
 export async function loginUser(
@@ -295,61 +316,106 @@ export async function refreshUserSession(
   userAgent?: string,
   ipAddress?: string,
 ): Promise<{ accessToken: string; expiresIn: number; newRefreshToken: string }> {
-  const session = await findSessionByToken(refreshToken);
+  const db = getDB();
+  const tokenHash = await hashToken(refreshToken);
+  const newRefreshToken = generateRefreshToken();
+  const newTokenHash = await hashToken(newRefreshToken);
+  const newExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  if (!session) {
-    throw new AppError(401, 'Invalid or expired session. Please log in again.');
+  let userId: string;
+  let email: string;
+  let globalRole: string;
+  let primaryKitchenId: string;
+  let reuseDetectedUserId: string | null = null;
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const sStmt = db.prepare(
+      `SELECT id, user_id, expires_at, revoked_at FROM sessions WHERE refresh_token_hash = ?;`,
+    );
+    const sRows = sStmt.values(tokenHash);
+    sStmt.finalize();
+
+    if (sRows.length === 0) {
+      db.exec('ROLLBACK;');
+      throw new AppError(401, 'Invalid or expired session. Please log in again.');
+    }
+
+    const [_sessionId, sessionUserId, expiresAt, revokedAt] = sRows[0] as [
+      string,
+      string,
+      string,
+      string | null,
+    ];
+
+    if (revokedAt) {
+      reuseDetectedUserId = sessionUserId;
+      db.exec('ROLLBACK;');
+    } else {
+      if (new Date(expiresAt) < new Date()) {
+        db.exec('ROLLBACK;');
+        throw new AppError(401, 'Invalid or expired session. Please log in again.');
+      }
+
+      // Verify user is still active BEFORE revoking/creating sessions
+      const uStmt = db.prepare(
+        `SELECT id, email, global_role, primary_kitchen_id FROM users WHERE id = ? AND status = 'active';`,
+      );
+      const userRows = uStmt.values(sessionUserId);
+      uStmt.finalize();
+
+      if (userRows.length === 0) {
+        db.exec('ROLLBACK;');
+        throw new AppError(401, 'Session user no longer exists.');
+      }
+
+      [userId, email, globalRole, primaryKitchenId] = userRows[0] as [
+        string,
+        string,
+        string,
+        string,
+      ];
+
+      // Single-use Rotation atomically inside transaction
+      const revStmt = db.prepare(
+        `UPDATE sessions SET revoked_at = datetime('now') WHERE refresh_token_hash = ? AND revoked_at IS NULL;`,
+      );
+      revStmt.run(tokenHash);
+      revStmt.finalize();
+
+      const insStmt = db.prepare(
+        `INSERT INTO sessions (user_id, refresh_token_hash, user_agent, ip_address, expires_at) VALUES (?, ?, ?, ?, ?);`,
+      );
+      insStmt.run(sessionUserId, newTokenHash, userAgent ?? null, ipAddress ?? null, newExpiresAt);
+      insStmt.finalize();
+
+      db.exec('COMMIT;');
+    }
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    try {
+      db.exec('ROLLBACK;');
+    } catch {
+      // transaction already rolled back
+    }
+    throw err;
   }
 
-  // Token Reuse / Stolen Token Detection Check
-  if (session.revoked_at) {
-    // Revoke ALL active sessions for user to protect account!
-    revokeAllSessionsForUser(session.user_id);
+  if (reuseDetectedUserId) {
+    revokeAllSessionsForUser(reuseDetectedUserId);
     throw new AppError(
       401,
       'Security Alert: Token reuse detected. All active sessions have been terminated.',
     );
   }
 
-  // Expiry check
-  if (new Date(session.expires_at) < new Date()) {
-    throw new AppError(401, 'Invalid or expired session. Please log in again.');
-  }
-
-  // Single-use Rotation: Revoke current session & issue new one
-  await revokeSessionByToken(refreshToken);
-
-  const newRefreshToken = generateRefreshToken();
-  await createSession(session.user_id, newRefreshToken, userAgent, ipAddress);
-
-  // Fetch user profile details
-  const db = getDB();
-  const userQuery = `
-    SELECT u.id, u.email, u.global_role, u.primary_kitchen_id
-    FROM users u
-    WHERE u.id = ? AND u.status = 'active';
-  `;
-  const stmt = db.prepare(userQuery);
-  const userRows = stmt.values(session.user_id);
-  stmt.finalize();
-
-  if (userRows.length === 0) {
-    throw new AppError(401, 'Session user no longer exists.');
-  }
-
-  const [userId, email, globalRole, primaryKitchenId] = userRows[0] as [
-    string,
-    string,
-    string,
-    string,
-  ];
-  const kitchens = getUserKitchens(userId);
-  const activeKitchenId = primaryKitchenId || kitchens[0]?.id;
+  const kitchens = getUserKitchens(userId!);
+  const activeKitchenId = primaryKitchenId! || kitchens[0]?.id;
 
   const jwtPayload: JWTPayload = {
-    userId,
-    email,
-    globalRole,
+    userId: userId!,
+    email: email!,
+    globalRole: globalRole!,
     primaryKitchenId: activeKitchenId,
   };
 
@@ -558,7 +624,10 @@ export async function verifyUserEmail(
     throw new AppError(400, 'This verification link has already been used.');
   }
 
-  if (new Date(expiresAt) < new Date()) {
+  const normalizedExpiresAt = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(expiresAt)
+    ? `${expiresAt.replace(' ', 'T')}Z`
+    : expiresAt;
+  if (new Date(normalizedExpiresAt) < new Date()) {
     throw new AppError(400, 'Verification link has expired. Please request a new one.');
   }
 
@@ -620,6 +689,21 @@ export async function resendEmailVerification(
       const insStmt = db.prepare(insertQuery);
       insStmt.run(userId, tokenHash);
       insStmt.finalize();
+
+      try {
+        const verifyUrl = `${getAppBaseUrl()}/auth/verify-email?token=${
+          encodeURIComponent(verificationToken)
+        }`;
+        await emailService.sendEmail({
+          to: email.trim(),
+          subject: 'Verify your Pantry email address',
+          text: `Verify your email address by visiting: ${verifyUrl}`,
+          html:
+            `<p>Verify your email address by clicking <a href="${verifyUrl}">this link</a>.</p>`,
+        });
+      } catch (emailErr) {
+        console.error('Failed to send resend verification email:', emailErr);
+      }
     }
   }
 

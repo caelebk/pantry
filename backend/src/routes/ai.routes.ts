@@ -12,7 +12,9 @@ import { rateLimitMiddleware } from '../middleware/rate-limit.ts';
 import { requireKitchenRole } from '../middleware/rbac.ts';
 import { aiChatService, ChatSseEvent } from '../services/ai-chat.service.ts';
 import { aiProviderService } from '../services/ai-provider.service.ts';
+import { AnalyzeItemPhotoRequestDTO } from '../models/data-models/item-photo.model.ts';
 import { ParseReceiptRequestDTO } from '../models/data-models/receipt-import.model.ts';
+import { aiItemPhotoService } from '../services/ai-item-photo.service.ts';
 import {
   aiReceiptImportService,
   validateParseReceiptRequest,
@@ -24,6 +26,7 @@ import {
 } from '../services/recipe-import.service.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
 import {
+  validateAnalyzeItemPhotoRequest,
   validateChatRequest,
   validateCreateProviderRequest,
   validateDiscoverModelsRequest,
@@ -42,7 +45,7 @@ function toErrorResponse(c: Context, error: unknown, fallback: string): Response
   if (error instanceof AppError) {
     return c.json(
       errorResponse(error.message),
-      error.statusCode as 400 | 401 | 403 | 404 | 409 | 410 | 500,
+      error.statusCode as 400 | 401 | 403 | 404 | 409 | 410 | 422 | 500 | 502,
     );
   }
   console.error('Unexpected AI route error:', error);
@@ -105,7 +108,16 @@ function createSseResponse(
   });
 }
 
-// --- Provider Config Endpoints (Per-Kitchen) ---
+// --- Capabilities & Provider Config Endpoints (Per-Kitchen) ---
+
+aiRoutes.get('/capabilities', (c) => {
+  const kitchenId = c.get('activeKitchenId');
+  if (!kitchenId) {
+    return c.json(errorResponse('Active kitchen workspace required.'), HttpStatusCode.BAD_REQUEST);
+  }
+  const capabilities = aiProviderService.getCapabilities(kitchenId);
+  return c.json(successResponse(capabilities), HttpStatusCode.OK);
+});
 
 aiRoutes.get('/providers', (c) => {
   const kitchenId = c.get('activeKitchenId');
@@ -355,6 +367,39 @@ aiRoutes.post('/tool-calls/:id/decision', rateLimitMiddleware(60, 15), async (c)
 });
 
 // --- AI Importers (Receipt / Grocery Haul & Recipe URL / Photo) ---
+
+aiRoutes.post(
+  '/analyze-item-photo',
+  requireKitchenRole(['owner', 'editor']),
+  rateLimitMiddleware(30, 15),
+  async (c) => {
+    const kitchenId = c.get('activeKitchenId');
+    if (!kitchenId) {
+      return c.json(
+        errorResponse('Active kitchen workspace required.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    try {
+      const body = await c.req.json();
+      const validation = validateAnalyzeItemPhotoRequest(body);
+      if (!validation.isValid) {
+        return c.json(
+          errorResponse('Validation failed', validation.errors),
+          HttpStatusCode.BAD_REQUEST,
+        );
+      }
+      const result = await aiItemPhotoService.analyzeItemPhoto(
+        kitchenId,
+        body as AnalyzeItemPhotoRequestDTO,
+        { signal: c.req.raw.signal },
+      );
+      return c.json(successResponse(result), HttpStatusCode.OK);
+    } catch (error: unknown) {
+      return toErrorResponse(c, error, 'Failed to analyze item photo.');
+    }
+  },
+);
 
 aiRoutes.post(
   '/parse-receipt',

@@ -6,8 +6,12 @@
 .recipe-card {
   position: relative;
   isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
   transition: border-color 180ms ease-out;
-  padding: 1.25rem;
+  padding: 0;
   min-width: 0;
 }
 
@@ -44,7 +48,7 @@
 }
 
 .recipe-card__header {
-  padding-bottom: 0.75rem;
+  padding: 1.25rem 1.25rem 0.75rem;
 }
 
 .recipe-card__title {
@@ -52,20 +56,16 @@
 }
 
 .recipe-card__description {
-  padding-bottom: 1rem;
+  padding: 0 1.25rem 1rem;
+}
+
+.recipe-card__stock {
+  margin-top: auto;
+  padding: 0 1.25rem 1.25rem;
 }
 
 @media (min-width: 1024px) {
   :host {
-    display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 3;
     margin-bottom: 1.5rem;
-  }
-
-  .recipe-card {
-    display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 3;
   }
 }

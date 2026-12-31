@@ -54,11 +54,12 @@
           <p-select
             data-select-variant="filter"
             class="min-w-0 max-w-full"
-            [options]="ingredientGroups()"
-            [ngModel]="selectedGroup()"
-            (ngModelChange)="onGroupChange($event)"
+            [options]="groupFilterOptions()"
+            [ngModel]="selectedGroupId()"
+            (ngModelChange)="onGroupIdChange($event)"
             optionLabel="name"
-            [placeholder]="'ingredientsCatalog.allGroups' | transloco"
+            optionValue="id"
+            [ariaLabel]="'ingredientsCatalog.filterGroup' | transloco"
             [filter]="true"
             filterBy="name"
             [filterPlaceholder]="'ingredientsCatalog.searchGroups' | transloco"
@@ -68,9 +69,13 @@
             appendTo="body">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
-                <div
-                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
-                  <span class="truncate">{{ selected.name }}</span>
+                <div class="text-sm font-medium flex min-w-0 items-center gap-1.5">
+                  <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                    >{{ 'ingredientsCatalog.filterGroup' | transloco }}:</span
+                  >
+                  <span class="truncate text-surface-900 dark:text-white">{{
+                    selected.id === null ? ('common.all' | transloco) : selected.name
+                  }}</span>
                 </div>
               }
             </ng-template>
@@ -139,7 +144,7 @@
       <!-- Native High-Density Interactive Data Table (Aligned with Ingredient Items Page) -->
       <div
         class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
-        <div class="overflow-x-auto">
+        <div class="hidden md:block overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr
@@ -178,9 +183,6 @@
                       field: 'status',
                       label: 'inventory.stockStatus' | transloco,
                     }"></ng-container>
-                </th>
-                <th scope="col" class="type-label py-3.5 px-4 w-24 text-right whitespace-nowrap">
-                  {{ 'ingredientsCatalog.colActions' | transloco }}
                 </th>
               </tr>
             </thead>
@@ -241,43 +243,100 @@
                   <!-- Physical Stock Status -->
                   <td class="py-3 px-4 align-middle">
                     @if (getConnectedItems(ing.id).length > 0) {
-                      <pantry-badge variant="fresh" size="sm" [dot]="true" class="shrink-0">
+                      <span
+                        class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
                         {{
                           'ingredientsCatalog.inStock'
                             | transloco: { count: getConnectedItems(ing.id).length }
                         }}
-                      </pantry-badge>
+                      </span>
                     } @else {
-                      <pantry-badge variant="neutral" size="sm" [dot]="true" class="shrink-0">
+                      <span
+                        class="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>
                         {{ 'ingredientsCatalog.outOfStock' | transloco }}
-                      </pantry-badge>
+                      </span>
                     }
-                  </td>
-
-                  <!-- Row Action Buttons -->
-                  <td class="py-1 px-4 text-right align-middle" (click)="$event.stopPropagation()">
-                    <div class="flex items-center justify-end gap-1">
-                      <button
-                        (click)="onEditIngredient(ing)"
-                        class="btn-icon-sm"
-                        [attr.aria-label]="'ingredientsCatalog.editAria' | transloco"
-                        [title]="'ingredientsCatalog.editAria' | transloco">
-                        <i class="pi pi-pencil text-xs"></i>
-                      </button>
-                      <button
-                        (click)="onDeleteIngredient(ing)"
-                        class="btn-icon-sm"
-                        [attr.aria-label]="'ingredientsCatalog.deleteAria' | transloco"
-                        [title]="'ingredientsCatalog.deleteAria' | transloco">
-                        <i class="pi pi-trash text-xs"></i>
-                      </button>
-                    </div>
                   </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+
+        <ul class="md:hidden divide-y divide-surface-200/60 dark:divide-surface-800/60">
+          @for (ing of displayedIngredients(); track ing.id) {
+            <li
+              (click)="openIngredient($event, ing)"
+              class="p-4 space-y-3 cursor-pointer hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <h3 class="type-label text-surface-900 dark:text-white">
+                    <a
+                      [routerLink]="['/inventory/ingredients', ing.id]"
+                      (click)="$event.stopPropagation()"
+                      class="inline-flex min-h-[42px] items-center rounded-lg break-words hover:underline hover:text-primary-700 dark:hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                      {{ ing.name }}
+                    </a>
+                  </h3>
+                  <p class="mt-0.5 text-sm tabular-nums text-surface-700 dark:text-surface-300">
+                    {{ getTotalQuantityText(ing.id) }}
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                @if (ing.ingredientGroup?.name) {
+                  <a
+                    routerLink="/inventory/ingredients"
+                    [queryParams]="{ groupId: ing.ingredientGroup?.id }"
+                    (click)="$event.stopPropagation()"
+                    class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                    <pantry-badge variant="primary">
+                      <span>{{ ing.ingredientGroup?.name }}</span>
+                    </pantry-badge>
+                  </a>
+                } @else {
+                  <span class="type-meta text-surface-500 dark:text-surface-400 italic">{{
+                    'ingredientsCatalog.unassigned' | transloco
+                  }}</span>
+                }
+
+                @if (getConnectedItems(ing.id).length > 0) {
+                  <span
+                    class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                    {{
+                      'ingredientsCatalog.inStock'
+                        | transloco: { count: getConnectedItems(ing.id).length }
+                    }}
+                  </span>
+                } @else {
+                  <span
+                    class="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>
+                    {{ 'ingredientsCatalog.outOfStock' | transloco }}
+                  </span>
+                }
+              </div>
+
+              <p class="type-meta text-surface-600 dark:text-surface-300">
+                {{ 'ingredientsCatalog.colDefaultUnit' | transloco }}:
+                @if (ing.defaultUnit?.name) {
+                  <span>
+                    {{ ing.defaultUnit?.name }}
+                    <span class="text-surface-500 dark:text-surface-400"
+                      >({{ ing.defaultUnit?.shortName }})</span
+                    >
+                  </span>
+                } @else {
+                  <span class="italic text-surface-500 dark:text-surface-400">—</span>
+                }
+              </p>
+            </li>
+          }
+        </ul>
 
         <!-- Pagination Controls -->
         <pantry-data-table-pagination

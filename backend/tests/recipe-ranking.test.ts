@@ -215,6 +215,21 @@ Deno.test('RecipeService.getAvailableRecipes - attaches ranking fields and sorts
   const db = createRankingTestDB();
   setDB(db);
 
+  for (
+    const [id, name] of [
+      ['ing-spinach', 'Spinach'],
+      ['ing-tomato', 'Tomato'],
+      ['ing-rice', 'Rice'],
+      ['ing-milk', 'Milk'],
+    ]
+  ) {
+    db.prepare('INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+      id,
+      name,
+      'kitchen-a',
+    );
+  }
+
   const now = Date.now();
   const in1Day = new Date(now + 1 * MS_PER_DAY + 60_000).toISOString();
   const in5Days = new Date(now + 5 * MS_PER_DAY + 60_000).toISOString();
@@ -325,6 +340,17 @@ Deno.test('RecipeService.getAvailableRecipes - isolates expiring items and recip
   const db = createRankingTestDB();
   setDB(db);
 
+  db.prepare('INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+    'ing-garlic-a',
+    'Garlic',
+    'kitchen-a',
+  );
+  db.prepare('INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+    'ing-garlic-b',
+    'Garlic',
+    'kitchen-b',
+  );
+
   const now = Date.now();
   const tomorrow = new Date(now + 1 * MS_PER_DAY + 60_000).toISOString();
   const nextMonth = new Date(now + 30 * MS_PER_DAY + 60_000).toISOString();
@@ -332,17 +358,17 @@ Deno.test('RecipeService.getAvailableRecipes - isolates expiring items and recip
   // Kitchen A has fresh garlic (30d)
   db.prepare(
     'INSERT INTO ingredient_items (id, ingredient_id, label, quantity, unit_id, location_id, expiration_date, purchase_date, kitchen_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run('item-a', 'ing-garlic', 'Garlic A', 100, 1, 1, nextMonth, '2026-10-01', 'kitchen-a');
+  ).run('item-a', 'ing-garlic-a', 'Garlic A', 100, 1, 1, nextMonth, '2026-10-01', 'kitchen-a');
 
   // Kitchen B has expiring garlic (1d) -> MUST NOT bleed into Kitchen A's ranking!
   db.prepare(
     'INSERT INTO ingredient_items (id, ingredient_id, label, quantity, unit_id, location_id, expiration_date, purchase_date, kitchen_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run('item-b', 'ing-garlic', 'Garlic B', 100, 1, 1, tomorrow, '2026-10-01', 'kitchen-b');
+  ).run('item-b', 'ing-garlic-b', 'Garlic B', 100, 1, 1, tomorrow, '2026-10-01', 'kitchen-b');
 
   await recipeService.create(
     {
       name: 'Kitchen A Garlic Bread',
-      ingredients: [{ ingredientId: 'ing-garlic', quantity: 50, unitId: 1 }],
+      ingredients: [{ ingredientId: 'ing-garlic-a', quantity: 50, unitId: 1 }],
     },
     'kitchen-a',
     'user-a',
@@ -350,7 +376,7 @@ Deno.test('RecipeService.getAvailableRecipes - isolates expiring items and recip
   await recipeService.create(
     {
       name: 'Kitchen B Garlic Soup',
-      ingredients: [{ ingredientId: 'ing-garlic', quantity: 50, unitId: 1 }],
+      ingredients: [{ ingredientId: 'ing-garlic-b', quantity: 50, unitId: 1 }],
     },
     'kitchen-b',
     'user-b',

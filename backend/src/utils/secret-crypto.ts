@@ -92,10 +92,10 @@ export async function decryptSecret(
   }
 
   const key = await deriveAesKey(keyMaterial);
-  const iv = fromBase64(parts[1]);
-  const encryptedBytes = fromBase64(parts[2]);
 
   try {
+    const iv = fromBase64(parts[1]);
+    const encryptedBytes = fromBase64(parts[2]);
     const decryptedBuffer = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv },
       key,

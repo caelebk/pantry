@@ -86,13 +86,19 @@ export class BreadcrumbsComponent implements OnInit {
         else if (action === 'edit') add(config.edit);
         else if (action === 'unit-reconciliation') add('breadcrumbs.reconciliation');
         else if (collection === 'ingredients' && entity) add('ingredientDetail.title');
+        else if (collection === 'items' && entity) add('itemDetail.title');
+        else if (collection === 'groups' && entity) add('groupDetail.title');
       }
     } else if (section === 'recipes') {
       add('nav.recipes', collection ? '/recipes' : undefined);
       if (collection === 'new') add('breadcrumbs.addRecipe');
       else if (collection) {
-        add('breadcrumbs.recipeDetails', entity === 'edit' ? `/recipes/${collection}` : undefined);
+        add(
+          'breadcrumbs.recipeDetails',
+          entity === 'edit' || entity === 'cook' ? `/recipes/${collection}` : undefined,
+        );
         if (entity === 'edit') add('breadcrumbs.editRecipe');
+        else if (entity === 'cook') add('breadcrumbs.cookingMode');
       }
     } else if (section === 'meal-planner') {
       add('nav.mealPlanner', collection ? '/meal-planner' : undefined);

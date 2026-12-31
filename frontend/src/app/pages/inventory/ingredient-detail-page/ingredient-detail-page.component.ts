@@ -12,7 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { Ingredient } from '@models/ingredient.model';
 import { IngredientItem } from '@models/items.model';
@@ -23,13 +23,15 @@ import { UnitService } from '@services/inventory/unit.service';
 import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
-  AuthImageComponent,
   BadgeComponent,
   BadgeVariant,
   CardComponent,
   ConfirmDialogService,
   EmptyStateComponent,
+  ImageLightboxComponent,
   SkeletonComponent,
+  SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import { mapItemDTOToItem } from '@utility/itemUtility/ItemMapper';
 import { isExpired, isExpiringSoon } from '@utility/itemUtility/ItemUtility';
@@ -48,7 +50,9 @@ import { AuthService } from '../../../core/services/auth.service';
     CardComponent,
     EmptyStateComponent,
     SkeletonComponent,
-    AuthImageComponent,
+    SpinnerComponent,
+    ImageLightboxComponent,
+    TooltipComponent,
   ],
   templateUrl: './ingredient-detail-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,6 +66,7 @@ export class IngredientDetailPageComponent {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly ingredientService = inject(IngredientService);
   private readonly unitService = inject(UnitService);
   private readonly locationService = inject(LocationService);
@@ -72,7 +77,12 @@ export class IngredientDetailPageComponent {
   private readonly reload = signal(0);
 
   readonly deletingId = signal<string | null>(null);
+  readonly isDeletingIngredient = signal(false);
   readonly deleteError = signal(false);
+  readonly lightboxVisible = signal(false);
+  readonly lightboxSrc = signal<string | null>(null);
+  readonly lightboxTitle = signal('');
+  readonly lightboxCaption = signal<string | null>(null);
   readonly ingredient = signal<Ingredient | null>(null);
   readonly items = signal<IngredientItem[]>([]);
   readonly state = signal<'loading' | 'ready' | 'error' | 'not-found' | 'no-kitchen'>('loading');
@@ -116,6 +126,7 @@ export class IngredientDetailPageComponent {
       const id = this.ingredientId();
       this.deletion?.unsubscribe();
       this.deletingId.set(null);
+      this.isDeletingIngredient.set(false);
       this.deleteError.set(false);
       const kitchen = this.authService.activeKitchen();
       this.reload();
@@ -168,8 +179,55 @@ export class IngredientDetailPageComponent {
     });
   }
 
+  openItemPhoto(event: Event, item: IngredientItem): void {
+    event.stopPropagation();
+    const url = item.photoUrl || (item.photoId ? `/api/v1/media/${item.photoId}` : null);
+    if (!url) return;
+    this.lightboxSrc.set(url);
+    this.lightboxTitle.set(item.name);
+    this.lightboxCaption.set(
+      `${item.location.name} · ${item.quantity} ${item.unit.shortName || item.unit.name}`,
+    );
+    this.lightboxVisible.set(true);
+  }
+
   retry(): void {
     this.reload.update((value) => value + 1);
+  }
+
+  async deleteIngredient(): Promise<void> {
+    const ingredient = this.ingredient();
+    if (!ingredient || this.isDeletingIngredient()) return;
+    this.isDeletingIngredient.set(true);
+    const confirmed = await this.confirmDialog.confirm({
+      title: this.transloco.translate('ingredientDetail.deleteIngredientConfirmTitle', {
+        name: ingredient.name,
+      }),
+      message: this.transloco.translate('ingredientDetail.deleteIngredientConfirmMessage'),
+      acceptLabel: this.transloco.translate('shoppingList.actions.delete'),
+      destructive: true,
+    });
+    if (!confirmed) {
+      this.isDeletingIngredient.set(false);
+      return;
+    }
+    this.deletion = this.ingredientService.deleteIngredient(ingredient.id).subscribe({
+      next: () => {
+        this.isDeletingIngredient.set(false);
+        this.toastService.showSuccess(
+          this.transloco.translate('ingredientDetail.deleteIngredientSuccess', {
+            name: ingredient.name,
+          }),
+        );
+        this.router.navigate(['/inventory/ingredients']);
+      },
+      error: () => {
+        this.isDeletingIngredient.set(false);
+        this.toastService.showError(
+          this.transloco.translate('ingredientDetail.deleteIngredientError'),
+        );
+      },
+    });
   }
 
   async deleteItem(item: IngredientItem): Promise<void> {

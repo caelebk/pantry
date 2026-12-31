@@ -134,5 +134,16 @@ describe('ItemUtility', () => {
       expect(status.isClose).toBeFalse();
       expect(status.label).toBe('No Expiration');
     });
+
+    it('should NOT mark an item expiring today as expired', () => {
+      const item = createMockItem(1, 0);
+      const now = new Date();
+      item.expirationDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const status = getItemTimeStatus(item);
+      expect(status.isExpired).toBeFalse();
+      expect(status.isClose).toBeTrue();
+      expect(status.label).toBe('Today');
+      expect(isExpired(item)).toBeFalse();
+    });
   });
 });

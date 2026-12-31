@@ -66,256 +66,322 @@
         </div>
       </pantry-empty-state>
     } @else {
-      @for (item of draftItems(); track item.shoppingId) {
-        <pantry-card class="block" [class.opacity-50]="!item.included">
-          <div class="flex flex-col gap-4">
-            <!-- Header: Title, Group & Match Status Badge -->
-            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-              <div class="flex items-start gap-1 flex-1 min-w-0">
-                <span
-                  class="inline-flex items-center justify-center w-[42px] h-[42px] shrink-0 -ml-2.5">
-                  <p-checkbox
-                    [binary]="true"
-                    [(ngModel)]="item.included"
-                    [ariaLabel]="'restockReview.includeItem' | transloco: { name: item.name }" />
-                </span>
+      <pantry-card padding="none">
+        <ul class="divide-y divide-surface-200/80 dark:divide-surface-800/80">
+          @for (item of draftItems(); track item.shoppingId) {
+            @let expanded = isExpanded(item.shoppingId);
+            <li class="px-4 py-3 transition-opacity" [class.opacity-50]="!item.included">
+              <!-- Compact Scannable Summary Row -->
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span
+                    class="inline-flex items-center justify-center w-[42px] h-[42px] shrink-0 -ml-2">
+                    <p-checkbox
+                      [binary]="true"
+                      [(ngModel)]="item.included"
+                      [ariaLabel]="'restockReview.includeItem' | transloco: { name: item.name }" />
+                  </span>
 
-                <div class="flex flex-col gap-1.5 min-w-0 flex-1">
-                  <pantry-form-field
-                    [label]="'restockReview.ingredientName' | transloco"
-                    [forId]="'name-' + item.shoppingId">
-                    <input
-                      pInputText
-                      type="text"
-                      [id]="'name-' + item.shoppingId"
-                      [(ngModel)]="item.name"
-                      (ngModelChange)="onNameChange(item)"
-                      [placeholder]="'restockReview.ingredientNamePlaceholder' | transloco"
-                      class="w-full" />
-                  </pantry-form-field>
-
-                  <div class="flex flex-wrap items-center gap-2">
-                    <pantry-badge variant="outline" size="sm">
-                      {{ 'restockReview.group' | transloco: { name: item.category } }}
-                    </pantry-badge>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span
+                        class="type-body font-semibold text-surface-900 dark:text-white break-words">
+                        {{ item.name }}
+                      </span>
+                      @if (item.actionMode === 'update' && item.matchedItemId) {
+                        <pantry-badge variant="neutral" size="sm">
+                          {{ 'restockReview.updatingBadge' | transloco }}
+                        </pantry-badge>
+                      } @else {
+                        <pantry-badge variant="outline" size="sm">
+                          {{ 'restockReview.creatingBadge' | transloco }}
+                        </pantry-badge>
+                      }
+                    </div>
+                    <div
+                      class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5 type-meta text-surface-600 dark:text-surface-300">
+                      <span class="tabular-nums font-medium text-surface-800 dark:text-surface-200">
+                        {{ item.quantity }} {{ item.unit }}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span class="inline-flex items-center gap-1">
+                        <i class="pi pi-map-marker text-xs" aria-hidden="true"></i>
+                        {{ item.location || ('restockReview.noLocation' | transloco) }}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span class="inline-flex items-center gap-1 tabular-nums">
+                        <i class="pi pi-calendar text-xs" aria-hidden="true"></i>
+                        {{ item.expirationDate | date: 'mediumDate' }}
+                      </span>
+                    </div>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  class="btn-icon shrink-0"
+                  [attr.aria-expanded]="expanded"
+                  [attr.aria-controls]="'restock-details-' + item.shoppingId"
+                  [attr.aria-label]="
+                    (expanded ? 'restockReview.collapseDetails' : 'restockReview.expandDetails')
+                      | transloco: { name: item.name }
+                  "
+                  (click)="toggleExpanded(item.shoppingId)">
+                  <i
+                    class="pi text-xs"
+                    [class.pi-chevron-down]="!expanded"
+                    [class.pi-chevron-up]="expanded"
+                    aria-hidden="true"></i>
+                </button>
               </div>
 
-              <!-- Similarity Status Badge -->
-              <div class="shrink-0 flex items-center gap-2">
-                @if (item.matchTier === 'exact' && item.matchedItemId) {
-                  <pantry-badge variant="neutral">
-                    {{ 'restockReview.exactMatch' | transloco }}
-                  </pantry-badge>
-                } @else if (item.matchCandidates.length > 0 && item.bestMatch) {
-                  <pantry-badge variant="outline">
-                    {{
-                      'restockReview.similarStock' | transloco: { name: item.bestMatch.item.name }
-                    }}
-                  </pantry-badge>
-                } @else {
-                  <pantry-badge variant="outline">
-                    {{ 'restockReview.newPantryEntry' | transloco }}
-                  </pantry-badge>
-                }
-              </div>
-            </div>
+              <!-- Expandable Advanced / Merge Details & Edit Controls -->
+              @if (expanded) {
+                <div
+                  [id]="'restock-details-' + item.shoppingId"
+                  class="mt-3 pt-4 border-t border-surface-200/80 dark:border-surface-800/80 flex flex-col gap-4">
+                  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                    <div class="flex-1 min-w-0">
+                      <pantry-form-field
+                        [label]="'restockReview.ingredientName' | transloco"
+                        [forId]="'name-' + item.shoppingId">
+                        <input
+                          pInputText
+                          type="text"
+                          [id]="'name-' + item.shoppingId"
+                          [(ngModel)]="item.name"
+                          (ngModelChange)="onNameChange(item)"
+                          [placeholder]="'restockReview.ingredientNamePlaceholder' | transloco"
+                          class="w-full" />
+                      </pantry-form-field>
+                    </div>
 
-            <!-- Action Mode Selector -->
-            <pantry-segmented-control
-              [ariaLabel]="'restockReview.actionLabel' | transloco"
-              [options]="[
-                {
-                  value: 'update',
-                  label: ('restockReview.updateExistingStock' | transloco),
-                  icon: 'pi pi-refresh',
-                },
-                {
-                  value: 'create',
-                  label: ('restockReview.createNewEntry' | transloco),
-                  icon: 'pi pi-plus',
-                },
-              ]"
-              [value]="item.actionMode"
-              (valueChange)="onActionModeChange(item, $event)"
-              [disabled]="item.matchCandidates.length === 0" />
-
-            <!-- Update Mode Quantity Merging Preview Card -->
-            @if (item.actionMode === 'update' && item.matchedItemId) {
-              <pantry-card variant="sub" padding="sm">
-                @let matched = getMatchedItem(item);
-                @let candidate = getCurrentCandidate(item);
-
-                <div class="flex flex-col gap-2">
-                  <div
-                    class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 type-meta">
-                    <div
-                      class="flex items-center gap-2 text-surface-800 dark:text-surface-200 font-medium">
-                      <i class="pi pi-check-circle shrink-0" aria-hidden="true"></i>
-                      <span>{{ 'restockReview.matchingItem' | transloco }}</span>
-
-                      @if (matched && item.matchCandidates.length <= 1) {
-                        <span class="font-semibold text-surface-900 dark:text-white">
-                          {{ matched.name }}
-                        </span>
-                        @if (candidate) {
-                          <pantry-badge variant="neutral" size="sm">
-                            {{
-                              'restockReview.matchPercent'
-                                | transloco: { percent: Math.round(candidate.score * 100) }
-                            }}
-                          </pantry-badge>
-                        }
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                      <pantry-badge variant="outline" size="sm">
+                        {{ 'restockReview.group' | transloco: { name: item.category } }}
+                      </pantry-badge>
+                      @if (item.matchTier === 'exact' && item.matchedItemId) {
+                        <pantry-badge variant="neutral" size="sm">
+                          {{ 'restockReview.exactMatch' | transloco }}
+                        </pantry-badge>
+                      } @else if (item.matchCandidates.length > 0 && item.bestMatch) {
+                        <pantry-badge variant="outline" size="sm">
+                          {{
+                            'restockReview.similarStock'
+                              | transloco: { name: item.bestMatch.item.name }
+                          }}
+                        </pantry-badge>
+                      } @else {
+                        <pantry-badge variant="outline" size="sm">
+                          {{ 'restockReview.newPantryEntry' | transloco }}
+                        </pantry-badge>
                       }
                     </div>
                   </div>
 
-                  <!-- Multiple matched items dropdown -->
-                  @if (item.matchCandidates.length > 1) {
-                    <pantry-form-field
-                      #matchField
-                      [label]="'restockReview.selectMatch' | transloco"
-                      [forId]="'select-match-' + item.shoppingId">
-                      <p-select
-                        [inputId]="'select-match-' + item.shoppingId"
-                        [ariaLabelledBy]="matchField.labelId()"
-                        [options]="matchOptions(item)"
-                        optionLabel="label"
-                        optionValue="value"
-                        [(ngModel)]="item.matchedItemId"
-                        (ngModelChange)="onMatchedItemChange(item)"
-                        appendTo="body"
-                        styleClass="w-full sm:w-72" />
-                    </pantry-form-field>
-                  }
+                  <!-- Action Mode Selector -->
+                  <pantry-segmented-control
+                    [ariaLabel]="'restockReview.actionLabel' | transloco"
+                    [options]="[
+                      {
+                        value: 'update',
+                        label: ('restockReview.updateExistingStock' | transloco),
+                        icon: 'pi pi-refresh',
+                      },
+                      {
+                        value: 'create',
+                        label: ('restockReview.createNewEntry' | transloco),
+                        icon: 'pi pi-plus',
+                      },
+                    ]"
+                    [value]="item.actionMode"
+                    (valueChange)="onActionModeChange(item, $event)"
+                    [disabled]="item.matchCandidates.length === 0" />
 
-                  <!-- Merged quantity display -->
-                  @if (matched) {
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 type-meta">
-                      <div class="text-surface-600 dark:text-surface-300">
-                        {{ 'restockReview.current' | transloco }}
-                        <span class="font-semibold"
-                          >{{ matched.quantity }}
-                          {{ matched.unit.shortName || matched.unit.name }}</span
-                        >
-                        {{
-                          'restockReview.inLocation'
-                            | transloco: { location: matched.location.name }
-                        }}
-                        +
-                        {{ 'restockReview.restocking' | transloco }}
-                        <span class="font-semibold">{{ item.quantity }} {{ item.unit }}</span>
+                  <!-- Update Mode Quantity Merging Preview Card -->
+                  @if (item.actionMode === 'update' && item.matchedItemId) {
+                    <pantry-card variant="sub" padding="sm">
+                      @let matched = getMatchedItem(item);
+                      @let candidate = getCurrentCandidate(item);
+
+                      <div class="flex flex-col gap-2">
+                        <div
+                          class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 type-meta">
+                          <div
+                            class="flex items-center gap-2 text-surface-800 dark:text-surface-200 font-medium">
+                            <i class="pi pi-check-circle shrink-0" aria-hidden="true"></i>
+                            <span>{{ 'restockReview.matchingItem' | transloco }}</span>
+
+                            @if (matched && item.matchCandidates.length <= 1) {
+                              <span class="font-semibold text-surface-900 dark:text-white">
+                                {{ matched.name }}
+                              </span>
+                              @if (candidate) {
+                                <pantry-badge variant="neutral" size="sm">
+                                  {{
+                                    'restockReview.matchPercent'
+                                      | transloco: { percent: Math.round(candidate.score * 100) }
+                                  }}
+                                </pantry-badge>
+                              }
+                            }
+                          </div>
+                        </div>
+
+                        <!-- Multiple matched items dropdown -->
+                        @if (item.matchCandidates.length > 1) {
+                          <pantry-form-field
+                            #matchField
+                            [label]="'restockReview.selectMatch' | transloco"
+                            [forId]="'select-match-' + item.shoppingId">
+                            <p-select
+                              [inputId]="'select-match-' + item.shoppingId"
+                              [ariaLabelledBy]="matchField.labelId()"
+                              [options]="matchOptions(item)"
+                              optionLabel="label"
+                              optionValue="value"
+                              [(ngModel)]="item.matchedItemId"
+                              (ngModelChange)="onMatchedItemChange(item)"
+                              appendTo="body"
+                              styleClass="w-full sm:w-72" />
+                          </pantry-form-field>
+                        }
+
+                        <!-- Merged quantity display -->
+                        @if (matched) {
+                          <div
+                            class="flex flex-wrap items-center justify-between gap-2 pt-1 type-meta">
+                            <div class="text-surface-600 dark:text-surface-300">
+                              {{ 'restockReview.current' | transloco }}
+                              <span class="font-semibold"
+                                >{{ matched.quantity }}
+                                {{ matched.unit.shortName || matched.unit.name }}</span
+                              >
+                              {{
+                                'restockReview.inLocation'
+                                  | transloco: { location: matched.location.name }
+                              }}
+                              +
+                              {{ 'restockReview.restocking' | transloco }}
+                              <span class="font-semibold">{{ item.quantity }} {{ item.unit }}</span>
+                            </div>
+
+                            <pantry-badge variant="neutral">
+                              {{
+                                'restockReview.newTotal'
+                                  | transloco
+                                    : {
+                                        quantity: getMergedQuantity(item),
+                                        unit: getMergedUnitLabel(item),
+                                      }
+                              }}
+                            </pantry-badge>
+                          </div>
+                        }
                       </div>
-
-                      <pantry-badge variant="neutral">
-                        {{
-                          'restockReview.newTotal'
-                            | transloco
-                              : {
-                                  quantity: getMergedQuantity(item),
-                                  unit: getMergedUnitLabel(item),
-                                }
-                        }}
-                      </pantry-badge>
-                    </div>
+                    </pantry-card>
                   }
+
+                  <!-- Form Fields Grid -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Quantity & Unit -->
+                    <div class="grid grid-cols-2 gap-4 sm:col-span-2">
+                      <pantry-form-field
+                        [label]="'restockReview.restockQuantity' | transloco"
+                        [forId]="'qty-' + item.shoppingId">
+                        <p-inputnumber
+                          [inputId]="'qty-' + item.shoppingId"
+                          [(ngModel)]="item.quantity"
+                          styleClass="w-full"
+                          inputStyleClass="w-full"
+                          [min]="0"
+                          [maxFractionDigits]="2"
+                          [showButtons]="true"></p-inputnumber>
+                      </pantry-form-field>
+                      <pantry-form-field
+                        #unitField
+                        [label]="'restockReview.unit' | transloco"
+                        [forId]="'unit-' + item.shoppingId"
+                        [hint]="
+                          item.isUnitLocked ? ('restockReview.unitLocked' | transloco) : undefined
+                        ">
+                        <p-select
+                          [inputId]="'unit-' + item.shoppingId"
+                          [ariaLabelledBy]="unitField.labelId()"
+                          [options]="unitsOptions()"
+                          [(ngModel)]="item.unit"
+                          [disabled]="!!item.isUnitLocked"
+                          styleClass="w-full"
+                          appendTo="body" />
+                      </pantry-form-field>
+                    </div>
+
+                    <!-- Storage Location -->
+                    <pantry-form-field
+                      #locField
+                      [label]="'restockReview.storageLocation' | transloco"
+                      [forId]="'loc-' + item.shoppingId">
+                      <p-select
+                        [inputId]="'loc-' + item.shoppingId"
+                        [ariaLabelledBy]="locField.labelId()"
+                        [options]="locationsOptions()"
+                        [(ngModel)]="item.location"
+                        styleClass="w-full"
+                        appendTo="body" />
+                    </pantry-form-field>
+
+                    <!-- Expiration Date & Presets -->
+                    <div class="flex flex-col gap-2">
+                      <pantry-form-field
+                        #expField
+                        [label]="'restockReview.expirationDate' | transloco"
+                        [forId]="'exp-' + item.shoppingId">
+                        <p-datePicker
+                          [inputId]="'exp-' + item.shoppingId"
+                          [ariaLabelledBy]="expField.labelId()"
+                          [(ngModel)]="item.expirationDate"
+                          dateFormat="yy-mm-dd"
+                          [showIcon]="true"
+                          iconDisplay="input"
+                          styleClass="w-full"
+                          inputStyleClass="w-full"
+                          appendTo="body" />
+                      </pantry-form-field>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          (click)="setExpirationPreset(item, 7)"
+                          class="btn-secondary"
+                          [attr.aria-label]="'restockReview.presetLabel' | transloco: { count: 7 }">
+                          {{ 'restockReview.presetShort' | transloco: { count: 7 } }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="setExpirationPreset(item, 14)"
+                          class="btn-secondary"
+                          [attr.aria-label]="
+                            'restockReview.presetLabel' | transloco: { count: 14 }
+                          ">
+                          {{ 'restockReview.presetShort' | transloco: { count: 14 } }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="setExpirationPreset(item, 30)"
+                          class="btn-secondary"
+                          [attr.aria-label]="
+                            'restockReview.presetLabel' | transloco: { count: 30 }
+                          ">
+                          {{ 'restockReview.presetShort' | transloco: { count: 30 } }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </pantry-card>
-            }
-
-            <!-- Form Fields Grid -->
-            <div
-              class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-surface-100 dark:border-surface-800/60">
-              <!-- Quantity & Unit -->
-              <div class="grid grid-cols-2 gap-4 sm:col-span-2">
-                <pantry-form-field
-                  [label]="'restockReview.restockQuantity' | transloco"
-                  [forId]="'qty-' + item.shoppingId">
-                  <p-inputnumber
-                    [inputId]="'qty-' + item.shoppingId"
-                    [(ngModel)]="item.quantity"
-                    styleClass="w-full"
-                    inputStyleClass="w-full"
-                    [min]="0"
-                    [maxFractionDigits]="2"
-                    [showButtons]="true"></p-inputnumber>
-                </pantry-form-field>
-                <pantry-form-field
-                  #unitField
-                  [label]="'restockReview.unit' | transloco"
-                  [forId]="'unit-' + item.shoppingId"
-                  [hint]="item.isUnitLocked ? ('restockReview.unitLocked' | transloco) : undefined">
-                  <p-select
-                    [inputId]="'unit-' + item.shoppingId"
-                    [ariaLabelledBy]="unitField.labelId()"
-                    [options]="unitsOptions()"
-                    [(ngModel)]="item.unit"
-                    [disabled]="!!item.isUnitLocked"
-                    styleClass="w-full"
-                    appendTo="body" />
-                </pantry-form-field>
-              </div>
-
-              <!-- Storage Location -->
-              <pantry-form-field
-                #locField
-                [label]="'restockReview.storageLocation' | transloco"
-                [forId]="'loc-' + item.shoppingId">
-                <p-select
-                  [inputId]="'loc-' + item.shoppingId"
-                  [ariaLabelledBy]="locField.labelId()"
-                  [options]="locationsOptions()"
-                  [(ngModel)]="item.location"
-                  styleClass="w-full"
-                  appendTo="body" />
-              </pantry-form-field>
-
-              <!-- Expiration Date & Presets -->
-              <div class="flex flex-col gap-2">
-                <pantry-form-field
-                  #expField
-                  [label]="'restockReview.expirationDate' | transloco"
-                  [forId]="'exp-' + item.shoppingId">
-                  <p-datePicker
-                    [inputId]="'exp-' + item.shoppingId"
-                    [ariaLabelledBy]="expField.labelId()"
-                    [(ngModel)]="item.expirationDate"
-                    dateFormat="yy-mm-dd"
-                    [showIcon]="true"
-                    iconDisplay="input"
-                    styleClass="w-full"
-                    inputStyleClass="w-full"
-                    appendTo="body" />
-                </pantry-form-field>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    (click)="setExpirationPreset(item, 7)"
-                    class="btn-secondary"
-                    [attr.aria-label]="'restockReview.presetLabel' | transloco: { count: 7 }">
-                    {{ 'restockReview.presetShort' | transloco: { count: 7 } }}
-                  </button>
-                  <button
-                    type="button"
-                    (click)="setExpirationPreset(item, 14)"
-                    class="btn-secondary"
-                    [attr.aria-label]="'restockReview.presetLabel' | transloco: { count: 14 }">
-                    {{ 'restockReview.presetShort' | transloco: { count: 14 } }}
-                  </button>
-                  <button
-                    type="button"
-                    (click)="setExpirationPreset(item, 30)"
-                    class="btn-secondary"
-                    [attr.aria-label]="'restockReview.presetLabel' | transloco: { count: 30 }">
-                    {{ 'restockReview.presetShort' | transloco: { count: 30 } }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </pantry-card>
-      }
+              }
+            </li>
+          }
+        </ul>
+      </pantry-card>
     }
   </div>
 

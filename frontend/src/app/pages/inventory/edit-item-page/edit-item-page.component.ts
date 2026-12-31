@@ -22,7 +22,7 @@ import {
   SkeletonComponent,
   SpinnerComponent,
 } from '@ui';
-import { ingredientDetailReturnTo } from '@utility/ingredient-detail-return';
+import { inventoryDetailReturnTo } from '@utility/ingredient-detail-return';
 import { createItemForm, ItemFormControls, toItem } from '@utility/itemUtility/ItemFormUtility';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
@@ -63,6 +63,7 @@ export class EditItemPageComponent implements OnInit {
   public quickCreateError = signal<string | null>(null);
 
   public itemId = signal<string | null>(null);
+  public loadedItem = signal<Item | null>(null);
   public isLoading = signal<boolean>(true);
   public loadFailed = signal<boolean>(false);
   public isSubmitting = signal<boolean>(false);
@@ -85,7 +86,7 @@ export class EditItemPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private get returnTo(): string | null {
-    return ingredientDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
+    return inventoryDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
   }
 
   ngOnInit(): void {
@@ -154,13 +155,14 @@ export class EditItemPageComponent implements OnInit {
         } else if (itemId && this.isLoading()) {
           this.itemService.getItemById(itemId).subscribe({
             next: (item) => {
+              this.loadedItem.set(item);
               const matchedIngredient = ings.find((ing) => ing.id === item.ingredientId) || null;
 
               this.editItemForm.patchValue({
                 name: item.name,
                 ingredient: matchedIngredient,
                 quantity: item.quantity,
-                unit: matchedIngredient?.defaultUnit || item.unit,
+                unit: item.unit,
                 purchaseDate: item.purchaseDate,
                 openedDate: item.openedDate,
                 expirationDate: item.expirationDate,
@@ -170,7 +172,10 @@ export class EditItemPageComponent implements OnInit {
                 photoUrl: item.photoUrl ?? null,
               });
 
-              if (matchedIngredient?.defaultUnit) {
+              if (
+                matchedIngredient?.defaultUnit &&
+                item.unit?.id === matchedIngredient.defaultUnit.id
+              ) {
                 this.editItemForm.controls.unit.disable();
               }
 

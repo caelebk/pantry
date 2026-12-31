@@ -57,7 +57,7 @@ export const inventoryTools: ToolDefinition[] = [
     inputSchema: { type: 'object', properties: {} },
     execute: async (_args, ctx) => {
       const [categories, groups] = await Promise.all([
-        ingredientCategoryService.getAllIngredientCategories(),
+        ingredientCategoryService.getAllIngredientCategories(ctx.kitchenId),
         ingredientGroupService.getAllIngredientGroups(ctx.kitchenId),
       ]);
       return { ingredientCategories: categories, ingredientGroups: groups };
@@ -533,6 +533,16 @@ export const inventoryTools: ToolDefinition[] = [
         }
       }
 
+      if (args.expirationDate !== undefined && args.expirationDate !== null) {
+        if (
+          typeof args.expirationDate !== 'string' ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(args.expirationDate.trim()) ||
+          Number.isNaN(Date.parse(args.expirationDate.trim()))
+        ) {
+          throw new AppError(400, 'expirationDate must be a valid YYYY-MM-DD date.');
+        }
+      }
+
       return await ingredientItemService.updateIngredientItem(
         id,
         ctx.kitchenId,
@@ -542,7 +552,11 @@ export const inventoryTools: ToolDefinition[] = [
           ...(unitId !== undefined ? { unitId } : {}),
           ...(locationId !== undefined ? { locationId } : {}),
           ...(args.expirationDate !== undefined
-            ? { expirationDate: args.expirationDate as string | null }
+            ? {
+              expirationDate: typeof args.expirationDate === 'string'
+                ? args.expirationDate.trim()
+                : null,
+            }
             : {}),
           ...(typeof args.notes === 'string' ? { notes: args.notes } : {}),
         },

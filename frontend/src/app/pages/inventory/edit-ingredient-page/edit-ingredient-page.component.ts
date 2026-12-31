@@ -26,7 +26,10 @@ import {
   SkeletonComponent,
   SpinnerComponent,
 } from '@ui';
-import { ingredientDetailReturnTo } from '@utility/ingredient-detail-return';
+import {
+  ingredientDetailReturnTo,
+  ingredientGroupDetailReturnTo,
+} from '@utility/ingredient-detail-return';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import {
@@ -79,7 +82,8 @@ export class EditIngredientPageComponent implements OnInit {
   private loadedShelfLives?: IngredientShelfLife[];
 
   private get returnTo(): string | null {
-    return ingredientDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
+    const raw = this.route.snapshot.queryParams?.['returnTo'];
+    return ingredientDetailReturnTo(raw) ?? ingredientGroupDetailReturnTo(raw);
   }
 
   ngOnInit(): void {

@@ -36,7 +36,7 @@ export interface SegmentedOption<T = string> {
         <span
           aria-hidden="true"
           data-testid="segmented-pill"
-          class="pointer-events-none absolute inset-y-0 left-0 rounded-xl bg-primary-500/10 dark:bg-primary-500/20 border border-primary-500/20 motion-reduce:transition-none"
+          class="pointer-events-none absolute inset-y-0 left-0 rounded-xl bg-primary-700 border border-primary-700 motion-reduce:transition-none"
           [class.transition-[transform,width]]="pillAnimated()"
           [class.duration-[220ms]]="pillAnimated()"
           [class.ease-[cubic-bezier(0.16,1,0.3,1)]]="pillAnimated()"
@@ -190,10 +190,8 @@ export class SegmentedControlComponent<T = string> {
       'relative z-10 inline-flex items-center justify-center gap-2 min-h-[42px] px-3 whitespace-nowrap shrink-0 rounded-xl text-sm font-medium cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60';
     if (selected) {
       const fallbackHighlight =
-        this.pillWidth() === 0
-          ? 'bg-primary-500/10 dark:bg-primary-500/20 border-primary-500/20'
-          : 'border-transparent';
-      return `${base} border ${fallbackHighlight} text-primary-800 dark:text-primary-400`;
+        this.pillWidth() === 0 ? 'bg-primary-700 border-primary-700' : 'border-transparent';
+      return `${base} border ${fallbackHighlight} text-white font-semibold`;
     }
     return `${base} border border-transparent text-surface-600 dark:text-surface-300 hover:bg-surface-200/50 dark:hover:bg-white/10`;
   }

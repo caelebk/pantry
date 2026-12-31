@@ -92,6 +92,10 @@ export class MealPlannerService {
   /** Sorted missing recipe ids that already triggered a stock reload, to avoid reload loops. */
   private reloadedForMissingKey = '';
 
+  getRecipeById(id: string): Recipe | undefined {
+    return this.stockSignal()?.recipes.find((r) => r.id === id);
+  }
+
   /**
    * Missing ingredients per planned meal id, computed from the recipe and current stock.
    * `null` until recipes and stock are loaded; a meal is absent when its recipe is unknown.
@@ -108,8 +112,13 @@ export class MealPlannerService {
     for (const meal of this.mealsSignal()) {
       const recipe = recipeMap.get(meal.recipeId);
       if (!recipe) continue;
+      const scale = (meal.servings || 1) / (recipe.servings || 1);
+      const scaledIngredients = (recipe.ingredients || []).map((ing) => ({
+        ...ing,
+        quantity: ing.quantity * scale,
+      }));
       const missing = recipeShortages(
-        recipe.ingredients || [],
+        scaledIngredients,
         stock.items,
         unitMap,
         ingredientMap,
@@ -126,6 +135,11 @@ export class MealPlannerService {
       if (activeKitchen) {
         this.loadMealsFromBackend();
         this.loadStock();
+      } else {
+        this.mealsSignal.set([]);
+        this.stockSignal.set(null);
+        this.hasLoaded.set(false);
+        this.reloadedForMissingKey = '';
       }
     });
 
@@ -332,7 +346,7 @@ export class MealPlannerService {
       name: ing,
       category: 'General',
       quantity: 1,
-      unit: 'pcs',
+      unit: 'pc',
       source: 'recipe_plan' as const,
       recipeName: meal.recipeName,
     }));
@@ -342,25 +356,62 @@ export class MealPlannerService {
 
   addAllMissingToShoppingList(): void {
     const today = this.todayDate();
-    const missingItems = this.mealsSignal()
+    const upcoming = this.mealsSignal()
       .filter((m) => !m.cooked && m.plannedDate >= today)
-      .flatMap((meal) =>
-        (this.missingByMealId()?.get(meal.id) ?? []).map((ing) => ({
-          name: ing.name,
-          category: 'General',
-          quantity: 1,
-          unit: 'pcs',
-          source: 'recipe_plan' as const,
-          recipeName: meal.recipeName,
-        })),
-      );
+      .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
 
-    if (missingItems.length === 0) {
+    if (upcoming.length === 0) {
       this.toastService.showInfo(this.transloco.translate('mealPlanner.toast.allPlannedStocked'));
       return;
     }
 
-    this.addResolvedItems(missingItems);
+    const startDate = upcoming[0].plannedDate;
+    const endDate = upcoming[upcoming.length - 1].plannedDate;
+
+    this.getShoppingDiff(startDate, endDate, false).subscribe({
+      next: (diff) => {
+        const itemsToSync: MealPlanSyncShoppingListItem[] = diff.items
+          .filter((item) => item.missingQuantity > 0)
+          .map((item) => ({
+            ingredientId: item.ingredientId,
+            name: item.ingredientName,
+            quantity: item.missingQuantity,
+            unit: item.unitShortName || item.unitName || 'pc',
+            category: item.ingredientGroupName || 'General',
+            storeId: item.suggestedStoreId,
+          }));
+
+        if (itemsToSync.length === 0) {
+          this.toastService.showInfo(
+            this.transloco.translate('mealPlanner.toast.allPlannedStocked'),
+          );
+          return;
+        }
+
+        this.syncToShoppingList(itemsToSync).subscribe({
+          next: (res) => {
+            const count = res.addedCount + res.mergedCount;
+            this.toastService.showSuccess(
+              this.transloco.translate('mealPlanner.toast.addedItems', { count }),
+            );
+          },
+          error: (err) => {
+            console.error('Failed to sync meal plan items to shopping list:', err);
+            this.toastService.showError(
+              this.transloco.translate('mealPlanner.toast.syncFailed') ||
+                'Failed to sync meal plan to shopping list.',
+            );
+          },
+        });
+      },
+      error: (err) => {
+        console.error('Failed to compute meal plan shopping diff:', err);
+        this.toastService.showError(
+          this.transloco.translate('mealPlanner.toast.syncFailed') ||
+            'Failed to sync meal plan to shopping list.',
+        );
+      },
+    });
   }
 
   getShoppingDiff(

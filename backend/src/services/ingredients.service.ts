@@ -115,6 +115,14 @@ export class IngredientsService {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const groupId = ingredient.ingredientGroupId ?? null;
+      if (groupId !== null) {
+        const group = db.prepare(
+          'SELECT id FROM ingredient_groups WHERE id = ? AND kitchen_id = ?',
+        ).get(groupId, kitchenId);
+        if (!group) {
+          throw new AppError(404, 'Ingredient group not found.');
+        }
+      }
       const hasParCols = this.hasParLevelColumns();
 
       if (
@@ -215,6 +223,14 @@ export class IngredientsService {
       }
 
       const groupId = ingredient.ingredientGroupId ?? null;
+      if (groupId !== null) {
+        const group = db.prepare(
+          'SELECT id FROM ingredient_groups WHERE id = ? AND kitchen_id = ?',
+        ).get(groupId, kitchenId);
+        if (!group) {
+          throw new AppError(404, 'Ingredient group not found.');
+        }
+      }
       const hasParCols = this.hasParLevelColumns();
 
       db.transaction(() => {
@@ -354,7 +370,8 @@ export class IngredientsService {
             !expected.has(item.id) || !Number.isFinite(item.quantity) || item.quantity < 0
           )
         ) {
-          throw new Error(
+          throw new AppError(
+            409,
             'Reconciliation must include every current Ingredient Item exactly once with a valid quantity.',
           );
         }
@@ -378,6 +395,7 @@ export class IngredientsService {
 
       return await this.getIngredientById(id, kitchenId);
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
       console.error('Error reconciling ingredient unit:', error);
       throw new Error(IngredientMessages.DB_UPDATE_ITEM_ERROR);
     }

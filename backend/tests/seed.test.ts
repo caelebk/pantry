@@ -15,11 +15,16 @@ function createFullSchema(db: Database) {
 
     CREATE TABLE IF NOT EXISTS ingredient_categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kitchen_id TEXT NOT NULL REFERENCES kitchens(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       icon TEXT,
       color TEXT,
       description TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      UNIQUE(kitchen_id, name)
     );
 
     CREATE TABLE IF NOT EXISTS users (

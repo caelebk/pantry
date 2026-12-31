@@ -277,7 +277,7 @@ describe('MealPlannerService', () => {
         name: 'Cream',
         category: 'General',
         quantity: 1,
-        unit: 'pcs',
+        unit: 'pc',
         source: 'recipe_plan',
         recipeName: 'Tuscan Chicken',
         ingredientId: 'ing-cream',
@@ -286,7 +286,7 @@ describe('MealPlannerService', () => {
         name: 'Salt',
         category: 'General',
         quantity: 1,
-        unit: 'pcs',
+        unit: 'pc',
         source: 'recipe_plan',
         recipeName: 'Tuscan Chicken',
         ingredientId: 'ing-salt',
@@ -295,23 +295,67 @@ describe('MealPlannerService', () => {
   });
 
   it('should skip ingredients already on the shopping list when syncing meals', () => {
-    Object.assign(mockShoppingListService, {
-      items: signal([{ id: 'sl-1', ingredientId: 'ing-salt', name: 'Salt' }]),
-    });
-
     service.addAllMissingToShoppingList();
 
-    expect(mockShoppingListService.addMultipleItems).toHaveBeenCalledWith([
-      {
-        name: 'Cream',
-        category: 'General',
-        quantity: 1,
-        unit: 'pcs',
-        source: 'recipe_plan',
-        recipeName: 'Tuscan Chicken',
-        ingredientId: 'ing-cream',
+    const diffReq = httpMock.expectOne('/api/v1/meal-plans/shopping-diff');
+    expect(diffReq.request.method).toBe('POST');
+    diffReq.flush({
+      status: 'success',
+      data: {
+        startDate: mockMeal.plannedDate,
+        endDate: mockMeal.plannedDate,
+        includeCooked: false,
+        items: [
+          {
+            ingredientId: 'ing-cream',
+            ingredientName: 'Cream',
+            ingredientGroupId: 1,
+            ingredientGroupName: 'Dairy',
+            unitId: 2,
+            unitName: 'milliliter',
+            unitShortName: 'ml',
+            requiredQuantity: 250,
+            onHandQuantity: 0,
+            alreadyOnListQuantity: 0,
+            missingQuantity: 250,
+            suggestedStoreId: null,
+          },
+          {
+            ingredientId: 'ing-salt',
+            ingredientName: 'Salt',
+            ingredientGroupId: 2,
+            ingredientGroupName: 'Spices',
+            unitId: 1,
+            unitName: 'gram',
+            unitShortName: 'g',
+            requiredQuantity: 5,
+            onHandQuantity: 0,
+            alreadyOnListQuantity: 5,
+            missingQuantity: 0,
+            suggestedStoreId: null,
+          },
+        ],
       },
-    ]);
+    });
+
+    const syncReq = httpMock.expectOne('/api/v1/meal-plans/sync-shopping-list');
+    expect(syncReq.request.method).toBe('POST');
+    expect(syncReq.request.body).toEqual({
+      items: [
+        {
+          ingredientId: 'ing-cream',
+          name: 'Cream',
+          quantity: 250,
+          unit: 'ml',
+          category: 'Dairy',
+          storeId: null,
+        },
+      ],
+    });
+    syncReq.flush({
+      status: 'success',
+      data: { addedCount: 1, mergedCount: 0, items: [] },
+    });
   });
 
   it('counts each missing ingredient once and ignores cooked meals', () => {

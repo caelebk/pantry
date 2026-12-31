@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TranslocoModule } from '@jsverse/transloco';
 import { Item } from '@models/items.model';
 import { Location } from '@models/location.model';
@@ -15,7 +16,14 @@ export interface LocationStat {
 @Component({
   selector: 'pantry-location-overview-container',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, BadgeComponent, CardComponent, EmptyStateComponent],
+  imports: [
+    CommonModule,
+    RouterLink,
+    TranslocoModule,
+    BadgeComponent,
+    CardComponent,
+    EmptyStateComponent,
+  ],
   templateUrl: './location-overview-container.component.html',
   host: { class: 'block' },
 })

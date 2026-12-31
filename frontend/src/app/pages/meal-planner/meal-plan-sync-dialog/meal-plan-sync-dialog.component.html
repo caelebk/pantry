@@ -44,16 +44,11 @@
         </pantry-form-field>
       </div>
 
-      <label class="inline-flex min-h-[42px] items-center gap-2.5 cursor-pointer select-none">
-        <p-checkbox
-          [binary]="true"
-          [ngModel]="includeCooked()"
-          (ngModelChange)="onIncludeCookedChange($event)"
-          [disabled]="isSubmitting()" />
-        <span class="type-label text-surface-700 dark:text-surface-200">
-          {{ 'MEAL_PLAN_SYNC.INCLUDE_COOKED' | transloco }}
-        </span>
-      </label>
+      <pantry-checkbox-row
+        [checked]="includeCooked()"
+        (checkedChange)="onIncludeCookedChange($event)"
+        [label]="'MEAL_PLAN_SYNC.INCLUDE_COOKED' | transloco"
+        [disabled]="isSubmitting()" />
     </div>
 
     @if (isLoading()) {

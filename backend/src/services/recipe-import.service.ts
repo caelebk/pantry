@@ -703,6 +703,14 @@ export function assertSafeImportUrl(rawUrl: string): URL {
   }
 
   if (
+    !hostname.includes('.') &&
+    !hostname.includes(':') &&
+    !parseIpv4Octets(hostname)
+  ) {
+    throw new AppError(400, 'Recipe URL cannot target internal single-label hostnames.');
+  }
+
+  if (
     hostname === 'localhost' ||
     hostname.endsWith('.localhost') ||
     hostname.endsWith('.local') ||
@@ -754,6 +762,43 @@ export function assertSafeImportUrl(rawUrl: string): URL {
   }
 
   return parsed;
+}
+
+async function assertResolvedIpsArePublic(url: URL): Promise<void> {
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (parseIpv4Octets(hostname) || hostname.includes(':')) {
+    return;
+  }
+
+  const resolvedIps: string[] = [];
+  for (const recordType of ['A', 'AAAA'] as const) {
+    try {
+      const ips = await Deno.resolveDns(hostname, recordType);
+      resolvedIps.push(...ips);
+    } catch {
+      // ignore missing record type (e.g. no AAAA)
+    }
+  }
+
+  if (resolvedIps.length === 0) {
+    throw new AppError(400, 'Could not resolve recipe URL hostname.');
+  }
+
+  for (const ip of resolvedIps) {
+    const v4 = parseIpv4Octets(ip);
+    if (v4 && isBlockedIpv4(v4)) {
+      throw new AppError(400, 'Recipe URL resolves to a private or reserved IP address.');
+    }
+    const lowerIp = ip.toLowerCase();
+    if (
+      lowerIp === '::1' ||
+      lowerIp === '0:0:0:0:0:0:0:1' ||
+      /^f[cd][0-9a-f]{2}:/.test(lowerIp) ||
+      /^fe[89ab][0-9a-f]:/.test(lowerIp)
+    ) {
+      throw new AppError(400, 'Recipe URL resolves to a private or loopback IPv6 address.');
+    }
+  }
 }
 
 async function readResponseWithCap(response: Response, maxBytes: number): Promise<string> {
@@ -812,6 +857,10 @@ async function fetchHtmlWithLimits(initialUrl: URL, fetchFn: typeof fetch): Prom
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
+    if (fetchFn === globalThis.fetch) {
+      await assertResolvedIpsArePublic(currentUrl);
+    }
+
     let response: Response;
     try {
       response = await fetchFn(currentUrl.toString(), {
@@ -844,7 +893,13 @@ async function fetchHtmlWithLimits(initialUrl: URL, fetchFn: typeof fetch): Prom
       if (hop === MAX_REDIRECTS) {
         throw new AppError(400, 'Recipe URL redirected too many times.');
       }
-      currentUrl = assertSafeImportUrl(new URL(location, currentUrl).toString());
+      let nextUrlStr: string;
+      try {
+        nextUrlStr = new URL(location, currentUrl).toString();
+      } catch {
+        throw new AppError(400, 'Recipe URL returned an invalid redirect Location header.');
+      }
+      currentUrl = assertSafeImportUrl(nextUrlStr);
       continue;
     }
 
@@ -1174,9 +1229,22 @@ async function runAiVisionExtraction(
     }
 
     const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
+      choices?: Array<{
+        message?: {
+          content?: string | Array<{ type?: string; text?: string }> | null;
+        };
+      }>;
     };
-    return data.choices?.[0]?.message?.content ?? '';
+    const rawContent = data.choices?.[0]?.message?.content;
+    if (typeof rawContent === 'string') {
+      return rawContent;
+    }
+    if (Array.isArray(rawContent)) {
+      return rawContent
+        .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+        .join('\n');
+    }
+    return '';
   } catch (err: unknown) {
     if (err instanceof AppError) throw err;
     if ((err as Error)?.name === 'AbortError') {
@@ -1265,7 +1333,7 @@ function enrichIngredients(
     'SELECT id, name, default_unit_id FROM ingredients WHERE kitchen_id = ?',
   ).all(kitchenId) as CatalogIngredientRow[];
 
-  return rawLines.map((rawLine) => {
+  const enriched = rawLines.map((rawLine) => {
     const parsed = parseIngredientLine(rawLine);
     const { unitId, unitName } = matchUnit(parsed.unitToken, units);
 
@@ -1312,6 +1380,40 @@ function enrichIngredients(
       suggestedNewIngredientName: cleanName || parsed.rawText,
     };
   });
+
+  // Merge duplicate linked ingredientIds so saving never violates PRIMARY KEY (recipe_id, ingredient_id).
+  const merged: typeof enriched = [];
+  const indexByIngredientId = new Map<string, number>();
+  for (const item of enriched) {
+    if (!item.ingredientId) {
+      merged.push(item);
+      continue;
+    }
+    const existingIdx = indexByIngredientId.get(item.ingredientId);
+    if (existingIdx === undefined) {
+      indexByIngredientId.set(item.ingredientId, merged.length);
+      merged.push(item);
+      continue;
+    }
+    const existing = merged[existingIdx];
+    if (
+      existing.unitId === item.unitId &&
+      typeof existing.quantity === 'number' &&
+      typeof item.quantity === 'number'
+    ) {
+      existing.quantity = Math.round((existing.quantity + item.quantity) * 1000) / 1000;
+      existing.rawText = `${existing.rawText} + ${item.rawText}`;
+    } else {
+      // Incompatible units: leave the duplicate line unlinked so user can review/resolve it.
+      merged.push({
+        ...item,
+        ingredientId: null,
+        ingredientName: null,
+        suggestedNewIngredientName: item.ingredientName || item.rawText,
+      });
+    }
+  }
+  return merged;
 }
 
 export function validateImportRecipeRequest(body: unknown): ValidationResult {

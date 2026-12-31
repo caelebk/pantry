@@ -176,4 +176,26 @@ describe('RecipeService', () => {
     httpMock.expectOne('/api/v1/recipes/available').flush({ status: 'success', data: [] });
     expect(await secondAvail).toEqual([]);
   });
+
+  it('isolates getRecipes and getAvailableRecipes caches independently across kitchen switches', async () => {
+    const authService = TestBed.inject(AuthService);
+    authService.activeKitchen.set({ id: 'kitchen-a' } as Kitchen);
+
+    const availA = firstValueFrom(service.getAvailableRecipes());
+    httpMock
+      .expectOne('/api/v1/recipes/available')
+      .flush({ status: 'success', data: [mockRecipe] });
+    expect((await availA).length).toBe(1);
+
+    // Switch to Kitchen B and call getRecipes() first
+    authService.activeKitchen.set({ id: 'kitchen-b' } as Kitchen);
+    const recipesB = firstValueFrom(service.getRecipes());
+    httpMock.expectOne('/api/v1/recipes').flush({ status: 'success', data: [] });
+    expect(await recipesB).toEqual([]);
+
+    // getAvailableRecipes() must NOT return Kitchen A's cached list
+    const availB = firstValueFrom(service.getAvailableRecipes());
+    httpMock.expectOne('/api/v1/recipes/available').flush({ status: 'success', data: [] });
+    expect(await availB).toEqual([]);
+  });
 });

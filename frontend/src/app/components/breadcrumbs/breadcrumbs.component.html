@@ -1,7 +1,7 @@
 @if (breadcrumbs().length > 1) {
   <nav
     [attr.aria-label]="'a11y.breadcrumb' | transloco"
-    class="type-meta mb-4 text-surface-600 dark:text-surface-400">
+    class="w-full type-meta mb-4 text-surface-600 dark:text-surface-400">
     <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
       @for (item of breadcrumbs(); track $index; let last = $last; let index = $index) {
         <li

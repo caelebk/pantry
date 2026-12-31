@@ -3,12 +3,17 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { Ingredient } from '@models/ingredient.model';
+import { IngredientItem } from '@models/items.model';
 import { ShoppingItem } from '@models/shopping-list.model';
 import { Store } from '@models/store.model';
+import { IngredientService } from '@services/inventory/ingredient.service';
+import { ItemService } from '@services/inventory/item.service';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { ShoppingListOfflineService } from '@services/shopping-list-offline.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { StoreService } from '@services/store.service';
+import { ToastService } from '@services/toast.service';
 import { ConfirmDialogService } from '@ui';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -50,10 +55,14 @@ const mockTranslations = {
 describe('ShoppingListComponent', () => {
   let items: ReturnType<typeof signal<ShoppingItem[]>>;
   let toggleItem: ReturnType<typeof vi.fn>;
+  let addItem: ReturnType<typeof vi.fn>;
+  let updateItemQuantity: ReturnType<typeof vi.fn>;
+  let removeItem: ReturnType<typeof vi.fn>;
   let clearChecked: ReturnType<typeof vi.fn>;
   let clearCartItems: ReturnType<typeof vi.fn>;
   let connectStream: ReturnType<typeof vi.fn>;
   let disconnectStream: ReturnType<typeof vi.fn>;
+  let toastShow: ReturnType<typeof vi.fn>;
   let confirm: ReturnType<typeof vi.fn>;
   let navigate: ReturnType<typeof vi.fn>;
   let isOnlineSignal: WritableSignal<boolean>;
@@ -62,7 +71,6 @@ describe('ShoppingListComponent', () => {
   let activeKitchenSignal: WritableSignal<Kitchen | null>;
   let mockStoreService: {
     getStores: ReturnType<typeof vi.fn>;
-    getGroupOrder: ReturnType<typeof vi.fn>;
   };
   let fixture: ComponentFixture<ShoppingListComponent>;
   let component: ShoppingListComponent;
@@ -73,29 +81,32 @@ describe('ShoppingListComponent', () => {
     confirmResult = true,
     options?: {
       stores?: Store[];
-      groupOrders?: Record<string, string[]>;
       online?: boolean;
       pendingCount?: number;
       isSyncing?: boolean;
       kitchen?: Kitchen | null;
+      ingredients?: Ingredient[];
+      ingredientItems?: IngredientItem[];
     },
   ) => {
     items = signal(initial);
     toggleItem = vi.fn();
+    addItem = vi.fn();
+    updateItemQuantity = vi.fn();
+    removeItem = vi.fn();
     clearChecked = vi.fn();
     clearCartItems = vi.fn();
     disconnectStream = vi.fn();
     connectStream = vi.fn().mockReturnValue(disconnectStream);
+    toastShow = vi.fn();
     confirm = vi.fn().mockResolvedValue(confirmResult);
     navigate = vi.fn();
     isOnlineSignal = signal(options?.online ?? true);
     pendingCountSignal = signal(options?.pendingCount ?? 0);
     isSyncingSignal = signal(options?.isSyncing ?? false);
     activeKitchenSignal = signal(options?.kitchen ?? null);
-    const groupOrders = options?.groupOrders ?? {};
     mockStoreService = {
       getStores: vi.fn().mockReturnValue(of(options?.stores ?? [])),
-      getGroupOrder: vi.fn((storeId: string) => of(groupOrders[storeId] ?? [])),
     };
 
     TestBed.configureTestingModule({
@@ -116,14 +127,56 @@ describe('ShoppingListComponent', () => {
             items,
             isLoading: signal(isLoading),
             toggleItem,
+            addItem,
+            updateItemQuantity,
+            removeItem,
             clearChecked,
             clearCartItems,
             connectStream,
           },
         },
-        { provide: MealPlannerService, useValue: { addAllMissingToShoppingList: vi.fn() } },
+        {
+          provide: MealPlannerService,
+          useValue: {
+            addAllMissingToShoppingList: vi.fn(),
+            todayDate: () => '2026-12-30',
+            meals: signal([
+              { id: 'm1', plannedDate: '2026-12-31', cooked: false, recipeName: 'Pasta' },
+            ]),
+            getShoppingDiff: vi.fn().mockReturnValue(
+              of({
+                startDate: '2026-12-31',
+                endDate: '2026-12-31',
+                mealPlanCount: 1,
+                items: [],
+              }),
+            ),
+            syncToShoppingList: vi
+              .fn()
+              .mockReturnValue(of({ addedCount: 0, mergedCount: 0, items: [] })),
+          },
+        },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: StoreService, useValue: mockStoreService },
+        {
+          provide: IngredientService,
+          useValue: { getIngredients: vi.fn().mockReturnValue(of(options?.ingredients ?? [])) },
+        },
+        {
+          provide: ItemService,
+          useValue: {
+            getIngredientItems: vi.fn().mockReturnValue(of(options?.ingredientItems ?? [])),
+          },
+        },
+        {
+          provide: ToastService,
+          useValue: {
+            show: toastShow,
+            showSuccess: vi.fn(),
+            showError: vi.fn(),
+            showInfo: vi.fn(),
+          },
+        },
         {
           provide: ShoppingListOfflineService,
           useValue: {
@@ -168,7 +221,7 @@ describe('ShoppingListComponent', () => {
       'All stores',
       'Costco',
       'Trader Joes',
-      'No store',
+      'Any store',
     ]);
   });
 
@@ -201,32 +254,83 @@ describe('ShoppingListComponent', () => {
     expect(scss).not.toContain('shopping-rail');
   });
 
-  it('shows a compact store filter toolbar with the remaining to-buy count', () => {
+  it('shows a single-row toolbar containing quick add and store filter without remaining count text', () => {
     setup(stocked);
     const el: HTMLElement = fixture.nativeElement;
     const toolbar = el.querySelector('[data-testid="shopping-toolbar"]');
     expect(toolbar).not.toBeNull();
-    expect(toolbar?.textContent).toContain('4 items left to buy');
-
-    component.storeFilter.set('Costco');
-    fixture.detectChanges();
-    expect(toolbar?.textContent).toContain('1 item left to buy');
+    expect(toolbar?.querySelector('[data-testid="shopping-quick-add"]')).not.toBeNull();
+    expect(toolbar?.querySelector('#shopping-store')).not.toBeNull();
+    expect(toolbar?.textContent).not.toContain('left to buy');
   });
 
-  it('arranges multiple store groups in a 2-column desktop grid and spans a single group full width', () => {
+  it('uses a full-width 8/4 desktop ledger with sticky cart panel and mobile-only restock dock', () => {
     setup(stocked);
     const el: HTMLElement = fixture.nativeElement;
-    const grid = el.querySelector('[data-testid="shopping-store-grid"]');
-    expect(grid?.classList.contains('lg:grid-cols-2')).toBe(true);
+    const root = el.querySelector('.page-layout.shopping-page');
+    expect(root?.classList.contains('max-w-3xl')).toBe(false);
+    expect(root?.classList.contains('mx-auto')).toBe(false);
+    expect(root?.classList.contains('pb-28')).toBe(true);
+    expect(root?.classList.contains('lg:pb-0')).toBe(true);
+
+    const workspaceGrid = el.querySelector('[data-testid="shopping-workspace-grid"]');
+    expect(workspaceGrid?.classList.contains('lg:grid-cols-12')).toBe(true);
+    const leftPane = workspaceGrid?.children[0];
+    const rightPane = workspaceGrid?.children[1];
+    expect(leftPane?.classList.contains('lg:col-span-8')).toBe(true);
+    expect(rightPane?.classList.contains('lg:col-span-4')).toBe(true);
+    expect(rightPane?.classList.contains('lg:sticky')).toBe(true);
+
+    const grid = leftPane?.querySelector('[data-testid="shopping-store-grid"]');
+    expect(grid?.classList.contains('flex')).toBe(true);
+    expect(grid?.classList.contains('flex-col')).toBe(true);
+    expect(grid?.classList.contains('gap-5')).toBe(true);
+    expect(grid?.classList.contains('lg:grid-cols-2')).toBe(false);
+
     const sections = grid?.querySelectorAll('section[aria-labelledby]');
     expect(sections?.length).toBe(3);
-    expect(sections?.[0].classList.contains('lg:col-span-2')).toBe(false);
+    expect(sections?.[0].hasAttribute('pantryCard')).toBe(true);
+    expect(sections?.[0].querySelector('h2')?.textContent?.trim()).toBe('Costco');
+    expect(sections?.[0].querySelector('pantry-badge')?.textContent?.trim()).toBe('1');
+
+    const desktopFooter = rightPane?.querySelector('[data-testid="shopping-cart-desktop-footer"]');
+    expect(desktopFooter).not.toBeNull();
+    expect(desktopFooter?.classList.contains('hidden')).toBe(true);
+    expect(desktopFooter?.classList.contains('lg:flex')).toBe(true);
+    const desktopRestockBtn = desktopFooter?.querySelector('button') as HTMLButtonElement;
+    desktopRestockBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/shopping-list/restock']);
+
+    const mobileDock = el.querySelector('[data-testid="shopping-cart-dock"]');
+    expect(mobileDock?.classList.contains('lg:hidden')).toBe(true);
+    expect(mobileDock?.parentElement).toBe(root);
 
     component.storeFilter.set('Costco');
     fixture.detectChanges();
     const filteredSections = grid?.querySelectorAll('section[aria-labelledby]');
     expect(filteredSections?.length).toBe(1);
-    expect(filteredSections?.[0].classList.contains('lg:col-span-2')).toBe(true);
+
+    items.set([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })]);
+    fixture.detectChanges();
+    expect(root?.classList.contains('pb-28')).toBe(false);
+    expect(root?.classList.contains('lg:pb-0')).toBe(false);
+  });
+
+  it('shows desktop header action buttons alongside the mobile overflow menu', () => {
+    setup(stocked);
+    const el: HTMLElement = fixture.nativeElement;
+    const headerActions = el.querySelector('.page-header__actions');
+    const buttons = Array.from(headerActions?.querySelectorAll('button') ?? []);
+
+    const storesBtn = buttons.find((b) => b.textContent?.includes('Stores'));
+    const mealPlanBtn = buttons.find((b) => b.textContent?.includes('Add from meal plan'));
+    const overflowBtn = headerActions?.querySelector('button[aria-label="More actions"]');
+
+    expect(storesBtn?.closest('div')?.classList.contains('hidden')).toBe(true);
+    expect(storesBtn?.closest('div')?.classList.contains('md:flex')).toBe(true);
+    expect(mealPlanBtn?.closest('div')?.classList.contains('hidden')).toBe(true);
+    expect(mealPlanBtn?.closest('div')?.classList.contains('md:flex')).toBe(true);
+    expect(overflowBtn?.closest('div')?.classList.contains('md:hidden')).toBe(true);
   });
 
   it('keeps checked items out of store groups and lists them in the inline cart section', () => {
@@ -365,11 +469,16 @@ describe('ShoppingListComponent', () => {
     expect(clearCartItems).not.toHaveBeenCalled();
   });
 
-  it('hides the inline cart section and Restock bar when nothing is in the cart', () => {
+  it('hides the inline cart section and Restock bar when nothing is in the cart, showing desktop empty placeholder', () => {
     setup([item({ id: '1', name: 'Yogurt', storeName: 'Costco' })]);
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('#shopping-cart-section')).toBeNull();
     expect(el.querySelector('[data-testid="shopping-cart-dock"]')).toBeNull();
+    const emptyCart = el.querySelector('[data-testid="shopping-cart-empty"]');
+    expect(emptyCart).not.toBeNull();
+    expect(emptyCart?.classList.contains('hidden')).toBe(true);
+    expect(emptyCart?.classList.contains('lg:block')).toBe(true);
+    expect(emptyCart?.textContent).toContain('Cart is empty');
   });
 
   it('restocks everything without ids when all stores are shown', () => {
@@ -387,13 +496,179 @@ describe('ShoppingListComponent', () => {
     });
   });
 
-  it('marks an item bought from the row checkbox', () => {
+  it('marks an item bought from the row checkbox and shows an undo toast', () => {
     setup(stocked);
     const box = fixture.nativeElement.querySelector(
       'input[aria-label="Mark Pasta as bought"]',
     ) as HTMLInputElement;
     box.click();
+
     expect(toggleItem).toHaveBeenCalledWith('3');
+    expect(toastShow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'info',
+        message: 'Moved "Pasta" to cart',
+        duration: 5000,
+        action: expect.objectContaining({
+          label: 'Undo',
+          onClick: expect.any(Function),
+        }),
+      }),
+    );
+
+    const toastArg = toastShow.mock.calls[0][0];
+    toastArg.action.onClick();
+    expect(toggleItem).toHaveBeenCalledTimes(2);
+    expect(toggleItem).toHaveBeenLastCalledWith('3');
+  });
+
+  it('does not show an undo toast when unchecking an item from the cart', () => {
+    setup(stocked);
+    const box = fixture.nativeElement.querySelector(
+      '#shopping-cart-items input[aria-label="Move Milk back to the list"]',
+    ) as HTMLInputElement;
+    box.click();
+
+    expect(toggleItem).toHaveBeenCalledWith('5');
+    expect(toastShow).not.toHaveBeenCalled();
+  });
+
+  it('submits a matching Ingredient or Ingredient Item from Quick Add and respects the active store filter', async () => {
+    setup(stocked, false, true, {
+      stores: [{ id: 'store-costco', name: 'Costco', archived: false }],
+      ingredients: [
+        {
+          id: 'ing-avocados',
+          name: 'Avocados',
+          ingredientGroup: { id: 1, name: 'Produce', category: { id: 1, name: 'Fiber & Produce' } },
+          defaultUnit: { id: 1, name: 'Piece', shortName: 'pc', category: 'count' },
+        },
+        {
+          id: 'ing-olive-oil',
+          name: 'Olive Oil',
+          ingredientGroup: { id: 2, name: 'Oils', category: { id: 2, name: 'Fats & Oils' } },
+          defaultUnit: { id: 2, name: 'Bottle', shortName: 'btl', category: 'count' },
+        },
+      ],
+    });
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const form = el.querySelector('form[data-testid="shopping-quick-add"]') as HTMLFormElement;
+    const input = el.querySelector(
+      'input[data-testid="shopping-quick-add-input"]',
+    ) as HTMLInputElement;
+    const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+
+    expect(submitBtn.disabled).toBe(true);
+
+    input.value = '  Avocados  ';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(submitBtn.disabled).toBe(false);
+
+    submitBtn.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(addItem).toHaveBeenCalledWith({
+      ingredientId: 'ing-avocados',
+      name: 'Avocados',
+      quantity: 1,
+      unit: 'pc',
+      category: 'Produce',
+      storeName: '',
+      storeId: undefined,
+      source: 'manual',
+    });
+    expect(component.quickAddName()).toBe('');
+
+    component.storeFilter.set('Costco');
+    input.value = 'Olive Oil';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    submitBtn.click();
+    fixture.detectChanges();
+
+    expect(addItem).toHaveBeenLastCalledWith({
+      ingredientId: 'ing-olive-oil',
+      name: 'Olive Oil',
+      quantity: 1,
+      unit: 'btl',
+      category: 'Oils',
+      storeName: 'Costco',
+      storeId: 'store-costco',
+      source: 'manual',
+    });
+  });
+
+  it('blocks Quick Add submission for non-matching text and keeps create options open', async () => {
+    setup(stocked, false, true, {
+      ingredients: [{ id: 'ing-apples', name: 'Apples' }],
+      ingredientItems: [],
+    });
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const form = el.querySelector('form[data-testid="shopping-quick-add"]') as HTMLFormElement;
+    const input = el.querySelector(
+      'input[data-testid="shopping-quick-add-input"]',
+    ) as HTMLInputElement;
+    const submitBtn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+
+    input.value = 'Sjashdajksdajksdhasjkdh';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(submitBtn.disabled).toBe(true);
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(addItem).not.toHaveBeenCalled();
+    expect(component.quickAddDropdownOpen()).toBe(true);
+    expect(el.querySelector('[data-testid="shopping-quick-add-empty"]')).not.toBeNull();
+  });
+
+  it('adjusts quantity inline and removes items via row action buttons', () => {
+    setup([
+      item({ id: '1', name: 'Yogurt', quantity: 2, storeName: 'Trader Joes' }),
+      item({ id: '3', name: 'Pasta', quantity: 1, storeName: 'Costco' }),
+      item({ id: '5', name: 'Milk', quantity: 1, storeName: 'Costco', checked: true }),
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    const pastaDecBtn = el.querySelector(
+      'button[aria-label="Decrease quantity of Pasta"]',
+    ) as HTMLButtonElement;
+    const pastaIncBtn = el.querySelector(
+      'button[aria-label="Increase quantity of Pasta"]',
+    ) as HTMLButtonElement;
+    const yogurtDecBtn = el.querySelector(
+      'button[aria-label="Decrease quantity of Yogurt"]',
+    ) as HTMLButtonElement;
+    const pastaRemoveBtn = el.querySelector(
+      'button[aria-label="Remove Pasta from shopping list"]',
+    ) as HTMLButtonElement;
+
+    expect(pastaDecBtn.disabled).toBe(true);
+    expect(yogurtDecBtn.disabled).toBe(false);
+
+    pastaIncBtn.click();
+    expect(updateItemQuantity).toHaveBeenCalledWith('3', 2);
+
+    yogurtDecBtn.click();
+    expect(updateItemQuantity).toHaveBeenCalledWith('1', 1);
+
+    pastaRemoveBtn.click();
+    expect(removeItem).toHaveBeenCalledWith('3');
+
+    expect(el.querySelector('button[aria-label="Increase quantity of Milk"]')).toBeNull();
+    const milkRemoveBtn = el.querySelector(
+      'button[aria-label="Remove Milk from shopping list"]',
+    ) as HTMLButtonElement;
+    milkRemoveBtn.click();
+    expect(removeItem).toHaveBeenCalledWith('5');
   });
 
   it('opens an item through a real link with recipe and price meta', () => {
@@ -431,8 +706,9 @@ describe('ShoppingListComponent', () => {
     const el: HTMLElement = fixture.nativeElement;
     const rows = el.querySelectorAll('li.shopping-row');
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].classList.contains('active:scale-[0.985]')).toBe(true);
-    expect(rows[0].classList.contains('motion-reduce:transform-none')).toBe(true);
+    expect(rows[0].classList.contains('transition-colors')).toBe(true);
+    const rowTitle = rows[0].querySelector('a span span');
+    expect(rowTitle?.classList.contains('motion-reduce:transition-none')).toBe(true);
 
     const dock = el.querySelector('[data-testid="shopping-cart-dock"]');
     expect(dock?.classList.contains('transition-[box-shadow,background-color]')).toBe(true);
@@ -442,82 +718,6 @@ describe('ShoppingListComponent', () => {
     expect(scss).not.toContain('@keyframes shoppingCartEnter');
     expect(scss).not.toContain('@keyframes shoppingDockEnter');
     expect(scss).not.toContain('@keyframes shoppingRowEnter');
-  });
-
-  it('sorts Ingredient Group sections by store custom aisle order with unlisted groups alphabetically', () => {
-    setup(
-      [
-        item({
-          id: '1',
-          name: 'Milk',
-          storeId: 'store-costco',
-          storeName: 'Costco',
-          ingredientGroupId: '2',
-          ingredientGroupName: 'Dairy',
-        }),
-        item({
-          id: '2',
-          name: 'Salmon',
-          storeId: 'store-costco',
-          storeName: 'Costco',
-          ingredientGroupId: '10',
-          ingredientGroupName: 'Seafood',
-        }),
-        item({
-          id: '3',
-          name: 'Apples',
-          storeId: 'store-costco',
-          storeName: 'Costco',
-          ingredientGroupId: '1',
-          ingredientGroupName: 'Produce',
-        }),
-        item({
-          id: '4',
-          name: 'Bread',
-          storeId: 'store-costco',
-          storeName: 'Costco',
-          ingredientGroupId: '3',
-          ingredientGroupName: 'Bakery',
-        }),
-        item({
-          id: '5',
-          name: 'Napkins',
-          storeId: 'store-costco',
-          storeName: 'Costco',
-        }),
-      ],
-      false,
-      true,
-      {
-        stores: [{ id: 'store-costco', name: 'Costco', archived: false }],
-        groupOrders: { 'store-costco': ['10', '1'] },
-      },
-    );
-
-    component.storeFilter.set('Costco');
-    fixture.detectChanges();
-
-    const groups = component.toBuyGroups();
-    expect(groups.length).toBe(1);
-    expect(groups[0].aisleSections.map((s) => s.name)).toEqual([
-      'Seafood',
-      'Produce',
-      'Bakery',
-      'Dairy',
-      null,
-    ]);
-    expect(groups[0].items.map((i) => i.name)).toEqual([
-      'Salmon',
-      'Apples',
-      'Bread',
-      'Milk',
-      'Napkins',
-    ]);
-
-    const headings = Array.from(
-      fixture.nativeElement.querySelectorAll('[data-testid="shopping-aisle-heading"]'),
-    ).map((el) => (el as HTMLElement).textContent?.trim());
-    expect(headings).toEqual(['Seafood', 'Produce', 'Bakery', 'Dairy', 'Other']);
   });
 
   it('shows a quiet pantry-alert banner when offline or syncing pending checkoffs', () => {
@@ -559,5 +759,256 @@ describe('ShoppingListComponent', () => {
 
     fixture.destroy();
     expect(disconnectStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows matching Ingredient and Ingredient Item suggestions in quick add dropdown and adds selected suggestion', () => {
+    const ingredients: Ingredient[] = [
+      {
+        id: 'ing-milk',
+        name: 'Whole Milk',
+        ingredientGroup: { id: 1, name: 'Dairy', category: { id: 1, name: 'Protein & Dairy' } },
+        defaultUnit: { id: 2, name: 'Liter', shortName: 'L', category: 'volume' },
+      },
+      {
+        id: 'ing-oats',
+        name: 'Rolled Oats',
+        ingredientGroup: { id: 2, name: 'Grains', category: { id: 2, name: 'Carbs & Grains' } },
+      },
+    ];
+    const ingredientItems: IngredientItem[] = [
+      {
+        id: 'item-oat-milk',
+        ingredientId: 'ing-milk',
+        name: 'Organic Oat Milk',
+        quantity: 2,
+        unit: { id: 1, name: 'Carton', shortName: 'ctn', category: 'count' },
+        purchaseDate: new Date('2026-01-01'),
+        location: { id: 1, name: 'Fridge' },
+        notes: '',
+      },
+    ];
+
+    setup(stocked, false, true, { ingredients, ingredientItems });
+
+    component.onQuickAddInput('milk');
+    fixture.detectChanges();
+
+    const dropdown = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-quick-add-dropdown"]',
+    );
+    expect(dropdown).not.toBeNull();
+    const options = Array.from(
+      fixture.nativeElement.querySelectorAll('[data-testid="shopping-quick-add-option"]'),
+    ) as HTMLButtonElement[];
+    expect(options.length).toBe(2);
+    expect(options[0].textContent).toContain('Whole Milk');
+    expect(options[0].textContent).toContain('Ingredient');
+    expect(options[1].textContent).toContain('Organic Oat Milk');
+    expect(options[1].textContent).toContain('Ingredient Item');
+
+    options[0].click();
+    fixture.detectChanges();
+
+    expect(addItem).toHaveBeenCalledWith({
+      ingredientId: 'ing-milk',
+      name: 'Whole Milk',
+      quantity: 1,
+      unit: 'L',
+      category: 'Dairy',
+      storeName: '',
+      storeId: undefined,
+      source: 'manual',
+    });
+    expect(component.quickAddName()).toBe('');
+    expect(component.quickAddDropdownOpen()).toBe(false);
+  });
+
+  it('shows create ingredient and create ingredient item actions when quick add has no matches', () => {
+    setup(stocked, false, true, {
+      ingredients: [{ id: 'ing-1', name: 'Apples' }],
+      ingredientItems: [],
+    });
+
+    component.onQuickAddInput('Dragonfruit');
+    fixture.detectChanges();
+
+    const empty = fixture.nativeElement.querySelector('[data-testid="shopping-quick-add-empty"]');
+    expect(empty).not.toBeNull();
+    expect(empty.textContent).toContain('No matching ingredient or ingredient item');
+
+    const createIngredientBtn = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-quick-add-create-ingredient"]',
+    ) as HTMLButtonElement;
+    createIngredientBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/inventory/ingredients/new'], {
+      queryParams: { name: 'Dragonfruit' },
+    });
+
+    component.onQuickAddInput('Dragonfruit Pack');
+    fixture.detectChanges();
+    const createItemBtn = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-quick-add-create-item"]',
+    ) as HTMLButtonElement;
+    createItemBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/inventory/items/new'], {
+      queryParams: { name: 'Dragonfruit Pack' },
+    });
+  });
+
+  it('supports keyboard navigation in quick add dropdown', () => {
+    setup(stocked, false, true, {
+      ingredients: [
+        {
+          id: 'ing-1',
+          name: 'Eggs',
+          defaultUnit: { id: 1, name: 'Piece', shortName: 'pc', category: 'count' },
+        },
+        {
+          id: 'ing-2',
+          name: 'Egg Noodles',
+          defaultUnit: { id: 2, name: 'Pack', shortName: 'pk', category: 'count' },
+        },
+      ],
+    });
+
+    component.onQuickAddInput('egg');
+    fixture.detectChanges();
+
+    component.onQuickAddKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(component.activeQuickAddIndex()).toBe(0);
+
+    component.onQuickAddKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(component.activeQuickAddIndex()).toBe(1);
+
+    const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    component.onQuickAddKeydown(enterEvent);
+    expect(addItem).toHaveBeenCalledWith(
+      expect.objectContaining({ ingredientId: 'ing-1', name: 'Eggs', unit: 'pc' }),
+    );
+  });
+
+  it('caps displayed quantities to 2 decimal places and supports click-to-edit manual entry', async () => {
+    setup([
+      item({ id: 'qty-1', name: 'Vanilla', quantity: 14.7868, unit: 'ml', storeName: 'Costco' }),
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    const trigger = el.querySelector('[data-testid="shopping-qty-trigger"]') as HTMLButtonElement;
+    expect(trigger.textContent?.trim()).toBe('14.79 ml');
+
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const input = el.querySelector('[data-testid="shopping-qty-input"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+    expect(input.value).toBe('14.79');
+
+    component.editingQuantityValue.set('25.349');
+    component.onEditQuantityKeydown(new KeyboardEvent('keydown', { key: 'Enter' }), {
+      id: 'qty-1',
+      name: 'Vanilla',
+      category: 'Baking',
+      quantity: 14.7868,
+      unit: 'ml',
+      checked: false,
+      source: 'manual',
+    });
+    fixture.detectChanges();
+
+    expect(updateItemQuantity).toHaveBeenCalledWith('qty-1', 25.35);
+    expect(component.editingQuantityItemId()).toBeNull();
+  });
+
+  it('cancels inline quantity editing on Escape without updating', () => {
+    const vanilla = item({ id: 'qty-2', name: 'Vanilla', quantity: 10.5, unit: 'ml' });
+    setup([vanilla]);
+
+    const trigger = fixture.nativeElement.querySelector(
+      '[data-testid="shopping-qty-trigger"]',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    component.editingQuantityValue.set('99');
+    component.onEditQuantityKeydown(new KeyboardEvent('keydown', { key: 'Escape' }), vanilla);
+    fixture.detectChanges();
+
+    expect(updateItemQuantity).not.toHaveBeenCalled();
+    expect(component.editingQuantityItemId()).toBeNull();
+  });
+
+  it('opens confirmation dialog for Add from meal plan and syncs only checked items', () => {
+    setup(stocked);
+    const mealPlanner = TestBed.inject(MealPlannerService) as unknown as {
+      getShoppingDiff: ReturnType<typeof vi.fn>;
+      syncToShoppingList: ReturnType<typeof vi.fn>;
+    };
+    mealPlanner.getShoppingDiff.mockReturnValue(
+      of({
+        startDate: '2026-12-31',
+        endDate: '2026-12-31',
+        mealPlanCount: 1,
+        items: [
+          {
+            ingredientId: 'ing-1',
+            ingredientName: 'Tomatoes',
+            ingredientGroupId: 1,
+            ingredientGroupName: 'Produce',
+            unitId: 1,
+            unitName: 'piece',
+            unitShortName: 'pc',
+            requiredQuantity: 3,
+            onHandQuantity: 1,
+            alreadyOnListQuantity: 0,
+            missingQuantity: 2,
+            suggestedStoreId: null,
+          },
+          {
+            ingredientId: 'ing-2',
+            ingredientName: 'Basil',
+            ingredientGroupId: 1,
+            ingredientGroupName: 'Produce',
+            unitId: 2,
+            unitName: 'bunch',
+            unitShortName: 'bch',
+            requiredQuantity: 1,
+            onHandQuantity: 0,
+            alreadyOnListQuantity: 0,
+            missingQuantity: 1,
+            suggestedStoreId: null,
+          },
+        ],
+      }),
+    );
+    mealPlanner.syncToShoppingList.mockReturnValue(
+      of({ addedCount: 1, mergedCount: 0, items: [] }),
+    );
+
+    component.autoFillFromMealPlanner();
+    fixture.detectChanges();
+
+    expect(component.mealPlanDialogVisible()).toBe(true);
+    expect(component.mealPlanDiffItems().length).toBe(2);
+    expect(component.selectedMealPlanCount()).toBe(2);
+
+    // Uncheck Basil
+    component.toggleMealPlanItem(component.mealPlanDiffItems()[1], false);
+    expect(component.selectedMealPlanCount()).toBe(1);
+
+    component.confirmMealPlanSync();
+    fixture.detectChanges();
+
+    expect(mealPlanner.syncToShoppingList).toHaveBeenCalledWith([
+      {
+        ingredientId: 'ing-1',
+        name: 'Tomatoes',
+        quantity: 2,
+        unit: 'pc',
+        category: 'Produce',
+        storeId: null,
+      },
+    ]);
+    expect(component.mealPlanDialogVisible()).toBe(false);
   });
 });

@@ -71,6 +71,18 @@ describe('FormFieldComponent', () => {
     expect(icon.classList.contains('text-surface-500')).toBe(true);
     expect(fixture.nativeElement.classList.contains('pantry-field--icon')).toBe(true);
   });
+
+  it('should render a neutral non-clickable badge instead of an orange primary badge', () => {
+    fixture.componentRef.setInput('label', 'Photo');
+    fixture.componentRef.setInput('forId', 'photo');
+    fixture.componentRef.setInput('badge', 'Optional');
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('pantry-badge');
+    expect(badge).toBeTruthy();
+    expect(badge.textContent?.trim()).toBe('Optional');
+    expect(fixture.nativeElement.innerHTML).not.toContain('bg-primary-500/10');
+  });
 });
 
 @Component({

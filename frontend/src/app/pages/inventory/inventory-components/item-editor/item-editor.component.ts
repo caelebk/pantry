@@ -48,9 +48,13 @@ export class ItemEditorComponent {
   readonly submitting = input(false);
   readonly error = input<string | null>(null);
   readonly editing = input(false);
+  readonly photoAssistAvailable = input(false);
+  readonly photoAssistBusy = input(false);
+  readonly fieldHints = input<Partial<Record<keyof ItemFormControls, string>>>({});
   readonly save = output<void>();
   readonly cancelEdit = output<void>();
   readonly createIngredient = output<void>();
+  readonly fillFromPhoto = output<void>();
   readonly detailsOpen = signal(false);
 
   fieldError(field: keyof ItemFormControls, key: string): string {

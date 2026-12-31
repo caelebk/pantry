@@ -26,13 +26,16 @@ import {
   CardSurfaceDirective,
   ConfirmDialogService,
   EmptyStateComponent,
+  ImageLightboxComponent,
   SkeletonComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import { buildAvailableBaseMap, isIngredientAvailable } from '@utility/recipe-stock';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
 import { forkJoin } from 'rxjs';
+import { AuthService } from '../../../core/services/auth.service';
 import { IngredientService } from '../../../services/inventory/ingredient.service';
 import { ItemService } from '../../../services/inventory/item.service';
 import { UnitService } from '../../../services/inventory/unit.service';
@@ -57,6 +60,8 @@ import { CookRecipeDialogComponent } from '../recipe-components/cook-recipe-dial
     CardSurfaceDirective,
     SkeletonComponent,
     AuthImageComponent,
+    ImageLightboxComponent,
+    TooltipComponent,
     CookRecipeDialogComponent,
   ],
   templateUrl: './recipe-detail.component.html',
@@ -75,6 +80,10 @@ export class RecipeDetailComponent implements OnInit {
   private readonly transloco = inject(TranslocoService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly authService = inject(AuthService, { optional: true });
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
 
   recipe: Recipe | null = null;
   isLoading = true;
@@ -90,6 +99,8 @@ export class RecipeDetailComponent implements OnInit {
   isLoadingSubstitutions = false;
 
   readonly cookDialogVisible = signal<boolean>(false);
+  readonly initialCookServings = signal<number>(1);
+  readonly lightboxVisible = signal<boolean>(false);
   private pendingOpenCook = false;
 
   readonly checkedIngredients = signal<Set<string>>(new Set());
@@ -134,11 +145,20 @@ export class RecipeDetailComponent implements OnInit {
       return;
     }
 
+    const rawServings = Number(this.route.snapshot.queryParamMap?.get('servings'));
+    if (Number.isFinite(rawServings) && rawServings > 0) {
+      this.initialCookServings.set(rawServings);
+    }
+
     if (this.route.snapshot.queryParamMap?.get('openCook') === 'true') {
       this.pendingOpenCook = true;
     }
 
     this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const servingsParam = Number(params.get('servings'));
+      if (Number.isFinite(servingsParam) && servingsParam > 0) {
+        this.initialCookServings.set(servingsParam);
+      }
       if (params.get('openCook') === 'true') {
         if (this.recipe && !this.isLoading) {
           this.cookDialogVisible.set(true);
@@ -354,6 +374,12 @@ export class RecipeDetailComponent implements OnInit {
     if (this.recipe.photoUrl) return this.recipe.photoUrl;
     if (this.recipe.photoId) return `/api/v1/media/${this.recipe.photoId}`;
     return null;
+  }
+
+  openHeroPhoto(event: Event): void {
+    event.stopPropagation();
+    if (!this.resolvedPhotoUrl) return;
+    this.lightboxVisible.set(true);
   }
 
   goBack(): void {

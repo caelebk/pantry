@@ -20,13 +20,11 @@ import { Ingredient } from '@models/ingredient.model';
 import { IngredientCategoryCluster, IngredientGroupCluster } from '@models/inventory.models';
 import { Item } from '@models/items.model';
 import { Location } from '@models/location.model';
-import { Unit } from '@models/unit.model';
 import { IngredientCategoryService } from '@services/inventory/ingredient-category.service';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
-import { UnitService } from '@services/inventory/unit.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import { fadeInOut } from '@utility/animationUtility/animations';
@@ -44,21 +42,20 @@ import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { ToastModule } from 'primeng/toast';
-import { AddItemFormComponent } from './inventory-components/add-item-form/add-item-form.component';
 
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 export type StatusFilter = 'all' | 'expiring' | 'expired' | 'fresh' | 'out_of_stock';
 export type SortOption = 'expiration' | 'name' | 'quantity' | 'purchase' | 'status';
 
 import {
   AlertComponent,
-  AuthImageComponent,
   BadgeComponent,
   ConfirmDialogService,
   DataTablePaginationComponent,
   EmptyStateComponent,
   FormFieldComponent,
+  ImageLightboxComponent,
   SearchInputComponent,
   SegmentedControlComponent,
   SkeletonComponent,
@@ -70,9 +67,9 @@ import {
   standalone: true,
   imports: [
     CommonModule,
+    RouterLink,
     CheckboxModule,
     TranslocoModule,
-    AddItemFormComponent,
     ToastModule,
     FormsModule,
     SelectModule,
@@ -88,7 +85,7 @@ import {
     EmptyStateComponent,
     FormFieldComponent,
     DataTablePaginationComponent,
-    AuthImageComponent,
+    ImageLightboxComponent,
   ],
   templateUrl: './inventory.component.html',
   animations: [fadeInOut],
@@ -102,10 +99,12 @@ export class InventoryComponent implements OnInit {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
-  private readonly unitService = inject(UnitService);
   private readonly locationService = inject(LocationService);
   private readonly shoppingListService = inject(ShoppingListService);
   private readonly authService = inject(AuthService);
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly ngZone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
@@ -128,18 +127,18 @@ export class InventoryComponent implements OnInit {
   public selectedItemIds = signal<Set<string>>(new Set<string>());
 
   public items: Item[] = [];
-  public units: Unit[] = [];
   public locations: Location[] = [];
   public ingredients: Ingredient[] = [];
   private readonly ingredientsSignal = signal<Ingredient[]>([]);
-  public readonly ingredientSelectOptions = computed<{ id: string; name: string }[]>(() =>
-    [...this.ingredientsSignal()]
+  public readonly ingredientSelectOptions = computed<{ id: string | null; name: string }[]>(() => [
+    { id: null, name: this.transloco.translate('inventoryTable.allIngredients') },
+    ...[...this.ingredientsSignal()]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((ing) => ({
         id: ing.id,
         name: ing.name,
       })),
-  );
+  ]);
   public categories: IngredientGroupModel[] = [];
   public nutrientTypes: IngredientCategory[] = [];
 
@@ -149,7 +148,11 @@ export class InventoryComponent implements OnInit {
   public selectedIngredientId: string | null = null;
   public selectedStatusFilter: StatusFilter = 'all';
   public sortBy: SortOption = 'expiration';
-  public displayAddModal = false;
+
+  public readonly lightboxVisible = signal(false);
+  public readonly lightboxSrc = signal<string | null>(null);
+  public readonly lightboxTitle = signal('');
+  public readonly lightboxCaption = signal<string | null>(null);
 
   public selectedCategory: IngredientGroupModel | null = null;
   public isLoading = signal(true);
@@ -163,6 +166,7 @@ export class InventoryComponent implements OnInit {
   public restockLocationId = signal<number | null>(null);
   // Holds the exact Date the picker emitted so NgModel never sees a recomputed object mid-typing.
   public restockExpirationDate = signal<Date | null>(null);
+  private restockExpiryExplicitlyCleared = false;
   public isRestocking = signal(false);
 
   public sortDirection: 'asc' | 'desc' = 'asc';
@@ -492,15 +496,16 @@ export class InventoryComponent implements OnInit {
 
   ngOnInit(): void {
     this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      if (params['search']) {
-        this.searchQuery = params['search'];
+      this.searchQuery = params['search'] ?? '';
+      this.selectedStatusFilter = (params['status'] as StatusFilter) || 'all';
+      this.selectedIngredientId = params['ingredientId'] ?? null;
+      if (params['locationId']) {
+        const parsed = Number(params['locationId']);
+        this.selectedLocationId = !Number.isNaN(parsed) ? parsed : null;
+      } else {
+        this.selectedLocationId = null;
       }
-      if (params['status']) {
-        this.selectedStatusFilter = params['status'] as StatusFilter;
-      }
-      if (params['ingredientId']) {
-        this.selectedIngredientId = params['ingredientId'];
-      }
+      this.cdr.markForCheck();
     });
 
     this.ngZone.runOutsideAngular(() => {
@@ -554,10 +559,6 @@ export class InventoryComponent implements OnInit {
       },
     });
 
-    this.unitService.getUnits().subscribe({
-      next: (units) => (this.units = units),
-    });
-
     this.locationService.getLocations().subscribe({
       next: (locations) => (this.locations = locations),
     });
@@ -588,23 +589,18 @@ export class InventoryComponent implements OnInit {
     this.router.navigate(['/inventory/new']);
   }
 
-  public onAddItem(item: Item): void {
-    this.inventoryService.addItem(item).subscribe({
-      next: () => {
-        this.displayAddModal = false;
-        this.toastService.showSuccess(
-          this.transloco.translate('inventory.messages.itemAdded', { name: item.name }),
-          this.transloco.translate('inventory.messages.itemAddedTitle'),
-        );
-        this.initParameters();
-      },
-      error: (err) => {
-        this.toastService.showError(
-          err?.message || this.transloco.translate('inventory.messages.addFailed'),
-          this.transloco.translate('inventory.messages.errorTitle'),
-        );
-      },
-    });
+  public openItemPhoto(event: Event, item: Item): void {
+    event.stopPropagation();
+    const url = item.photoUrl || (item.photoId ? `/api/v1/media/${item.photoId}` : null);
+    if (!url) return;
+    this.lightboxSrc.set(url);
+    this.lightboxTitle.set(item.name);
+    const unitLabel = item.unit?.shortName || item.unit?.name || '';
+    const locationName = item.location?.name || '';
+    this.lightboxCaption.set(
+      [locationName, `${item.quantity} ${unitLabel}`.trim()].filter(Boolean).join(' · '),
+    );
+    this.lightboxVisible.set(true);
   }
 
   public async onDeleteItem(item: Item, event?: Event): Promise<void> {
@@ -634,6 +630,10 @@ export class InventoryComponent implements OnInit {
         );
       },
     });
+  }
+
+  public onViewItem(item: Item): void {
+    this.router.navigate(['/inventory/items', item.id]);
   }
 
   public onEditItem(item: Item): void {
@@ -755,6 +755,7 @@ export class InventoryComponent implements OnInit {
     this.restockAmount.set(1);
     this.restockLocationId.set(item.location.id);
     this.restockExpirationDate.set(this.toLocalDate(item.expirationDate));
+    this.restockExpiryExplicitlyCleared = false;
     this.displayRestockModal.set(true);
   }
 
@@ -763,6 +764,7 @@ export class InventoryComponent implements OnInit {
   }
 
   public setRestockExpiryDays(days: number): void {
+    this.restockExpiryExplicitlyCleared = false;
     const today = new Date();
     this.restockExpirationDate.set(
       new Date(today.getFullYear(), today.getMonth(), today.getDate() + days),
@@ -770,10 +772,12 @@ export class InventoryComponent implements OnInit {
   }
 
   public clearRestockExpiry(): void {
+    this.restockExpiryExplicitlyCleared = true;
     this.restockExpirationDate.set(null);
   }
 
   public onRestockExpirationChange(date: Date | null): void {
+    this.restockExpiryExplicitlyCleared = date === null;
     this.restockExpirationDate.set(date);
   }
 
@@ -835,7 +839,11 @@ export class InventoryComponent implements OnInit {
         quantity: currentQty + amount,
         purchaseDate: new Date(), // Always update purchase date on restock!
         location: selectedLocation || item.location,
-        expirationDate: expDate ? expDate : item.expirationDate,
+        expirationDate: expDate
+          ? expDate
+          : this.restockExpiryExplicitlyCleared && items.length === 1
+            ? undefined
+            : item.expirationDate,
       };
 
       this.inventoryService.updateItem(updatedItem).subscribe({

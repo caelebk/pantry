@@ -28,7 +28,7 @@ export interface IngredientItemDTO {
   quantity: number;
   unitId: number;
   purchaseDate: string;
-  openedDate?: string;
+  openedDate?: string | null;
   expirationDate?: string | null;
   locationId: number;
   notes?: string;
@@ -46,7 +46,7 @@ export interface UpdateIngredientItemDTO {
   quantity?: number;
   unitId?: number;
   purchaseDate?: string;
-  openedDate?: string;
+  openedDate?: string | null;
   expirationDate?: string | null;
   locationId?: number;
   notes?: string;

@@ -50,8 +50,7 @@
             <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               @if (ingredient.ingredientGroup; as group) {
                 <a
-                  routerLink="/inventory/ingredients"
-                  [queryParams]="{ groupId: group.id }"
+                  [routerLink]="['/inventory/groups', group.id]"
                   class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary-500">
                   <pantry-badge variant="primary">{{ group.name }}</pantry-badge>
                 </a>
@@ -67,13 +66,30 @@
             </div>
           </div>
           <div class="page-header__actions">
-            <a
-              [routerLink]="['/inventory/ingredients', ingredient.id, 'edit']"
-              [queryParams]="returnParams()"
-              class="btn-secondary">
-              <i class="pi pi-pencil" aria-hidden="true"></i>
-              <span>{{ t('ingredientDetail.editIngredient') }}</span>
-            </a>
+            <pantry-tooltip [text]="t('ingredientDetail.editIngredient')" position="bottom">
+              <a
+                [routerLink]="['/inventory/ingredients', ingredient.id, 'edit']"
+                [queryParams]="returnParams()"
+                class="btn-icon shrink-0 !border-transparent"
+                [attr.aria-label]="t('ingredientDetail.editIngredient')">
+                <i class="pi pi-pencil" aria-hidden="true"></i>
+              </a>
+            </pantry-tooltip>
+            <pantry-tooltip [text]="t('ingredientDetail.deleteIngredient')" position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0 !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+                [disabled]="isDeletingIngredient()"
+                [attr.aria-busy]="isDeletingIngredient()"
+                [attr.aria-label]="t('ingredientDetail.deleteIngredient')"
+                (click)="deleteIngredient()">
+                @if (isDeletingIngredient()) {
+                  <pantry-spinner [announce]="false" size="sm" />
+                } @else {
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                }
+              </button>
+            </pantry-tooltip>
           </div>
         </header>
 
@@ -169,20 +185,29 @@
                       <tr
                         class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-surface-100/60 dark:hover:bg-surface-800/60 transition-colors">
                         <td class="type-label py-3.5 px-4 text-surface-900 dark:text-white">
-                          <div class="flex items-center gap-3">
+                          <div class="flex items-center gap-2 min-w-0">
+                            <a
+                              [routerLink]="['/inventory/items', item.id]"
+                              class="rounded hover:underline hover:text-primary-700 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                              {{ item.name }}
+                            </a>
                             @if (item.photoUrl || item.photoId) {
-                              <div
-                                class="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800">
-                                <pantry-auth-image
-                                  [src]="item.photoUrl || '/api/v1/media/' + item.photoId"
-                                  [alt]="item.name" />
-                              </div>
+                              <button
+                                type="button"
+                                (click)="openItemPhoto($event, item)"
+                                class="btn-icon-sm shrink-0"
+                                [attr.aria-label]="
+                                  t('photoPicker.viewItemPhotoAria', { name: item.name })
+                                ">
+                                <i class="pi pi-image text-xs" aria-hidden="true"></i>
+                              </button>
                             }
-                            <span>{{ item.name }}</span>
                           </div>
                         </td>
                         <td class="py-3.5 px-4">
-                          <pantry-badge variant="location">{{ item.location.name }}</pantry-badge>
+                          <pantry-badge variant="location" [borderless]="true">{{
+                            item.location.name
+                          }}</pantry-badge>
                         </td>
                         <td
                           class="py-3.5 px-4 tabular-nums whitespace-nowrap text-surface-800 dark:text-surface-200">
@@ -203,25 +228,33 @@
                         </td>
                         <td class="py-3.5 px-4 text-right">
                           <div class="flex justify-end gap-1">
-                            <a
-                              [routerLink]="['/inventory/items', item.id, 'edit']"
-                              [queryParams]="returnParams()"
-                              class="btn-icon"
-                              [attr.aria-label]="
-                                t('ingredientDetail.editItem', { name: item.name })
-                              "
-                              ><i class="pi pi-pencil" aria-hidden="true"></i
-                            ></a>
-                            <button
-                              type="button"
-                              class="btn-icon"
-                              [disabled]="deletingId() !== null"
-                              (click)="deleteItem(item)"
-                              [attr.aria-label]="
-                                t('ingredientDetail.deleteItem', { name: item.name })
-                              ">
-                              <i class="pi pi-trash" aria-hidden="true"></i>
-                            </button>
+                            <pantry-tooltip
+                              [text]="t('ingredientDetail.editItem', { name: item.name })"
+                              position="top">
+                              <a
+                                [routerLink]="['/inventory/items', item.id, 'edit']"
+                                [queryParams]="returnParams()"
+                                class="btn-icon !border-transparent"
+                                [attr.aria-label]="
+                                  t('ingredientDetail.editItem', { name: item.name })
+                                "
+                                ><i class="pi pi-pencil" aria-hidden="true"></i
+                              ></a>
+                            </pantry-tooltip>
+                            <pantry-tooltip
+                              [text]="t('ingredientDetail.deleteItem', { name: item.name })"
+                              position="top">
+                              <button
+                                type="button"
+                                class="btn-icon !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
+                                [disabled]="deletingId() !== null"
+                                (click)="deleteItem(item)"
+                                [attr.aria-label]="
+                                  t('ingredientDetail.deleteItem', { name: item.name })
+                                ">
+                                <i class="pi pi-trash" aria-hidden="true"></i>
+                              </button>
+                            </pantry-tooltip>
                           </div>
                         </td>
                       </tr>
@@ -233,36 +266,42 @@
                 @for (item of items(); track item.id) {
                   <li class="p-4 space-y-3">
                     <div class="flex items-start justify-between gap-3">
-                      <div class="flex items-center gap-3 min-w-0">
-                        @if (item.photoUrl || item.photoId) {
-                          <div
-                            class="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800">
-                            <pantry-auth-image
-                              [src]="item.photoUrl || '/api/v1/media/' + item.photoId"
-                              [alt]="item.name" />
-                          </div>
-                        }
-                        <div class="min-w-0">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2 min-w-0">
                           <h3 class="type-label break-words text-surface-900 dark:text-white">
-                            {{ item.name }}
+                            <a
+                              [routerLink]="['/inventory/items', item.id]"
+                              class="rounded hover:underline hover:text-primary-700 dark:hover:text-primary-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                              {{ item.name }}
+                            </a>
                           </h3>
-                          <p
-                            class="mt-1 text-sm tabular-nums text-surface-700 dark:text-surface-300">
-                            {{ item.quantity | number: '1.0-3' }}
-                            {{ item.unit.shortName || item.unit.name }}
-                          </p>
+                          @if (item.photoUrl || item.photoId) {
+                            <button
+                              type="button"
+                              (click)="openItemPhoto($event, item)"
+                              class="btn-icon-sm shrink-0"
+                              [attr.aria-label]="
+                                t('photoPicker.viewItemPhotoAria', { name: item.name })
+                              ">
+                              <i class="pi pi-image text-xs" aria-hidden="true"></i>
+                            </button>
+                          }
                         </div>
+                        <p class="mt-1 text-sm tabular-nums text-surface-700 dark:text-surface-300">
+                          {{ item.quantity | number: '1.0-3' }}
+                          {{ item.unit.shortName || item.unit.name }}
+                        </p>
                       </div>
                       <div class="flex shrink-0 gap-1">
                         <a
                           [routerLink]="['/inventory/items', item.id, 'edit']"
                           [queryParams]="returnParams()"
-                          class="btn-icon shrink-0"
+                          class="btn-icon shrink-0 !border-transparent"
                           [attr.aria-label]="t('ingredientDetail.editItem', { name: item.name })"
                           ><i class="pi pi-pencil" aria-hidden="true"></i></a
                         ><button
                           type="button"
-                          class="btn-icon"
+                          class="btn-icon !border-transparent hover:!text-rose-600 dark:hover:!text-rose-400"
                           [disabled]="deletingId() !== null"
                           (click)="deleteItem(item)"
                           [attr.aria-label]="t('ingredientDetail.deleteItem', { name: item.name })">
@@ -271,7 +310,9 @@
                       </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                      <pantry-badge variant="location">{{ item.location.name }}</pantry-badge
+                      <pantry-badge variant="location" [borderless]="true">{{
+                        item.location.name
+                      }}</pantry-badge
                       ><pantry-badge [variant]="itemStatus(item).variant">{{
                         t(itemStatus(item).key)
                       }}</pantry-badge>
@@ -293,4 +334,11 @@
       }
     }
   }
+
+  <pantry-image-lightbox
+    [(visible)]="lightboxVisible"
+    [src]="lightboxSrc()"
+    [title]="lightboxTitle()"
+    [alt]="lightboxTitle()"
+    [caption]="lightboxCaption()" />
 </div>

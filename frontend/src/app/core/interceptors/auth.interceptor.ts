@@ -5,12 +5,11 @@ import {
   HttpRequest,
 } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { BehaviorSubject, throwError } from 'rxjs';
-import { catchError, filter, switchMap, take } from 'rxjs/operators';
+import { throwError } from 'rxjs';
+import { catchError, switchMap } from 'rxjs/operators';
 import { AuthService } from '../services/auth.service';
 
-let isRefreshing = false;
-const refreshTokenSubject = new BehaviorSubject<string | null>(null);
+const AUTH_BYPASS_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/signup'];
 
 export const authInterceptor: HttpInterceptorFn = (
   req: HttpRequest<unknown>,
@@ -21,10 +20,11 @@ export const authInterceptor: HttpInterceptorFn = (
   const activeKitchen = authService.activeKitchen();
 
   let reqHeaders = req.headers;
-  if (token) {
+  if (token && !reqHeaders.has('Authorization')) {
     reqHeaders = reqHeaders.set('Authorization', `Bearer ${token}`);
   }
-  if (activeKitchen) {
+  // Preserve explicit per-request X-Kitchen-Id (e.g. offline queue replay for a specific kitchen)
+  if (activeKitchen && !reqHeaders.has('X-Kitchen-Id')) {
     reqHeaders = reqHeaders.set('X-Kitchen-Id', activeKitchen.id);
   }
 
@@ -38,51 +38,30 @@ export const authInterceptor: HttpInterceptorFn = (
       if (
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
-        !req.url.includes('/auth/login') &&
-        !req.url.includes('/auth/refresh')
+        !AUTH_BYPASS_PATHS.some((path) => req.url.includes(path))
       ) {
-        return handle401Error(req, next, authService);
+        return handle401Error(authReq, next, authService);
       }
       return throwError(() => error);
     }),
   );
 };
 
-function handle401Error(req: HttpRequest<unknown>, next: HttpHandlerFn, authService: AuthService) {
-  if (!isRefreshing) {
-    isRefreshing = true;
-    refreshTokenSubject.next(null);
-
-    return authService.refreshSession().pipe(
-      switchMap((refreshRes) => {
-        isRefreshing = false;
-        refreshTokenSubject.next(refreshRes.accessToken);
-
-        const newAuthReq = req.clone({
-          setHeaders: {
-            Authorization: `Bearer ${refreshRes.accessToken}`,
-          },
-        });
-        return next(newAuthReq);
-      }),
-      catchError((err) => {
-        isRefreshing = false;
-        authService.clearAuthState();
-        return throwError(() => err);
-      }),
-    );
-  } else {
-    return refreshTokenSubject.pipe(
-      filter((t) => t !== null),
-      take(1),
-      switchMap((newToken) => {
-        const retryReq = req.clone({
-          setHeaders: {
-            Authorization: `Bearer ${newToken}`,
-          },
-        });
-        return next(retryReq);
-      }),
-    );
-  }
+function handle401Error(
+  authReq: HttpRequest<unknown>,
+  next: HttpHandlerFn,
+  authService: AuthService,
+) {
+  return authService.refreshSessionShared().pipe(
+    switchMap((refreshRes) => {
+      // Clone authReq (not raw req) so X-Kitchen-Id and withCredentials are preserved
+      const retryReq = authReq.clone({
+        setHeaders: {
+          Authorization: `Bearer ${refreshRes.accessToken}`,
+        },
+        withCredentials: true,
+      });
+      return next(retryReq);
+    }),
+  );
 }

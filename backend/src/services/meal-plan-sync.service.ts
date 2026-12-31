@@ -174,14 +174,17 @@ export class MealPlanSyncService {
 
     const db = getDB();
     const mealPlans = db.prepare(`
-      SELECT mp.id, mp.recipe_id
+      SELECT mp.id, mp.recipe_id, mp.servings AS plan_servings, r.servings AS recipe_servings
       FROM meal_plans mp
       JOIN recipes r ON r.id = mp.recipe_id AND r.kitchen_id = ?
       WHERE mp.kitchen_id = ?
         AND mp.planned_date BETWEEN ? AND ?
         AND mp.recipe_id IS NOT NULL
         ${includeCooked ? '' : 'AND mp.cooked = 0'}
-    `).all(kitchenId, kitchenId, startDate, endDate) as MealPlanRecipeRow[];
+    `).all(kitchenId, kitchenId, startDate, endDate) as (MealPlanRecipeRow & {
+      plan_servings: number | null;
+      recipe_servings: number | null;
+    })[];
 
     const mealPlanCount = mealPlans.length;
     if (mealPlanCount === 0) {
@@ -195,7 +198,14 @@ export class MealPlanSyncService {
 
     const recipeCounts = new Map<string, number>();
     for (const plan of mealPlans) {
-      recipeCounts.set(plan.recipe_id, (recipeCounts.get(plan.recipe_id) ?? 0) + 1);
+      const baseServings = plan.recipe_servings && plan.recipe_servings > 0
+        ? plan.recipe_servings
+        : 1;
+      const targetServings = plan.plan_servings && plan.plan_servings > 0
+        ? plan.plan_servings
+        : baseServings;
+      const multiplier = targetServings / baseServings;
+      recipeCounts.set(plan.recipe_id, (recipeCounts.get(plan.recipe_id) ?? 0) + multiplier);
     }
 
     const recipeIds = [...recipeCounts.keys()];
@@ -264,7 +274,7 @@ export class MealPlanSyncService {
       WHERE kitchen_id = ?
         AND ingredient_id IS NOT NULL
         AND quantity > 0
-        AND (expiration_date IS NULL OR datetime(expiration_date) >= datetime('now'))
+        AND (expiration_date IS NULL OR date(expiration_date) >= date('now'))
     `).all(kitchenId) as StockItemRow[];
 
     const stockByIngredient = new Map<string, StockItemRow[]>();
@@ -340,103 +350,131 @@ export class MealPlanSyncService {
       const defaultUnit = ing.defaultUnitId !== null ? unitMap.get(ing.defaultUnitId) : undefined;
       const targetUnit = this.chooseTargetUnit(ing.lines, defaultUnit, unitMap);
 
-      let requiredTotal = 0;
+      // Group recipe lines into convertible unit buckets so incompatible units (e.g. g vs cups)
+      // are never silently dropped.
+      const buckets: Array<{ targetUnit: UnitDTO | undefined; lines: typeof ing.lines }> = [];
       for (const line of ing.lines) {
         const lineUnit = line.unitId !== null ? unitMap.get(line.unitId) : defaultUnit;
-        if (!targetUnit || !lineUnit || lineUnit.id === targetUnit.id) {
-          requiredTotal += line.quantity;
+        const matchedBucket = buckets.find((b) => {
+          if (!b.targetUnit && !lineUnit) return true;
+          if (!b.targetUnit || !lineUnit) return false;
+          if (b.targetUnit.id === lineUnit.id) return true;
+          return convertBetweenUnits(1, lineUnit, b.targetUnit) !== null;
+        });
+        if (matchedBucket) {
+          matchedBucket.lines.push(line);
         } else {
-          const converted = convertBetweenUnits(line.quantity, lineUnit, targetUnit);
-          if (converted !== null) {
-            requiredTotal += converted;
-          }
+          buckets.push({
+            targetUnit: lineUnit ?? targetUnit,
+            lines: [line],
+          });
+        }
+      }
+      if (buckets.length > 0 && targetUnit) {
+        const primaryIdx = buckets.findIndex(
+          (b) =>
+            b.targetUnit &&
+            (b.targetUnit.id === targetUnit.id ||
+              convertBetweenUnits(1, b.targetUnit, targetUnit) !== null),
+        );
+        if (primaryIdx >= 0) {
+          buckets[primaryIdx].targetUnit = targetUnit;
         }
       }
 
-      let onHandTotal = 0;
-      for (const stock of stockByIngredient.get(ing.ingredientId) ?? []) {
-        const stockUnit = unitMap.get(stock.unit_id);
-        if (
-          !targetUnit || (stockUnit && stockUnit.id === targetUnit.id) ||
-          stock.unit_id === targetUnit.id
-        ) {
-          onHandTotal += stock.quantity;
-        } else {
-          const converted = convertBetweenUnits(stock.quantity, stockUnit, targetUnit);
-          if (converted !== null) {
-            onHandTotal += converted;
-          }
-        }
-      }
-
-      let alreadyOnListTotal = 0;
-      const matchingListRows = [
-        ...(listByIngredientId.get(ing.ingredientId) ?? []),
-        ...(unlinkedListByName.get(ing.ingredientName.trim().toLowerCase()) ?? []),
-      ];
-      for (const row of matchingListRows) {
-        const listUnit = resolveUnitByText(row.unit, unitByText);
-        if (listUnit) {
-          if (!targetUnit || listUnit.id === targetUnit.id) {
-            alreadyOnListTotal += row.quantity;
+      for (const bucket of buckets) {
+        const bucketUnit = bucket.targetUnit;
+        let requiredTotal = 0;
+        for (const line of bucket.lines) {
+          const lineUnit = line.unitId !== null ? unitMap.get(line.unitId) : defaultUnit;
+          if (!bucketUnit || !lineUnit || lineUnit.id === bucketUnit.id) {
+            requiredTotal += line.quantity;
           } else {
-            const converted = convertBetweenUnits(row.quantity, listUnit, targetUnit);
+            const converted = convertBetweenUnits(line.quantity, lineUnit, bucketUnit);
             if (converted !== null) {
-              alreadyOnListTotal += converted;
-            } else if (
-              row.ingredient_id === ing.ingredientId &&
-              row.unit.trim().toLowerCase() === 'pcs'
-            ) {
-              // Linked shopping_list_items default to 'pcs' in SQLite when unit text isn't set
-              alreadyOnListTotal += row.quantity;
+              requiredTotal += converted;
             }
           }
-        } else if (
-          !targetUnit ||
-          row.unit.trim() === '' ||
-          row.ingredient_id === ing.ingredientId
-        ) {
-          alreadyOnListTotal += row.quantity;
         }
-      }
 
-      const requiredQuantity = roundQuantity(requiredTotal);
-      const onHandQuantity = roundQuantity(onHandTotal);
-      const alreadyOnListQuantity = roundQuantity(alreadyOnListTotal);
-      const missingQuantity = roundQuantity(
-        Math.max(0, requiredQuantity - onHandQuantity - alreadyOnListQuantity),
-      );
-
-      if (missingQuantity <= MISSING_THRESHOLD) {
-        continue;
-      }
-
-      let suggestedStoreId: string | null = null;
-      if (ing.preferredStoreId && activeStoreIds.has(ing.preferredStoreId)) {
-        suggestedStoreId = ing.preferredStoreId;
-      } else if (storeLookupStmt) {
-        const storeRow = storeLookupStmt.get(kitchenId, ing.ingredientId) as
-          | { store_id: string }
-          | undefined;
-        if (storeRow?.store_id) {
-          suggestedStoreId = storeRow.store_id;
+        let onHandTotal = 0;
+        for (const stock of stockByIngredient.get(ing.ingredientId) ?? []) {
+          const stockUnit = unitMap.get(stock.unit_id);
+          if (
+            !bucketUnit || (stockUnit && stockUnit.id === bucketUnit.id) ||
+            stock.unit_id === bucketUnit.id
+          ) {
+            onHandTotal += stock.quantity;
+          } else {
+            const converted = convertBetweenUnits(stock.quantity, stockUnit, bucketUnit);
+            if (converted !== null) {
+              onHandTotal += converted;
+            }
+          }
         }
-      }
 
-      diffItems.push({
-        ingredientId: ing.ingredientId,
-        ingredientName: ing.ingredientName,
-        ingredientGroupId: ing.ingredientGroupId,
-        ingredientGroupName: ing.ingredientGroupName,
-        unitId: targetUnit?.id ?? null,
-        unitName: targetUnit?.name ?? '',
-        unitShortName: targetUnit?.shortName,
-        requiredQuantity,
-        onHandQuantity,
-        alreadyOnListQuantity,
-        missingQuantity,
-        suggestedStoreId,
-      });
+        let alreadyOnListTotal = 0;
+        const matchingListRows = [
+          ...(listByIngredientId.get(ing.ingredientId) ?? []),
+          ...(unlinkedListByName.get(ing.ingredientName.trim().toLowerCase()) ?? []),
+        ];
+        for (const row of matchingListRows) {
+          const listUnit = resolveUnitByText(row.unit, unitByText);
+          if (listUnit) {
+            if (!bucketUnit || listUnit.id === bucketUnit.id) {
+              alreadyOnListTotal += row.quantity;
+            } else {
+              const converted = convertBetweenUnits(row.quantity, listUnit, bucketUnit);
+              if (converted !== null) {
+                alreadyOnListTotal += converted;
+              }
+            }
+          } else if (
+            !bucketUnit ||
+            row.unit.trim() === ''
+          ) {
+            alreadyOnListTotal += row.quantity;
+          }
+        }
+
+        const requiredQuantity = roundQuantity(requiredTotal);
+        const onHandQuantity = roundQuantity(onHandTotal);
+        const alreadyOnListQuantity = roundQuantity(alreadyOnListTotal);
+        const missingQuantity = roundQuantity(
+          Math.max(0, requiredQuantity - onHandQuantity - alreadyOnListQuantity),
+        );
+
+        if (missingQuantity <= MISSING_THRESHOLD) {
+          continue;
+        }
+
+        let suggestedStoreId: string | null = null;
+        if (ing.preferredStoreId && activeStoreIds.has(ing.preferredStoreId)) {
+          suggestedStoreId = ing.preferredStoreId;
+        } else if (storeLookupStmt) {
+          const storeRow = storeLookupStmt.get(kitchenId, ing.ingredientId) as
+            | { store_id: string }
+            | undefined;
+          if (storeRow?.store_id) {
+            suggestedStoreId = storeRow.store_id;
+          }
+        }
+
+        diffItems.push({
+          ingredientId: ing.ingredientId,
+          ingredientName: ing.ingredientName,
+          ingredientGroupId: ing.ingredientGroupId,
+          ingredientGroupName: ing.ingredientGroupName,
+          unitId: bucketUnit?.id ?? null,
+          unitName: bucketUnit?.name ?? '',
+          unitShortName: bucketUnit?.shortName,
+          requiredQuantity,
+          onHandQuantity,
+          alreadyOnListQuantity,
+          missingQuantity,
+          suggestedStoreId,
+        });
+      }
     }
 
     diffItems.sort((a, b) => a.ingredientName.localeCompare(b.ingredientName));
@@ -593,9 +631,10 @@ export class MealPlanSyncService {
           `).get(kitchenId, resolvedName) as ShoppingListLookupRow | undefined;
         }
 
-        if (existing && (existing.checked ?? 0) === 0) {
+        let canMerge = Boolean(existing && (existing.checked ?? 0) === 0);
+        let addQuantity = item.quantity;
+        if (canMerge && existing) {
           const existingUnitObj = resolveUnitByText(existing.unit, unitByText);
-          let addQuantity = item.quantity;
           if (
             existingUnitObj &&
             incomingUnitObj &&
@@ -604,8 +643,14 @@ export class MealPlanSyncService {
             const converted = convertBetweenUnits(item.quantity, incomingUnitObj, existingUnitObj);
             if (converted !== null) {
               addQuantity = converted;
+            } else {
+              // Incompatible units (e.g. pcs vs g): insert as a separate shopping list item
+              canMerge = false;
             }
           }
+        }
+
+        if (canMerge && existing) {
           const nextQuantity = roundQuantity(existing.quantity + addQuantity);
 
           const updates: string[] = ['quantity = ?'];
@@ -697,7 +742,13 @@ export class MealPlanSyncService {
 
         if (hasIngredientId) {
           cols.push('ingredient_id');
-          vals.push(ingredientId);
+          // Avoid UNIQUE(kitchen_id, ingredient_id) violation when inserting a separate row
+          // for an ingredient that is already on the list in an incompatible unit.
+          const insertIngredientId =
+            strictUniqueIngredientIndex && existing && (existing.checked ?? 0) === 0 && !canMerge
+              ? null
+              : ingredientId;
+          vals.push(insertIngredientId);
         }
         if (hasCategory) {
           cols.push('category');

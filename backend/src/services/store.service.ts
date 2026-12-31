@@ -14,7 +14,7 @@ export class StoreService {
 
   create(data: CreateStoreDTO, kitchenId: string): Promise<StoreDTO> {
     const name = data.name.trim().replace(/\s+/g, ' ');
-    if (!name) throw new Error('Store name is required');
+    if (!name) throw new AppError(400, 'Store name is required');
     const id = crypto.randomUUID();
     getDB().prepare(
       'INSERT INTO stores (id, name, name_normalized, kitchen_id) VALUES (?, ?, ?, ?)',
@@ -33,6 +33,7 @@ export class StoreService {
     ).get(id, kitchenId) as { id: string; name: string; archived: number } | undefined;
     if (!existing) return Promise.resolve(null);
     const name = data.name === undefined ? existing.name : data.name.trim().replace(/\s+/g, ' ');
+    if (!name) throw new AppError(400, 'Store name is required');
     const archived = data.archived === undefined ? existing.archived : data.archived ? 1 : 0;
     getDB().prepare(
       "UPDATE stores SET name = ?, name_normalized = ?, archived = ?, updated_at = datetime('now') WHERE id = ? AND kitchen_id = ?",

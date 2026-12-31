@@ -4,7 +4,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { ApiResponse } from '@models/http.model';
 import { AddShoppingItemDTO, ShoppingItem } from '@models/shopping-list.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
-import { firstValueFrom, Observable } from 'rxjs';
+import { firstValueFrom, Observable, tap } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
 import { ShoppingListOfflineService } from './shopping-list-offline.service';
 import { ToastService } from './toast.service';
@@ -22,34 +22,65 @@ export class ShoppingListService {
   private readonly apiUrl = '/api/v1/shopping-list';
 
   private readonly itemsSignal = signal<ShoppingItem[]>([]);
+  private readonly inFlightToggles = new Map<string, boolean>();
   readonly items = this.itemsSignal.asReadonly();
   readonly isLoading = signal(false);
   readonly hasLoaded = signal(false);
 
   constructor() {
     this.offlineService.registerReplayHandler(
-      async (mutation) => {
+      async (mutation, kitchenId) => {
+        const headers = kitchenId ? { 'X-Kitchen-Id': kitchenId } : undefined;
         if (mutation.type === 'toggle_checked') {
           const updated = await firstValueFrom(
-            this.updateItem(mutation.itemId, { checked: mutation.checked }),
+            this.http
+              .put<
+                ApiResponse<ShoppingItem>
+              >(`${this.apiUrl}/${mutation.itemId}`, { checked: mutation.checked }, { headers })
+              .pipe(mapResponseData<ShoppingItem>()),
           );
-          this.itemsSignal.update((curr) =>
-            curr.map((item) => (item.id === mutation.itemId ? updated : item)),
-          );
+          if (this.authService.activeKitchen()?.id === kitchenId) {
+            this.itemsSignal.update((curr) =>
+              curr.map((item) => (item.id === mutation.itemId ? updated : item)),
+            );
+          }
           return;
         }
 
         if (mutation.type === 'quick_add') {
-          const created = await firstValueFrom(this.createItem(mutation.payload));
-          this.itemsSignal.update((curr) => {
-            if (mutation.tempId && curr.some((item) => item.id === mutation.tempId)) {
-              return curr.map((item) => (item.id === mutation.tempId ? created : item));
-            }
-            if (curr.some((item) => item.id === created.id)) {
-              return curr.map((item) => (item.id === created.id ? created : item));
-            }
-            return [created, ...curr];
-          });
+          const payload = {
+            name: mutation.payload.name,
+            ingredientId: mutation.payload.ingredientId,
+            category: mutation.payload.category || 'General',
+            quantity: mutation.payload.quantity || 1,
+            unit: mutation.payload.unit || 'pcs',
+            checked: false,
+            estimatedPrice: mutation.payload.estimatedPrice || 0,
+            storeName: mutation.payload.storeName || '',
+            storeId: mutation.payload.storeId,
+            source: mutation.payload.source || 'manual',
+            recipeName: mutation.payload.recipeName,
+            duplicateMode: mutation.payload.duplicateMode,
+          };
+          const created = await firstValueFrom(
+            this.http
+              .post<ApiResponse<ShoppingItem>>(this.apiUrl, payload, { headers })
+              .pipe(mapResponseData<ShoppingItem>()),
+          );
+          if (mutation.tempId) {
+            this.offlineService.remapTempItemId(kitchenId, mutation.tempId, created.id);
+          }
+          if (this.authService.activeKitchen()?.id === kitchenId) {
+            this.itemsSignal.update((curr) => {
+              if (mutation.tempId && curr.some((item) => item.id === mutation.tempId)) {
+                return curr.map((item) => (item.id === mutation.tempId ? created : item));
+              }
+              if (curr.some((item) => item.id === created.id)) {
+                return curr.map((item) => (item.id === created.id ? created : item));
+              }
+              return [created, ...curr];
+            });
+          }
         }
       },
       () => this.refreshItemsSilently(),
@@ -59,6 +90,10 @@ export class ShoppingListService {
       const activeKitchen = this.authService.activeKitchen();
       if (activeKitchen) {
         this.loadItemsFromBackend();
+      } else {
+        this.itemsSignal.set([]);
+        this.hasLoaded.set(false);
+        this.isLoading.set(false);
       }
     });
   }
@@ -133,9 +168,9 @@ export class ShoppingListService {
         if (
           response.status === 401 &&
           !disposed &&
-          typeof this.authService.refreshSession === 'function'
+          typeof this.authService.refreshSessionShared === 'function'
         ) {
-          await firstValueFrom(this.authService.refreshSession());
+          await firstValueFrom(this.authService.refreshSessionShared());
           if (disposed) return;
           response = await this.performStreamFetch(abortController.signal);
         }
@@ -202,8 +237,8 @@ export class ShoppingListService {
     }
 
     this.createItem(dto).subscribe({
-      next: (newItem) => {
-        this.itemsSignal.update((curr) => [newItem, ...curr]);
+      next: () => {
+        // createItem() updates itemsSignal via tap()
         this.toastService.showSuccess(
           this.transloco.translate('shoppingList.toast.added', { name: dto.name }),
           this.transloco.translate('shoppingList.toast.title'),
@@ -235,9 +270,17 @@ export class ShoppingListService {
       recipeName: dto.recipeName,
       duplicateMode: dto.duplicateMode,
     };
-    return this.http
-      .post<ApiResponse<ShoppingItem>>(this.apiUrl, payload)
-      .pipe(mapResponseData<ShoppingItem>());
+    return this.http.post<ApiResponse<ShoppingItem>>(this.apiUrl, payload).pipe(
+      mapResponseData<ShoppingItem>(),
+      tap((created) => {
+        this.itemsSignal.update((curr) => {
+          if (curr.some((item) => item.id === created.id)) {
+            return curr.map((item) => (item.id === created.id ? created : item));
+          }
+          return [created, ...curr];
+        });
+      }),
+    );
   }
 
   addMultipleItems(items: AddShoppingItemDTO[]): void {
@@ -279,6 +322,9 @@ export class ShoppingListService {
       },
       error: (err) => {
         console.error('Failed to update item price:', err);
+        this.toastService.showError(
+          this.transloco.translate('shoppingList.toast.updateFailed') || 'Failed to update item.',
+        );
       },
     });
   }
@@ -291,14 +337,20 @@ export class ShoppingListService {
       },
       error: (err) => {
         console.error('Failed to update item quantity:', err);
+        this.toastService.showError(
+          this.transloco.translate('shoppingList.toast.updateFailed') || 'Failed to update item.',
+        );
       },
     });
   }
 
   updateItem(id: string, patch: Partial<ShoppingItem>): Observable<ShoppingItem> {
-    return this.http
-      .put<ApiResponse<ShoppingItem>>(`${this.apiUrl}/${id}`, patch)
-      .pipe(mapResponseData<ShoppingItem>());
+    return this.http.put<ApiResponse<ShoppingItem>>(`${this.apiUrl}/${id}`, patch).pipe(
+      mapResponseData<ShoppingItem>(),
+      tap((updated) => {
+        this.itemsSignal.update((curr) => curr.map((item) => (item.id === id ? updated : item)));
+      }),
+    );
   }
 
   markBought(ids: string[]): Observable<{ count: number }> {
@@ -327,14 +379,17 @@ export class ShoppingListService {
       return;
     }
 
+    this.inFlightToggles.set(id, nextChecked);
     this.http
       .put<ApiResponse<ShoppingItem>>(`${this.apiUrl}/${id}`, { checked: nextChecked })
       .pipe(mapResponseData<ShoppingItem>())
       .subscribe({
         next: (updated) => {
+          this.inFlightToggles.delete(id);
           this.itemsSignal.update((curr) => curr.map((i) => (i.id === id ? updated : i)));
         },
         error: (err) => {
+          this.inFlightToggles.delete(id);
           if (this.isNetworkError(err)) {
             this.offlineService.enqueueToggleChecked(id, nextChecked);
             return;
@@ -343,6 +398,9 @@ export class ShoppingListService {
             curr.map((i) => (i.id === id ? { ...i, checked: item.checked } : i)),
           );
           console.error('Failed to toggle item checked state:', err);
+          this.toastService.showError(
+            this.transloco.translate('shoppingList.toast.updateFailed') || 'Failed to update item.',
+          );
         },
       });
   }
@@ -363,8 +421,26 @@ export class ShoppingListService {
         },
         error: (err) => {
           console.error('Failed to remove shopping list item:', err);
+          this.toastService.showError(
+            this.transloco.translate('shoppingList.toast.deleteFailed') || 'Failed to remove item.',
+          );
         },
       });
+  }
+
+  removeItem$(id: string): Observable<unknown> {
+    const item = this.itemsSignal().find((i) => i.id === id);
+    return this.http.delete<ApiResponse<unknown>>(`${this.apiUrl}/${id}`).pipe(
+      mapResponseData<unknown>(),
+      tap(() => {
+        this.itemsSignal.update((curr) => curr.filter((i) => i.id !== id));
+        if (item) {
+          this.toastService.showInfo(
+            this.transloco.translate('shoppingList.toast.removed', { name: item.name }),
+          );
+        }
+      }),
+    );
   }
 
   clearChecked(): void {
@@ -383,6 +459,10 @@ export class ShoppingListService {
         },
         error: (err) => {
           console.error('Failed to clear checked shopping list items:', err);
+          this.toastService.showError(
+            this.transloco.translate('shoppingList.toast.deleteFailed') ||
+              'Failed to clear checked items.',
+          );
         },
       });
   }
@@ -400,6 +480,10 @@ export class ShoppingListService {
       },
       error: (err) => {
         console.error('Failed to clear selected cart items:', err);
+        this.toastService.showError(
+          this.transloco.translate('shoppingList.toast.deleteFailed') ||
+            'Failed to clear selected items.',
+        );
       },
     });
   }
@@ -428,6 +512,10 @@ export class ShoppingListService {
         },
         error: (err) => {
           console.error('Failed to restock checked items:', err);
+          this.toastService.showError(
+            this.transloco.translate('shoppingList.toast.restockFailed') ||
+              'Failed to restock checked items.',
+          );
         },
       });
   }
@@ -453,10 +541,16 @@ export class ShoppingListService {
   }
 
   private applyPendingMutations(items: ShoppingItem[]): ShoppingItem[] {
-    const queue = this.offlineService.getQueue();
-    if (queue.length === 0) return items;
-
     let merged = [...items];
+    if (this.inFlightToggles.size > 0) {
+      merged = merged.map((item) =>
+        this.inFlightToggles.has(item.id)
+          ? { ...item, checked: this.inFlightToggles.get(item.id)! }
+          : item,
+      );
+    }
+    const queue = this.offlineService.getQueue();
+    if (queue.length === 0) return merged;
     for (const mutation of queue) {
       if (mutation.type === 'toggle_checked') {
         merged = merged.map((item) =>

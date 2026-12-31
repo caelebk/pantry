@@ -1,29 +1,39 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
-import { IngredientGroup } from '@models/ingredient-group.model';
 import { Ingredient } from '@models/ingredient.model';
+import { IngredientItem } from '@models/items.model';
 import { ShoppingItem } from '@models/shopping-list.model';
 import { Store } from '@models/store.model';
-import { Unit } from '@models/unit.model';
-import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
-import { UnitService } from '@services/inventory/unit.service';
+import { ItemService } from '@services/inventory/item.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { StoreService } from '@services/store.service';
+import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
   BadgeComponent,
   CardComponent,
+  ConfirmDialogService,
   FormFieldComponent,
   SpinnerComponent,
 } from '@ui';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
-import { forkJoin, tap } from 'rxjs';
+import { catchError, forkJoin, of, tap } from 'rxjs';
+
+export interface CatalogOption {
+  key: string;
+  kind: 'ingredient' | 'ingredientItem';
+  name: string;
+  ingredientId?: string;
+  category: string;
+  unit: string;
+  meta: string;
+}
 
 @Component({
   selector: 'pantry-add-shopping-item-page',
@@ -50,44 +60,84 @@ export class AddShoppingItemPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   readonly shoppingListService = inject(ShoppingListService);
   private readonly ingredientService = inject(IngredientService);
-  private readonly ingredientGroupService = inject(IngredientGroupService);
-  private readonly unitService = inject(UnitService);
+  private readonly itemService = inject(ItemService);
   private readonly storeService = inject(StoreService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly toastService = inject(ToastService);
 
   readonly ingredients = signal<Ingredient[]>([]);
-  readonly groups = signal<IngredientGroup[]>([]);
-  readonly units = signal<Unit[]>([]);
+  readonly ingredientItems = signal<IngredientItem[]>([]);
   readonly stores = signal<Store[]>([]);
   readonly selectedIngredient = signal<Ingredient | null>(null);
+  readonly selectedCatalogOption = signal<CatalogOption | null>(null);
   readonly selectedStore = signal<Store | null>(null);
+
+  readonly catalogOptions = computed<CatalogOption[]>(() => {
+    const ingredients = this.ingredients();
+    const ingredientById = new Map(ingredients.map((ing) => [ing.id, ing]));
+
+    const ingredientOptions: CatalogOption[] = ingredients.map((ing) => {
+      const category =
+        ing.ingredientGroup?.ingredientCategoryName || ing.ingredientGroup?.name || 'General';
+      const unit = ing.defaultUnit?.shortName || ing.defaultUnit?.name || 'pcs';
+      return {
+        key: `ingredient:${ing.id}`,
+        kind: 'ingredient',
+        name: ing.name,
+        ingredientId: ing.id,
+        category,
+        unit,
+        meta: `${category} · ${unit}`,
+      };
+    });
+
+    const itemOptions: CatalogOption[] = this.ingredientItems().map((item) => {
+      const linked = item.ingredientId ? ingredientById.get(item.ingredientId) : undefined;
+      const category =
+        linked?.ingredientGroup?.ingredientCategoryName ||
+        linked?.ingredientGroup?.name ||
+        'General';
+      const unit = item.unit?.shortName || item.unit?.name || 'pcs';
+      const locationName = item.location?.name?.trim();
+      const meta = locationName ? `${locationName} · ${unit}` : `${category} · ${unit}`;
+      return {
+        key: `item:${item.id}`,
+        kind: 'ingredientItem',
+        name: item.name,
+        ingredientId: item.ingredientId,
+        category,
+        unit,
+        meta,
+      };
+    });
+
+    return [...ingredientOptions, ...itemOptions].sort((a, b) => a.name.localeCompare(b.name));
+  });
   readonly editingId = signal<string | null>(null);
   readonly name = signal('');
   readonly quantity = signal<number | null>(1);
   readonly estimatedPrice = signal<number | null>(null);
   readonly storeName = signal('');
   readonly storeId = signal<string | undefined>(undefined);
-  readonly isCreatingIngredient = signal(false);
-  readonly newIngredientName = signal('');
-  readonly newIngredientGroupId = signal<number | null>(null);
-  readonly newIngredientUnitId = signal<number | null>(null);
-  readonly isCreatingStore = signal(false);
-  readonly newStoreName = signal('');
-  readonly isSavingStore = signal(false);
   readonly error = signal<string | null>(null);
   readonly isSaving = signal(false);
+  readonly isDeleting = signal(false);
   readonly duplicateItem = signal<ShoppingItem | null>(null);
 
   ngOnInit(): void {
     const ingredients$ = this.ingredientService
       .getIngredients()
       .pipe(tap((items) => this.ingredients.set(items)));
+    const ingredientItems$ =
+      typeof this.itemService?.getIngredientItems === 'function'
+        ? this.itemService.getIngredientItems().pipe(
+            catchError(() => of([] as IngredientItem[])),
+            tap((items) => this.ingredientItems.set(items)),
+          )
+        : of([] as IngredientItem[]);
     const stores$ = this.storeService
       .getStores()
       .pipe(tap((stores) => this.stores.set(stores.filter((store) => !store.archived))));
-    this.ingredientGroupService
-      .getIngredientGroups()
-      .subscribe((groups) => this.groups.set(groups));
-    this.unitService.getUnits().subscribe((units) => this.units.set(units));
 
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
@@ -96,6 +146,7 @@ export class AddShoppingItemPageComponent implements OnInit {
       forkJoin({
         item: this.shoppingListService.getItem(id),
         ingredients: ingredients$,
+        ingredientItems: ingredientItems$,
         stores: stores$,
       }).subscribe({
         next: ({ item }) => this.populate(item),
@@ -103,13 +154,46 @@ export class AddShoppingItemPageComponent implements OnInit {
       });
     } else {
       ingredients$.subscribe();
+      ingredientItems$.subscribe();
       stores$.subscribe();
     }
   }
 
+  selectCatalogOption(option: CatalogOption | null): void {
+    this.selectedCatalogOption.set(option);
+    if (!option) {
+      this.selectedIngredient.set(null);
+      return;
+    }
+    this.name.set(option.name);
+    const linked = option.ingredientId
+      ? (this.ingredients().find((candidate) => candidate.id === option.ingredientId) ?? null)
+      : null;
+    this.selectedIngredient.set(linked);
+  }
+
   selectIngredient(ingredient: Ingredient | null): void {
     this.selectedIngredient.set(ingredient);
-    if (ingredient) this.name.set(ingredient.name);
+    if (ingredient) {
+      this.name.set(ingredient.name);
+      const match = this.catalogOptions().find((opt) => opt.key === `ingredient:${ingredient.id}`);
+      this.selectedCatalogOption.set(
+        match ?? {
+          key: `ingredient:${ingredient.id}`,
+          kind: 'ingredient',
+          name: ingredient.name,
+          ingredientId: ingredient.id,
+          category:
+            ingredient.ingredientGroup?.ingredientCategoryName ||
+            ingredient.ingredientGroup?.name ||
+            'General',
+          unit: ingredient.defaultUnit?.shortName || ingredient.defaultUnit?.name || 'pcs',
+          meta: '',
+        },
+      );
+    } else {
+      this.selectedCatalogOption.set(null);
+    }
   }
 
   populate(item: ShoppingItem): void {
@@ -118,67 +202,23 @@ export class AddShoppingItemPageComponent implements OnInit {
     this.estimatedPrice.set(item.estimatedPrice ?? null);
     this.storeName.set(item.storeName || '');
     this.storeId.set(item.storeId);
+    const options = this.catalogOptions();
+    const matchedOption =
+      options.find(
+        (opt) =>
+          opt.name.trim().toLocaleLowerCase() === item.name.trim().toLocaleLowerCase() &&
+          (!item.ingredientId || opt.ingredientId === item.ingredientId),
+      ) ??
+      (item.ingredientId
+        ? options.find((opt) => opt.key === `ingredient:${item.ingredientId}`)
+        : undefined);
+    if (matchedOption) {
+      this.selectedCatalogOption.set(matchedOption);
+    }
     const ingredient = this.ingredients().find((candidate) => candidate.id === item.ingredientId);
     if (ingredient) this.selectedIngredient.set(ingredient);
     const store = this.stores().find((s) => s.id === item.storeId || s.name === item.storeName);
     if (store) this.selectedStore.set(store);
-  }
-
-  toggleIngredientCreation(): void {
-    this.isCreatingIngredient.update((value) => !value);
-    this.newIngredientName.set(this.name());
-  }
-
-  createIngredient(): void {
-    const name = this.newIngredientName().trim();
-    const groupId = this.newIngredientGroupId();
-    const unitId = this.newIngredientUnitId();
-    if (!name || !groupId || !unitId) {
-      this.error.set(this.transloco.translate('shoppingList.form.errors.ingredientRequired'));
-      return;
-    }
-    this.ingredientService
-      .createIngredient({ name, ingredientGroupId: groupId, defaultUnitId: unitId })
-      .subscribe({
-        next: (created) => {
-          this.ingredientService.getIngredients().subscribe((items) => {
-            this.ingredients.set(items);
-            this.selectIngredient(items.find((item) => item.id === created.id) || null);
-            this.isCreatingIngredient.set(false);
-          });
-        },
-        error: () =>
-          this.error.set(this.transloco.translate('shoppingList.form.errors.createIngredient')),
-      });
-  }
-
-  toggleStoreCreation(): void {
-    this.isCreatingStore.update((v) => !v);
-    this.newStoreName.set('');
-  }
-
-  createStore(): void {
-    const name = this.newStoreName().trim();
-    if (!name) return;
-
-    this.isSavingStore.set(true);
-    this.storeService.createStore(name).subscribe({
-      next: (created) => {
-        this.isSavingStore.set(false);
-        this.storeService.getStores().subscribe((stores) => {
-          const activeStores = stores.filter((s) => !s.archived);
-          this.stores.set(activeStores);
-          const found = activeStores.find((s) => s.id === created.id) || created;
-          this.onStoreSelect(found);
-          this.isCreatingStore.set(false);
-          this.newStoreName.set('');
-        });
-      },
-      error: () => {
-        this.isSavingStore.set(false);
-        this.error.set(this.transloco.translate('shoppingList.form.errors.createStore'));
-      },
-    });
   }
 
   onStoreSelect(store: Store | null): void {
@@ -188,8 +228,9 @@ export class AddShoppingItemPageComponent implements OnInit {
   }
 
   saveItem(): void {
+    const selected = this.selectedCatalogOption();
     const ingredient = this.selectedIngredient();
-    if (!ingredient) {
+    if (!selected && !ingredient) {
       this.error.set(this.transloco.translate('shoppingList.form.errors.selectIngredient'));
       return;
     }
@@ -204,14 +245,15 @@ export class AddShoppingItemPageComponent implements OnInit {
 
     const store = this.selectedStore();
     const dto = {
-      ingredientId: ingredient.id,
-      name: ingredient.name,
+      ingredientId: selected?.ingredientId ?? ingredient?.id,
+      name: selected?.name ?? ingredient!.name,
       category:
-        ingredient.ingredientGroup?.ingredientCategoryName ||
-        ingredient.ingredientGroup?.name ||
+        selected?.category ??
+        ingredient?.ingredientGroup?.ingredientCategoryName ??
+        ingredient?.ingredientGroup?.name ??
         'General',
       quantity,
-      unit: ingredient.defaultUnit?.shortName || 'pcs',
+      unit: selected?.unit ?? ingredient?.defaultUnit?.shortName ?? 'pcs',
       estimatedPrice: this.estimatedPrice() ?? 0,
       storeName: store?.name || '',
       storeId: store?.id,
@@ -229,9 +271,12 @@ export class AddShoppingItemPageComponent implements OnInit {
       error: (err) => {
         this.isSaving.set(false);
         if (err?.status === 409) {
-          const existing = this.shoppingListService
-            .getItems()
-            .find((item) => item.ingredientId === ingredient.id);
+          const targetIngredientId = selected?.ingredientId ?? ingredient?.id;
+          const existing = targetIngredientId
+            ? this.shoppingListService
+                .getItems()
+                .find((item) => item.ingredientId === targetIngredientId)
+            : undefined;
           this.duplicateItem.set(existing || null);
           this.error.set(this.transloco.translate('shoppingList.form.errors.duplicate'));
         } else this.error.set(this.transloco.translate('shoppingList.form.errors.save'));
@@ -254,6 +299,36 @@ export class AddShoppingItemPageComponent implements OnInit {
         error: () =>
           this.error.set(this.transloco.translate('shoppingList.form.errors.updateExisting')),
       });
+  }
+
+  async deleteItem(): Promise<void> {
+    const id = this.editingId();
+    if (!id || this.isDeleting()) return;
+
+    const itemName = this.name().trim() || this.selectedIngredient()?.name || '';
+    const confirmed = await this.confirmDialog.confirm({
+      title: this.transloco.translate('shoppingList.form.deleteConfirmTitle'),
+      message: this.transloco.translate('shoppingList.form.deleteConfirmMessage', {
+        name: itemName,
+      }),
+      acceptLabel: this.transloco.translate('shoppingList.actions.delete'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    this.isDeleting.set(true);
+    this.shoppingListService.removeItem$(id).subscribe({
+      next: () => {
+        this.isDeleting.set(false);
+        this.router.navigate(['/shopping-list']);
+      },
+      error: () => {
+        this.isDeleting.set(false);
+        this.toastService.showError(
+          this.transloco.translate('shoppingList.toast.deleteFailed') || 'Failed to remove item.',
+        );
+      },
+    });
   }
 
   goBack(): void {

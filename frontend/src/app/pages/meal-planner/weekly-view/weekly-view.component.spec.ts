@@ -297,6 +297,8 @@ describe('WeeklyViewComponent', () => {
     const addButton = el.querySelector('tbody td button.meal-calendar__add');
     expect(addButton).not.toBeNull();
     expect(addButton?.classList.contains('cursor-pointer')).toBe(true);
+    expect(addButton?.classList.contains('opacity-45')).toBe(true);
+    expect(addButton?.classList.contains('opacity-0')).toBe(false);
     expect(addButton?.classList.contains('group-hover:opacity-100')).toBe(false);
 
     const scss = readFileSync(

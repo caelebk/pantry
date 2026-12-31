@@ -15,6 +15,8 @@ import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { PhotoSelectionChange } from '@models/media.model';
 import { MediaService } from '../../../services/media.service';
 import { AlertComponent } from '../alert/alert.component';
+import { ConfirmDialogService } from '../confirm-dialog/confirm-dialog.service';
+import { ImageLightboxComponent } from '../image-lightbox/image-lightbox.component';
 import { SpinnerComponent } from '../spinner/spinner.component';
 import { AuthImageComponent } from './auth-image.component';
 
@@ -24,7 +26,14 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 @Component({
   selector: 'pantry-photo-picker',
   standalone: true,
-  imports: [CommonModule, TranslocoModule, AlertComponent, SpinnerComponent, AuthImageComponent],
+  imports: [
+    CommonModule,
+    TranslocoModule,
+    AlertComponent,
+    SpinnerComponent,
+    AuthImageComponent,
+    ImageLightboxComponent,
+  ],
   templateUrl: './photo-picker.component.html',
   styleUrl: './photo-picker.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -32,6 +41,7 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export class PhotoPickerComponent {
   private readonly mediaService = inject(MediaService);
   private readonly transloco = inject(TranslocoService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
 
   readonly photoId = model<string | null>(null);
   readonly photoUrl = model<string | null>(null);
@@ -47,6 +57,7 @@ export class PhotoPickerComponent {
   readonly uploading = signal<boolean>(false);
   readonly removing = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly lightboxVisible = signal<boolean>(false);
 
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
   private readonly cameraInput = viewChild<ElementRef<HTMLInputElement>>('cameraInput');
@@ -119,8 +130,22 @@ export class PhotoPickerComponent {
     });
   }
 
-  removePhoto(): void {
+  openLightbox(event: Event): void {
+    event.stopPropagation();
+    if (!this.effectivePreviewUrl() || this.uploading()) return;
+    this.lightboxVisible.set(true);
+  }
+
+  async removePhoto(): Promise<void> {
     if (this.disabled() || this.isBusy()) return;
+    const confirmed = await this.confirmDialog.confirm({
+      title: this.transloco.translate('photoPicker.removeConfirmTitle'),
+      message: this.transloco.translate('photoPicker.removeConfirmMessage'),
+      acceptLabel: this.transloco.translate('photoPicker.removePhoto'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+
     const currentId = this.photoId();
     this.errorMessage.set(null);
 

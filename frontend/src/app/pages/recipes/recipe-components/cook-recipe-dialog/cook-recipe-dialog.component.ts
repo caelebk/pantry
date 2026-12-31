@@ -31,6 +31,7 @@ import { RecipeService } from '@services/recipe.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { ToastService } from '@services/toast.service';
 import { AlertComponent, BadgeComponent, FormFieldComponent, SpinnerComponent } from '@ui';
+import { parseItemDate } from '@utility/itemUtility/ItemMapper';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
@@ -314,15 +315,17 @@ export class CookRecipeDialogComponent {
 
   isExpiringSoon(expirationDate: string | null): boolean {
     if (!expirationDate) return false;
-    const expiry = new Date(expirationDate);
+    const expiry = parseItemDate(expirationDate);
     if (Number.isNaN(expiry.getTime())) return false;
-    const diffDays = (expiry.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = (expiry.getTime() - today.getTime()) / (24 * 60 * 60 * 1000);
     return diffDays <= EXPIRING_SOON_DAYS;
   }
 
   formatExpiryDate(expirationDate: string | null): string {
     if (!expirationDate) return '';
-    const date = new Date(expirationDate);
+    const date = parseItemDate(expirationDate);
     if (Number.isNaN(date.getTime())) return expirationDate;
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }

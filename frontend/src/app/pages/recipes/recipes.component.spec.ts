@@ -214,10 +214,15 @@ describe('RecipesComponent', () => {
     expect(chip).toBeDefined();
     expect(chip?.getAttribute('aria-pressed')).toBe('false');
 
+    expect(component.sortOptions.some((o) => (o.value as string) === 'use_it_up')).toBe(false);
+    expect(component.useItUp).toBe(false);
+    expect(component.sortBy).toBe('availability');
+
     chip!.click();
     fixture.detectChanges();
 
-    expect(component.sortBy).toBe('use_it_up');
+    expect(component.useItUp).toBe(true);
+    expect(component.sortBy).toBe('availability');
     expect(chip?.getAttribute('aria-pressed')).toBe('true');
     expect(component.filteredRecipes.map((r) => r.name)).toEqual([
       'Zucchini Rescue Stir Fry',
@@ -233,6 +238,7 @@ describe('RecipesComponent', () => {
     expect(component.hasActiveFilters).toBe(true);
     chip!.click();
     fixture.detectChanges();
+    expect(component.useItUp).toBe(false);
     expect(component.sortBy).toBe('availability');
     expect(chip?.getAttribute('aria-pressed')).toBe('false');
   });
@@ -280,7 +286,7 @@ describe('RecipesComponent', () => {
     );
 
     component.loadData();
-    component.sortBy = 'use_it_up';
+    component.useItUp = true;
     fixture.detectChanges();
 
     const badges = (fixture.nativeElement as HTMLElement).querySelectorAll(

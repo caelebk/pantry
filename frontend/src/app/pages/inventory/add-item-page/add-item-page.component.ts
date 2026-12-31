@@ -1,12 +1,23 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import { AiVisionCapabilityDTO } from '@models/ai.model';
 import { BarcodeLookupResponseDTO } from '@models/barcode.model';
 import { IngredientGroup } from '@models/ingredient-group.model';
 import { Ingredient } from '@models/ingredient.model';
+import { ItemPhotoIngredientMatchDTO } from '@models/item-photo-suggestion.model';
 import { Location } from '@models/location.model';
 import { Unit } from '@models/unit.model';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
@@ -14,6 +25,8 @@ import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
 import { LocationService } from '@services/inventory/location.service';
 import { UnitService } from '@services/inventory/unit.service';
+import { ItemPhotoAssistService } from '@services/item-photo-assist.service';
+import { MediaService } from '@services/media.service';
 import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
@@ -23,9 +36,25 @@ import {
   SpinnerComponent,
 } from '@ui';
 import { ingredientDetailReturnTo } from '@utility/ingredient-detail-return';
+import {
+  applyPhotoSuggestion,
+  ItemFormSnapshot,
+  restorePhotoSnapshot,
+} from '@utility/itemUtility/applyPhotoSuggestion';
 import { createItemForm, ItemFormControls, toItem } from '@utility/itemUtility/ItemFormUtility';
-import { catchError, map, of, switchMap, take } from 'rxjs';
+import { catchError, map, of, Subscription, switchMap, take } from 'rxjs';
+import { AuthService } from '../../../core/services/auth.service';
 import { ItemEditorComponent } from '../inventory-components/item-editor/item-editor.component';
+
+type PhotoAssistState =
+  | 'idle'
+  | 'uploading'
+  | 'reading'
+  | 'filled'
+  | 'noMatch'
+  | 'partial'
+  | 'unsupported'
+  | 'error';
 
 import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
@@ -64,6 +93,12 @@ export class AddItemPageComponent implements OnInit {
   private readonly locationService = inject(LocationService);
   private readonly toastService = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
+  private readonly authService = inject(AuthService, { optional: true });
+  private readonly itemPhotoAssistService = inject(ItemPhotoAssistService);
+  private readonly mediaService = inject(MediaService);
+  private readonly photoAssistFileInput =
+    viewChild<ElementRef<HTMLInputElement>>('photoAssistFileInput');
+  private photoAssistSub?: Subscription;
   private previousIngredientName: string | null = null;
   public quickCreateError = signal<string | null>(null);
 
@@ -91,6 +126,28 @@ export class AddItemPageComponent implements OnInit {
   public barcodeMatchedIngredientName = signal<string | null>(null);
   public barcodeLookupError = signal<string | null>(null);
   public rememberBarcode = signal<boolean>(false);
+
+  // Photo-assist state
+  public visionCapability = signal<AiVisionCapabilityDTO | null>(null);
+  public photoAssistState = signal<PhotoAssistState>('idle');
+  public photoAssistBusy = computed(() => {
+    const state = this.photoAssistState();
+    return state === 'uploading' || state === 'reading';
+  });
+  public photoAssistAvailable = computed(() => {
+    if (this.authService?.activeKitchen()?.role === 'viewer') return false;
+    return this.visionCapability()?.available === true;
+  });
+  public photoAssistFilledCount = signal<number>(0);
+  public photoAssistFieldHints = signal<Partial<Record<keyof ItemFormControls, string>>>({});
+  public photoAssistSnapshot = signal<ItemFormSnapshot | null>(null);
+  public photoAssistNoMatchName = signal<string | null>(null);
+  public photoAssistSuggestedGroupId = signal<string | null>(null);
+  public photoAssistAlternatives = signal<ItemPhotoIngredientMatchDTO[]>([]);
+  public photoAssistErrorText = signal<string | null>(null);
+  public lastAnalyzedMediaId = signal<string | null>(null);
+  public lastProviderName = signal<string>('');
+  public usedPrintedExpiryFromPhoto = signal<boolean>(false);
 
   private get returnTo(): string | null {
     return ingredientDetailReturnTo(this.route.snapshot.queryParams?.['returnTo']);
@@ -150,13 +207,44 @@ export class AddItemPageComponent implements OnInit {
       .subscribe(() => this.applySuggestedExpiry());
 
     this.loadIngredients();
+    this.loadPhotoAssistCapabilities();
+    this.destroyRef.onDestroy(() => {
+      this.photoAssistSub?.unsubscribe();
+    });
+  }
+
+  private loadPhotoAssistCapabilities(): void {
+    if (this.authService?.activeKitchen()?.role === 'viewer') {
+      this.visionCapability.set(null);
+      return;
+    }
+    this.itemPhotoAssistService
+      .getCapabilities()
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (caps) => {
+          this.visionCapability.set(caps?.vision ?? null);
+          if (caps?.vision?.providerName) {
+            this.lastProviderName.set(caps.vision.providerName);
+          }
+        },
+        error: () => {
+          this.visionCapability.set(null);
+        },
+      });
   }
 
   private applySuggestedExpiry(): void {
     const ing = this.addItemForm.controls.ingredient.value;
     const loc = this.addItemForm.controls.location.value;
     const expCtrl = this.addItemForm.controls.expirationDate;
-    if (!ing || !loc || expCtrl.dirty || !this.ingredientService.getSuggestedExpiry) {
+    if (
+      !ing ||
+      !loc ||
+      expCtrl.dirty ||
+      this.usedPrintedExpiryFromPhoto() ||
+      !this.ingredientService.getSuggestedExpiry
+    ) {
       return;
     }
     const purchase = this.addItemForm.controls.purchaseDate.value;
@@ -341,6 +429,178 @@ export class AddItemPageComponent implements OnInit {
     }
 
     this.applySuggestedExpiry();
+  }
+
+  openPhotoAssistFilePicker(): void {
+    if (this.isSubmitting() || this.photoAssistBusy() || !this.photoAssistAvailable()) return;
+    const input = this.photoAssistFileInput()?.nativeElement;
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+  }
+
+  onPhotoAssistFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (input) {
+      input.value = '';
+    }
+    if (!file || !this.photoAssistAvailable()) return;
+
+    this.photoAssistSub?.unsubscribe();
+    this.clearPhotoAssistFeedback();
+    this.photoAssistState.set('uploading');
+
+    this.photoAssistSub = this.mediaService
+      .uploadPhoto(file)
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (uploaded) => {
+          this.addItemForm.patchValue({
+            photoId: uploaded.id,
+            photoUrl: uploaded.url,
+          });
+          this.addItemForm.markAsDirty();
+          this.analyzeAttachedPhoto(uploaded.id);
+        },
+        error: () => {
+          this.photoAssistErrorText.set(this.transloco.translate('itemPhotoAssist.errorAlert'));
+          this.photoAssistState.set('error');
+        },
+      });
+  }
+
+  fillFromAttachedPhoto(): void {
+    const mediaId = this.addItemForm.controls.photoId.value;
+    if (!mediaId || this.isSubmitting() || this.photoAssistBusy() || !this.photoAssistAvailable()) {
+      return;
+    }
+    this.analyzeAttachedPhoto(mediaId);
+  }
+
+  private analyzeAttachedPhoto(mediaId: string): void {
+    this.photoAssistSub?.unsubscribe();
+    this.clearPhotoAssistFeedback();
+    this.lastAnalyzedMediaId.set(mediaId);
+    const providerName = this.visionCapability()?.providerName;
+    if (providerName) {
+      this.lastProviderName.set(providerName);
+    }
+    this.photoAssistState.set('reading');
+
+    this.photoAssistSub = this.itemPhotoAssistService
+      .analyzePhoto(mediaId)
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (suggestion) => {
+          if (suggestion.provider?.name) {
+            this.lastProviderName.set(suggestion.provider.name);
+          }
+          const result = applyPhotoSuggestion(this.addItemForm, suggestion, {
+            ingredients: this.ingredients(),
+            units: this.units(),
+            locations: this.locations(),
+          });
+          const hintText = this.transloco.translate('itemPhotoAssist.lowConfidenceHint');
+          const hints: Partial<Record<keyof ItemFormControls, string>> = {};
+          for (const key of result.lowConfidenceFields) {
+            hints[key] = hintText;
+          }
+          this.photoAssistFieldHints.set(hints);
+          this.usedPrintedExpiryFromPhoto.set(result.usedPrintedExpiration);
+          this.photoAssistSnapshot.set(result.snapshot);
+
+          if (suggestion.newIngredient) {
+            this.photoAssistNoMatchName.set(suggestion.newIngredient.name);
+            this.photoAssistSuggestedGroupId.set(
+              suggestion.newIngredient.suggestedIngredientGroupId,
+            );
+            this.photoAssistAlternatives.set((suggestion.alternatives ?? []).slice(0, 3));
+            this.photoAssistState.set('noMatch');
+          } else if (result.filledFields.length === 0) {
+            this.photoAssistState.set('partial');
+          } else {
+            this.photoAssistFilledCount.set(result.filledFields.length);
+            this.photoAssistState.set('filled');
+          }
+        },
+        error: (err: { status?: number }) => {
+          if (err?.status === 422) {
+            this.photoAssistState.set('unsupported');
+            this.itemPhotoAssistService.invalidateCapabilities();
+            this.loadPhotoAssistCapabilities();
+          } else {
+            this.photoAssistErrorText.set(this.transloco.translate('itemPhotoAssist.errorAlert'));
+            this.photoAssistState.set('error');
+          }
+        },
+      });
+  }
+
+  cancelPhotoAssist(): void {
+    this.photoAssistSub?.unsubscribe();
+    this.photoAssistSub = undefined;
+    this.photoAssistState.set('idle');
+  }
+
+  undoPhotoAssist(): void {
+    const snapshot = this.photoAssistSnapshot();
+    if (snapshot) {
+      restorePhotoSnapshot(this.addItemForm, snapshot);
+    }
+    this.photoAssistSnapshot.set(null);
+    this.photoAssistFieldHints.set({});
+    this.usedPrintedExpiryFromPhoto.set(false);
+    this.photoAssistFilledCount.set(0);
+    this.clearPhotoAssistFeedback();
+    this.photoAssistState.set('idle');
+  }
+
+  openCreateFromPhotoSuggestion(): void {
+    if (this.isSubmitting()) return;
+    this.quickCreateError.set(null);
+    this.newIngredientName.set(
+      this.photoAssistNoMatchName() || this.addItemForm.controls.name.value || '',
+    );
+    const groupId = this.photoAssistSuggestedGroupId();
+    const matchedGroup = groupId
+      ? (this.ingredientGroups().find((g) => String(g.id) === String(groupId)) ?? null)
+      : null;
+    this.newIngredientGroup.set(matchedGroup);
+    this.newIngredientDefaultUnit.set(this.units()[0] || null);
+    this.displayQuickCreateDialog.set(true);
+  }
+
+  pickPhotoAlternative(match: ItemPhotoIngredientMatchDTO): void {
+    const found = this.ingredients().find((i) => i.id === match.id);
+    if (found) {
+      this.addItemForm.controls.ingredient.setValue(found);
+      this.addItemForm.controls.ingredient.markAsDirty();
+    }
+    this.photoAssistNoMatchName.set(null);
+    this.photoAssistSuggestedGroupId.set(null);
+    this.photoAssistAlternatives.set([]);
+    this.photoAssistState.set('idle');
+  }
+
+  retryPhotoAssist(): void {
+    const mediaId = this.lastAnalyzedMediaId();
+    if (!mediaId || this.photoAssistBusy()) return;
+    this.analyzeAttachedPhoto(mediaId);
+  }
+
+  dismissPhotoAssist(): void {
+    this.clearPhotoAssistFeedback();
+    this.photoAssistFieldHints.set({});
+    this.photoAssistState.set('idle');
+  }
+
+  private clearPhotoAssistFeedback(): void {
+    this.photoAssistErrorText.set(null);
+    this.photoAssistNoMatchName.set(null);
+    this.photoAssistSuggestedGroupId.set(null);
+    this.photoAssistAlternatives.set([]);
   }
 
   onSubmit(): void {

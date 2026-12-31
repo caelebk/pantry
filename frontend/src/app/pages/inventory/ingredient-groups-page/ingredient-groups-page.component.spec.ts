@@ -7,6 +7,8 @@ import { IngredientCategoryService } from '@services/inventory/ingredient-catego
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
 import { ItemService } from '@services/inventory/item.service';
+import { ToastService } from '@services/toast.service';
+import { ConfirmDialogService } from '@ui';
 import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
@@ -38,8 +40,14 @@ describe('IngredientGroupsPageComponent', () => {
   let fixture: ComponentFixture<IngredientGroupsPageComponent>;
   let kitchen: ReturnType<typeof signal<{ id: string } | null>>;
   let groupService: { getIngredientGroups: ReturnType<typeof vi.fn> };
+  let categoryService: {
+    getIngredientCategories: ReturnType<typeof vi.fn>;
+    deleteIngredientCategory: ReturnType<typeof vi.fn>;
+  };
   let ingredientService: { getIngredients: ReturnType<typeof vi.fn> };
   let itemService: { getItems: ReturnType<typeof vi.fn> };
+  let confirmDialog: { confirm: ReturnType<typeof vi.fn> };
+  let toastService: { showSuccess: ReturnType<typeof vi.fn>; showError: ReturnType<typeof vi.fn> };
 
   function expandCategories(): void {
     for (const button of fixture.nativeElement.querySelectorAll('section h2 button')) {
@@ -51,10 +59,27 @@ describe('IngredientGroupsPageComponent', () => {
   beforeEach(async () => {
     kitchen = signal<{ id: string } | null>({ id: 'one' });
     groupService = { getIngredientGroups: vi.fn(() => of(groups)) };
+    categoryService = {
+      getIngredientCategories: vi.fn(() =>
+        of([
+          {
+            id: 1,
+            name: 'Protein',
+            icon: 'pi pi-heart',
+            color: '#ef4444',
+            description: 'Meat, seafood, eggs, and plant-based proteins.',
+          },
+          { id: 2, name: 'Produce', icon: '🥬' },
+        ]),
+      ),
+      deleteIngredientCategory: vi.fn(() => of({ deleted: true })),
+    };
     ingredientService = {
       getIngredients: vi.fn(() => of([{ id: 'bean', name: 'Lentil', ingredientGroup: groups[0] }])),
     };
     itemService = { getItems: vi.fn() };
+    confirmDialog = { confirm: vi.fn(() => Promise.resolve(true)) };
+    toastService = { showSuccess: vi.fn(), showError: vi.fn() };
     await TestBed.configureTestingModule({
       imports: [
         IngredientGroupsPageComponent,
@@ -70,22 +95,9 @@ describe('IngredientGroupsPageComponent', () => {
         { provide: IngredientGroupService, useValue: groupService },
         { provide: IngredientService, useValue: ingredientService },
         { provide: ItemService, useValue: itemService },
-        {
-          provide: IngredientCategoryService,
-          useValue: {
-            getIngredientCategories: () =>
-              of([
-                {
-                  id: 1,
-                  name: 'Protein',
-                  icon: 'pi pi-heart',
-                  color: '#ef4444',
-                  description: 'Meat, seafood, eggs, and plant-based proteins.',
-                },
-                { id: 2, name: 'Produce', icon: '🥬' },
-              ]),
-          },
-        },
+        { provide: IngredientCategoryService, useValue: categoryService },
+        { provide: ConfirmDialogService, useValue: confirmDialog },
+        { provide: ToastService, useValue: toastService },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(IngredientGroupsPageComponent);
@@ -105,9 +117,7 @@ describe('IngredientGroupsPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('🥬');
     expect(fixture.nativeElement.textContent).not.toContain('pi pi-heart');
     expect(fixture.componentInstance.iconClass('pi pi-not-a-real-icon')).toBeNull();
-    expect(
-      fixture.nativeElement.querySelector('a[href="/inventory/ingredients?groupId=1&from=groups"]'),
-    ).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('a[href="/inventory/groups/1"]')).toBeTruthy();
   });
 
   it('starts collapsed and lets each category independently show and hide its groups', async () => {
@@ -274,7 +284,7 @@ describe('IngredientGroupsPageComponent', () => {
     expect(emptyRow).toBeTruthy();
   });
 
-  it('navigates to ingredients catalog when clicking anywhere on a group row', () => {
+  it('navigates to ingredient group detail page when clicking anywhere on a group row', () => {
     const router = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(router, 'navigate');
     expandCategories();
@@ -283,9 +293,7 @@ describe('IngredientGroupsPageComponent', () => {
     expect(beansRow).toBeTruthy();
 
     beansRow.click();
-    expect(navigateSpy).toHaveBeenCalledWith(['/inventory/ingredients'], {
-      queryParams: { groupId: 1, from: 'groups' },
-    });
+    expect(navigateSpy).toHaveBeenCalledWith(['/inventory/groups', 1]);
   });
 
   it('renders badges in order: expired -> expiring -> in stock -> n ingredients', () => {
@@ -302,5 +310,158 @@ describe('IngredientGroupsPageComponent', () => {
     expect(badges[1].textContent).toContain('2 expiring');
     expect(badges[2].textContent).toContain('5 in stock');
     expect(badges[3].textContent).toContain('1 ingredient');
+    expect(badges[3].querySelector('span')?.className).not.toContain('border');
+  });
+
+  it('renders Add category as the primary header CTA and empty state CTA', () => {
+    const headerLink = fixture.nativeElement.querySelector(
+      'header.page-header a[href="/inventory/categories/new"]',
+    ) as HTMLAnchorElement | null;
+    expect(headerLink).toBeTruthy();
+    expect(headerLink?.classList.contains('btn-primary')).toBe(true);
+    expect(headerLink?.textContent).toContain('Add category');
+
+    categoryService.getIngredientCategories.mockReturnValue(of([]));
+    groupService.getIngredientGroups.mockReturnValue(of([]));
+    fixture.componentInstance.retry();
+    fixture.detectChanges();
+
+    const emptyCta = fixture.nativeElement.querySelector(
+      'pantry-empty-state a[href="/inventory/categories/new"]',
+    ) as HTMLAnchorElement | null;
+    expect(emptyCta).toBeTruthy();
+    expect(emptyCta?.textContent).toContain('Add category');
+  });
+
+  it('renders edit and delete actions inside the expanded panel on real categories only', () => {
+    const sectionsCollapsed = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('section.taxonomy-section'),
+    );
+    const proteinCollapsed = sectionsCollapsed.find((s) => s.textContent?.includes('Protein'))!;
+    expect(proteinCollapsed.querySelector('a[href="/inventory/categories/1/edit"]')).toBeNull();
+    expect(proteinCollapsed.querySelector('button[aria-label="Delete category Protein"]')).toBeNull();
+
+    expandCategories();
+    const sections = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('section.taxonomy-section'),
+    );
+    const proteinSection = sections.find((s) => s.textContent?.includes('Protein'))!;
+    const unclassifiedSection = sections.find((s) => s.textContent?.includes('Unclassified'))!;
+
+    const editLink = proteinSection.querySelector(
+      'a[href="/inventory/categories/1/edit"]',
+    ) as HTMLAnchorElement | null;
+    const deleteButton = proteinSection.querySelector(
+      'button[aria-label="Delete category Protein"]',
+    ) as HTMLButtonElement | null;
+    const toggleButton = proteinSection.querySelector('h2 button')!;
+
+    expect(editLink).toBeTruthy();
+    expect(deleteButton).toBeTruthy();
+    expect(toggleButton.contains(editLink)).toBe(false);
+    expect(toggleButton.contains(deleteButton)).toBe(false);
+
+    expect(unclassifiedSection.querySelector('a[href*="/inventory/categories/"]')).toBeNull();
+    expect(unclassifiedSection.querySelector('button[aria-label^="Delete category"]')).toBeNull();
+  });
+
+  it('renders inline Add ingredient group links with categoryId inside expanded categories only', () => {
+    expandCategories();
+    const sections = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('section.taxonomy-section'),
+    );
+    const proteinSection = sections.find((s) => s.textContent?.includes('Protein'))!;
+    const produceSection = sections.find((s) => s.textContent?.includes('Produce'))!;
+    const unclassifiedSection = sections.find((s) => s.textContent?.includes('Unclassified'))!;
+
+    const proteinAdd = proteinSection.querySelector(
+      'a[href="/inventory/groups/new?categoryId=1&from=groups"]',
+    );
+    const produceAdd = produceSection.querySelector(
+      'a[href="/inventory/groups/new?categoryId=2&from=groups"]',
+    );
+
+    expect(proteinAdd).toBeTruthy();
+    expect(proteinAdd?.classList.contains('btn-primary')).toBe(true);
+    expect(proteinAdd?.parentElement?.classList.contains('justify-end')).toBe(true);
+    expect(proteinAdd?.getAttribute('aria-label')).toBe('Add ingredient group to Protein');
+    expect(produceAdd).toBeTruthy();
+    expect(produceAdd?.classList.contains('btn-primary')).toBe(true);
+    expect(produceAdd?.classList.contains('ms-auto')).toBe(true);
+    expect(produceAdd?.getAttribute('aria-label')).toBe('Add ingredient group to Produce');
+    expect(unclassifiedSection.querySelector('a[href^="/inventory/groups/new"]')).toBeNull();
+  });
+
+  it('does not render an inline edit link on group rows', () => {
+    expandCategories();
+
+    const editLink = fixture.nativeElement.querySelector('li a[href*="/edit"]');
+    expect(editLink).toBeNull();
+  });
+
+  it('confirms category deletion with group-count-specific copy, deletes, toasts, and refreshes', async () => {
+    expandCategories();
+    const deleteButton = fixture.nativeElement.querySelector(
+      'button[aria-label="Delete category Protein"]',
+    ) as HTMLButtonElement;
+    deleteButton.click();
+
+    await vi.waitFor(() => {
+      expect(toastService.showSuccess).toHaveBeenCalledWith('Category "Protein" deleted.');
+    });
+    expect(confirmDialog.confirm).toHaveBeenCalledWith({
+      title: 'Delete "Protein"?',
+      message:
+        'Its 2 ingredient groups will move to Unclassified. No groups or ingredients will be deleted.',
+      acceptLabel: 'Delete category',
+      destructive: true,
+    });
+    expect(categoryService.deleteIngredientCategory).toHaveBeenCalledWith(1);
+    fixture.detectChanges();
+    expect(categoryService.getIngredientCategories).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses empty and singular deletion messages and respects cancel and errors', async () => {
+    expandCategories();
+    confirmDialog.confirm.mockResolvedValueOnce(false);
+    const produceDelete = fixture.nativeElement.querySelector(
+      'button[aria-label="Delete category Produce"]',
+    ) as HTMLButtonElement;
+    produceDelete.click();
+    await fixture.whenStable();
+
+    expect(confirmDialog.confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: 'Delete "Produce"?',
+        message: 'This category has no ingredient groups. This action cannot be undone.',
+        destructive: true,
+      }),
+    );
+    expect(categoryService.deleteIngredientCategory).not.toHaveBeenCalled();
+
+    groupService.getIngredientGroups.mockReturnValue(
+      of([{ id: 10, name: 'Leafy', ingredientCategoryId: 2 }]),
+    );
+    fixture.componentInstance.retry();
+    fixture.detectChanges();
+    expandCategories();
+
+    categoryService.deleteIngredientCategory.mockReturnValueOnce(
+      throwError(() => new Error('boom')),
+    );
+    const updatedProduceDelete = fixture.nativeElement.querySelector(
+      'button[aria-label="Delete category Produce"]',
+    ) as HTMLButtonElement;
+    updatedProduceDelete.click();
+
+    await vi.waitFor(() => {
+      expect(toastService.showError).toHaveBeenCalledWith('Unable to delete ingredient category.');
+    });
+    expect(confirmDialog.confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message:
+          'Its 1 ingredient group will move to Unclassified. No groups or ingredients will be deleted.',
+      }),
+    );
   });
 });

@@ -119,6 +119,9 @@ const mockIngId = '00000000-0000-0000-0000-000000000001';
 Deno.test('RecipeService - create & findById - success', async () => {
   const db = createTestDB();
   setDB(db);
+  db.prepare(
+    'INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)',
+  ).run(mockIngId, 'Flour', 'test-kitchen-id');
 
   const recipe = await recipeService.create(
     {
@@ -208,6 +211,9 @@ Deno.test('RecipeService - getAvailableRecipes - calculates unit factor conversi
   // Pantry has 1 kg of Flour (1000g)
   const flourId = 'flour-uuid-1';
   db.prepare(
+    'INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)',
+  ).run(flourId, 'Flour', 'test-kitchen-id');
+  db.prepare(
     'INSERT INTO ingredient_items (id, ingredient_id, label, quantity, unit_id, location_id, expiration_date, purchase_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   ).run(
     'item-1',
@@ -256,6 +262,9 @@ Deno.test('RecipeService - getAvailableRecipes - excludes expired pantry items',
   ).run(1, 'liter', 'L', 'volume', 1000);
 
   const milkId = 'milk-uuid-1';
+  db.prepare(
+    'INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)',
+  ).run(milkId, 'Milk', 'test-kitchen-id');
 
   // Expired Milk: 2L expired 5 days ago
   db.prepare(
@@ -296,6 +305,9 @@ Deno.test('RecipeService - getAvailableRecipes - sums multiple pantry items for 
   ).run(1, 'piece', 'pc', 'count', 1);
 
   const eggId = 'egg-uuid-1';
+  db.prepare(
+    'INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)',
+  ).run(eggId, 'Egg', 'test-kitchen-id');
 
   // Batch 1: 3 eggs
   db.prepare(
@@ -345,6 +357,21 @@ Deno.test('RecipeService - getAvailableRecipes - sums multiple pantry items for 
 Deno.test('RecipeService - preserves custom ordering for ingredients and steps', async () => {
   const db = createTestDB();
   setDB(db);
+  db.prepare('INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+    'ing-granola',
+    'Granola',
+    'test-kitchen-id',
+  );
+  db.prepare('INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+    'ing-yogurt',
+    'Yogurt',
+    'test-kitchen-id',
+  );
+  db.prepare('INSERT INTO ingredients (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+    'ing-berries',
+    'Berries',
+    'test-kitchen-id',
+  );
 
   const created = await recipeService.create(
     {

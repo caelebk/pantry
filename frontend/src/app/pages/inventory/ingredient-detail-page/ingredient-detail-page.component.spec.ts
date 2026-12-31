@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { IngredientItemDTO } from '@models/items.model';
 import { UnitType } from '@models/unit.model';
@@ -45,7 +46,9 @@ describe('IngredientDetailPageComponent', () => {
   let ingredients: {
     getIngredientById: ReturnType<typeof vi.fn>;
     getItemsByIngredientId: ReturnType<typeof vi.fn>;
+    deleteIngredient: ReturnType<typeof vi.fn>;
   };
+  let toastService: { showSuccess: ReturnType<typeof vi.fn>; showError: ReturnType<typeof vi.fn> };
   let itemService: { removeIngredientItem: ReturnType<typeof vi.fn> };
   let confirmDialog: {
     confirm: ReturnType<typeof vi.fn>;
@@ -59,7 +62,9 @@ describe('IngredientDetailPageComponent', () => {
       getItemsByIngredientId: vi.fn(() =>
         of([dto('bag', 250), dto('jar', 500), dto('liquid', 100, 2), dto('empty', 0)]),
       ),
+      deleteIngredient: vi.fn(() => of(true)),
     };
+    toastService = { showSuccess: vi.fn(), showError: vi.fn() };
     itemService = { removeIngredientItem: vi.fn(() => of(undefined)) };
     confirmDialog = {
       confirm: vi.fn(() => Promise.resolve(true)),
@@ -74,6 +79,7 @@ describe('IngredientDetailPageComponent', () => {
         }),
       ],
       providers: [
+        provideNoopAnimations(),
         provideRouter([]),
         {
           provide: ActivatedRoute,
@@ -88,7 +94,7 @@ describe('IngredientDetailPageComponent', () => {
         },
         { provide: ItemService, useValue: itemService },
         { provide: ConfirmDialogService, useValue: confirmDialog },
-        { provide: ToastService, useValue: { showSuccess: vi.fn() } },
+        { provide: ToastService, useValue: toastService },
         {
           provide: MediaService,
           useValue: { getObjectUrl: vi.fn((url: string) => of(`blob:mock:${url}`)) },
@@ -219,10 +225,81 @@ describe('IngredientDetailPageComponent', () => {
     component.retry();
     fixture.detectChanges();
 
-    const imgs = fixture.nativeElement.querySelectorAll(
-      'pantry-auth-image img',
-    ) as NodeListOf<HTMLImageElement>;
-    expect(imgs.length).toBeGreaterThan(0);
-    expect(imgs[0].getAttribute('src')).toBe('blob:mock:/api/v1/media/item-img-1');
+    expect(fixture.nativeElement.querySelector('tbody tr pantry-auth-image')).toBeNull();
+    const photoBtn = fixture.nativeElement.querySelector(
+      'tbody tr button.btn-icon-sm',
+    ) as HTMLButtonElement | null;
+    expect(photoBtn).not.toBeNull();
+    expect(photoBtn?.querySelector('i.pi-image')).not.toBeNull();
+
+    photoBtn!.click();
+    fixture.detectChanges();
+    expect(component.lightboxVisible()).toBe(true);
+    expect(component.lightboxSrc()).toBe('/api/v1/media/item-img-1');
+  });
+
+  it('renders bare borderless icon-only Edit and Delete controls in the header and rows', () => {
+    const editLink = fixture.nativeElement.querySelector(
+      'header a[aria-label="Edit ingredient"]',
+    ) as HTMLAnchorElement;
+    const deleteBtn = fixture.nativeElement.querySelector(
+      'header button[aria-label="Delete ingredient"]',
+    ) as HTMLButtonElement;
+
+    expect(editLink).toBeTruthy();
+    expect(editLink.textContent?.trim()).toBe('');
+    expect(editLink.className).toContain('btn-icon');
+    expect(editLink.className).toContain('!border-transparent');
+
+    expect(deleteBtn).toBeTruthy();
+    expect(deleteBtn.textContent?.trim()).toBe('');
+    expect(deleteBtn.className).toContain('btn-icon');
+    expect(deleteBtn.className).toContain('!border-transparent');
+
+    const rowControls = Array.from<HTMLElement>(
+      fixture.nativeElement.querySelectorAll('tbody tr .btn-icon'),
+    );
+    expect(rowControls.length).toBeGreaterThan(0);
+    for (const control of rowControls) {
+      expect(control.className).toContain('!border-transparent');
+    }
+  });
+
+  it('confirms, deletes the ingredient, shows a toast, and navigates to /inventory/ingredients', async () => {
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const deleteBtn = fixture.nativeElement.querySelector(
+      'header button[aria-label="Delete ingredient"]',
+    ) as HTMLButtonElement;
+    deleteBtn.click();
+
+    await vi.waitFor(() => {
+      expect(ingredients.deleteIngredient).toHaveBeenCalledWith('rice');
+    });
+
+    expect(confirmDialog.confirm).toHaveBeenCalledWith({
+      title: 'Delete "Rice"?',
+      message: 'This ingredient will be permanently deleted from your catalog.',
+      acceptLabel: 'Delete',
+      destructive: true,
+    });
+    expect(toastService.showSuccess).toHaveBeenCalledWith('Ingredient "Rice" deleted.');
+    expect(navigateSpy).toHaveBeenCalledWith(['/inventory/ingredients']);
+  });
+
+  it('cancels ingredient deletion without calling the API and shows error toast on failure', async () => {
+    confirmDialog.confirm.mockResolvedValueOnce(false);
+    await component.deleteIngredient();
+    expect(ingredients.deleteIngredient).not.toHaveBeenCalled();
+
+    ingredients.deleteIngredient.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    await component.deleteIngredient();
+    expect(toastService.showError).toHaveBeenCalledWith(
+      'Unable to delete this ingredient. Try again.',
+    );
+    expect(component.isDeletingIngredient()).toBe(false);
   });
 });

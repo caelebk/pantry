@@ -17,6 +17,14 @@ function createTestDB(): Database {
       user_id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL
     );
+    CREATE TABLE ingredient_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      ingredient_category_id INTEGER,
+      kitchen_id TEXT NOT NULL DEFAULT 'test-kitchen-id'
+    );
+    INSERT INTO ingredient_groups (id, name, kitchen_id) VALUES (1, 'Grains', 'test-kitchen-id');
+    INSERT INTO ingredient_groups (id, name, kitchen_id) VALUES (2, 'Produce', 'test-kitchen-id');
     CREATE TABLE ingredients (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

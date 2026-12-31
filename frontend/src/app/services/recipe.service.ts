@@ -8,8 +8,8 @@ import {
 import { ApiResponse } from '@models/http.model';
 import { AvailableRecipe, CreateRecipeDTO, Recipe, RecipeSortMode } from '@models/recipe.model';
 import { mapResponseData } from '@utility/httpUtility/HttpResponse.operator';
-import { Observable } from 'rxjs';
-import { shareReplay, tap } from 'rxjs/operators';
+import { Observable, throwError } from 'rxjs';
+import { catchError, shareReplay, tap } from 'rxjs/operators';
 import { AuthService } from '../core/services/auth.service';
 
 @Injectable({
@@ -22,7 +22,8 @@ export class RecipeService {
 
   private recipesCache$?: Observable<Recipe[]>;
   private availableRecipesCache$?: Observable<Recipe[]>;
-  private cacheKitchenId?: string;
+  private recipesCacheKitchenId?: string;
+  private availableRecipesCacheKitchenId?: string;
 
   private get activeKitchenId(): string {
     return this.authService.activeKitchen()?.id ?? '';
@@ -30,11 +31,16 @@ export class RecipeService {
 
   getRecipes(): Observable<Recipe[]> {
     const kitchenId = this.activeKitchenId;
-    if (!this.recipesCache$ || this.cacheKitchenId !== kitchenId) {
-      this.cacheKitchenId = kitchenId;
-      this.recipesCache$ = this.http
-        .get<ApiResponse<Recipe[]>>(this.apiUrl)
-        .pipe(mapResponseData<Recipe[]>(), shareReplay(1));
+    if (!this.recipesCache$ || this.recipesCacheKitchenId !== kitchenId) {
+      this.recipesCacheKitchenId = kitchenId;
+      this.recipesCache$ = this.http.get<ApiResponse<Recipe[]>>(this.apiUrl).pipe(
+        mapResponseData<Recipe[]>(),
+        catchError((err) => {
+          this.recipesCache$ = undefined;
+          return throwError(() => err);
+        }),
+        shareReplay(1),
+      );
     }
     return this.recipesCache$;
   }
@@ -46,11 +52,18 @@ export class RecipeService {
         .pipe(mapResponseData<AvailableRecipe[]>());
     }
     const kitchenId = this.activeKitchenId;
-    if (!this.availableRecipesCache$ || this.cacheKitchenId !== kitchenId) {
-      this.cacheKitchenId = kitchenId;
+    if (!this.availableRecipesCache$ || this.availableRecipesCacheKitchenId !== kitchenId) {
+      this.availableRecipesCacheKitchenId = kitchenId;
       this.availableRecipesCache$ = this.http
         .get<ApiResponse<AvailableRecipe[]>>(`${this.apiUrl}/available`)
-        .pipe(mapResponseData<AvailableRecipe[]>(), shareReplay(1));
+        .pipe(
+          mapResponseData<AvailableRecipe[]>(),
+          catchError((err) => {
+            this.availableRecipesCache$ = undefined;
+            return throwError(() => err);
+          }),
+          shareReplay(1),
+        );
     }
     return this.availableRecipesCache$;
   }
@@ -97,6 +110,10 @@ export class RecipeService {
         servingsMultiplier,
       })
       .pipe(mapResponseData<CookPreviewResponseDTO>());
+  }
+
+  clearAvailableRecipesCache(): void {
+    this.availableRecipesCache$ = undefined;
   }
 
   cookRecipe(recipeId: string, payload: CookRecipeRequestDTO): Observable<CookRecipeResponseDTO> {

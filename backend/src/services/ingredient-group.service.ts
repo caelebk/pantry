@@ -1,5 +1,6 @@
 import { getDB } from '../db/client.ts';
 import { IngredientGroupMessages } from '../messages/ingredient-group.messages.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateIngredientGroupDTO,
   IngredientGroupDTO,
@@ -46,14 +47,14 @@ export class IngredientGroupService {
           SELECT i.ingredient_group_id,
             COUNT(CASE WHEN ii.quantity > 0 THEN 1 END) as in_stock,
             COUNT(CASE WHEN ii.expiration_date IS NOT NULL
-              AND ii.expiration_date <= datetime('now', '+7 days')
-              AND ii.expiration_date > datetime('now')
+              AND date(ii.expiration_date) <= date('now', '+7 days')
+              AND date(ii.expiration_date) >= date('now')
               AND ii.quantity > 0 THEN 1 END) as expiring,
             COUNT(CASE WHEN ii.expiration_date IS NOT NULL
-              AND ii.expiration_date <= datetime('now')
+              AND date(ii.expiration_date) < date('now')
               AND ii.quantity > 0 THEN 1 END) as expired
           FROM ingredients i
-          JOIN ingredient_items ii ON ii.ingredient_id = i.id
+          JOIN ingredient_items ii ON ii.ingredient_id = i.id AND ii.kitchen_id = i.kitchen_id
           WHERE i.kitchen_id = ?
           GROUP BY i.ingredient_group_id
         ) stock ON stock.ingredient_group_id = ig.id
@@ -90,14 +91,14 @@ export class IngredientGroupService {
           SELECT i.ingredient_group_id,
             COUNT(CASE WHEN ii.quantity > 0 THEN 1 END) as in_stock,
             COUNT(CASE WHEN ii.expiration_date IS NOT NULL
-              AND ii.expiration_date <= datetime('now', '+7 days')
-              AND ii.expiration_date > datetime('now')
+              AND date(ii.expiration_date) <= date('now', '+7 days')
+              AND date(ii.expiration_date) >= date('now')
               AND ii.quantity > 0 THEN 1 END) as expiring,
             COUNT(CASE WHEN ii.expiration_date IS NOT NULL
-              AND ii.expiration_date <= datetime('now')
+              AND date(ii.expiration_date) < date('now')
               AND ii.quantity > 0 THEN 1 END) as expired
           FROM ingredients i
-          JOIN ingredient_items ii ON ii.ingredient_id = i.id
+          JOIN ingredient_items ii ON ii.ingredient_id = i.id AND ii.kitchen_id = i.kitchen_id
           WHERE i.kitchen_id = ?
           GROUP BY i.ingredient_group_id
         ) stock ON stock.ingredient_group_id = ig.id
@@ -178,12 +179,32 @@ export class IngredientGroupService {
       const existing = await this.getIngredientGroupById(id, kitchenId);
       if (!existing) return false;
 
+      const refRow = db.prepare(
+        'SELECT COUNT(*) as cnt FROM ingredients WHERE ingredient_group_id = ? AND kitchen_id = ?',
+      ).get(id, kitchenId) as { cnt: number } | undefined;
+      if ((refRow?.cnt ?? 0) > 0) {
+        throw new AppError(
+          409,
+          'Cannot delete ingredient group while ingredients still belong to it.',
+        );
+      }
+
       db.prepare('DELETE FROM ingredient_groups WHERE id = ? AND kitchen_id = ?').run(
         id,
         kitchenId,
       );
       return true;
     } catch (error: unknown) {
+      if (error instanceof AppError) throw error;
+      if (
+        error instanceof Error &&
+        error.message.includes('FOREIGN KEY constraint failed')
+      ) {
+        throw new AppError(
+          409,
+          'Cannot delete ingredient group while ingredients still belong to it.',
+        );
+      }
       console.error('Error deleting ingredient group:', error);
       throw new Error(IngredientGroupMessages.DB_DELETE_GROUP_ERROR);
     }

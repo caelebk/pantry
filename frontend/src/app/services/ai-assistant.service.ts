@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -118,6 +118,15 @@ export class AiAssistantService {
   private conversationsSub?: Subscription;
   private detailSub?: Subscription;
 
+  constructor() {
+    effect(() => {
+      const kitchenId = this.authService.activeKitchen()?.id ?? null;
+      if (this.loadedKitchenId !== null && this.loadedKitchenId !== kitchenId) {
+        this.resetWorkspace();
+      }
+    });
+  }
+
   /**
    * Ensures the assistant workspace is loaded for the given kitchen without resetting
    * an active/in-progress conversation when simply navigating back to `/assistant`.
@@ -145,6 +154,7 @@ export class AiAssistantService {
     this.turns.set([]);
     this.pendingApprovals.set([]);
     this.warningBanner.set(null);
+    this.pendingApprovals.set([]);
     this.draftMessage.set('');
     this.loadingWorkspace.set(false);
     this.loadingConversation.set(false);
@@ -272,6 +282,7 @@ export class AiAssistantService {
     }
 
     this.warningBanner.set(null);
+    this.pendingApprovals.set([]);
     this.draftMessage.set('');
 
     const userTurn: ChatTurnView = {
@@ -318,9 +329,11 @@ export class AiAssistantService {
         this.streaming.set(false);
       }
       this.conversationsSub?.unsubscribe();
-      this.conversationsSub = this.listConversations().subscribe({
-        next: (list) => this.conversations.set(list),
-      });
+      if (this.authService.activeKitchen()?.id === this.loadedKitchenId && this.loadedKitchenId) {
+        this.conversationsSub = this.listConversations().subscribe({
+          next: (list) => this.conversations.set(list),
+        });
+      }
     }
   }
 
@@ -371,9 +384,11 @@ export class AiAssistantService {
         this.streaming.set(false);
       }
       this.conversationsSub?.unsubscribe();
-      this.conversationsSub = this.listConversations().subscribe({
-        next: (list) => this.conversations.set(list),
-      });
+      if (this.authService.activeKitchen()?.id === this.loadedKitchenId && this.loadedKitchenId) {
+        this.conversationsSub = this.listConversations().subscribe({
+          next: (list) => this.conversations.set(list),
+        });
+      }
     }
   }
 
@@ -620,7 +635,7 @@ export class AiAssistantService {
     let response = await this.performAuthFetch(url, body, signal);
 
     if (response.status === 401) {
-      await firstValueFrom(this.authService.refreshSession());
+      await firstValueFrom(this.authService.refreshSessionShared());
       response = await this.performAuthFetch(url, body, signal);
     }
 

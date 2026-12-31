@@ -94,6 +94,11 @@ export class IngredientsPageComponent implements OnDestroy {
   public readonly fromGroups = computed(() => this.queryParams().get('from') === 'groups');
   public unavailableGroup = signal(false);
   public selectedGroup = signal<IngredientGroup | null>(null);
+  public readonly selectedGroupId = computed<number | null>(() => this.selectedGroup()?.id ?? null);
+  public readonly groupFilterOptions = computed<{ id: number | null; name: string }[]>(() => [
+    { id: null, name: this.transloco.translate('ingredientsCatalog.allGroups') },
+    ...this.ingredientGroups().map((group) => ({ id: group.id, name: group.name })),
+  ]);
   public selectedStatusFilter = signal<StatusFilterOption>('all');
 
   // Native Table Sorting Controls
@@ -392,6 +397,14 @@ export class IngredientsPageComponent implements OnDestroy {
     this.selectedGroup.set(group);
     this.unavailableGroup.set(false);
     this.resetPagination();
+  }
+
+  public onGroupIdChange(groupId: number | null): void {
+    const group =
+      groupId === null
+        ? null
+        : (this.ingredientGroups().find((candidate) => candidate.id === groupId) ?? null);
+    this.onGroupChange(group);
   }
 
   public setStatusFilter(status: StatusFilterOption): void {

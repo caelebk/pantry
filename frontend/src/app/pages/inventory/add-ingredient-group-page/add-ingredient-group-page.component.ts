@@ -15,7 +15,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { IngredientCategory } from '@models/ingredient-category.model';
 import { Ingredient } from '@models/ingredient.model';
@@ -62,6 +62,7 @@ export interface IngredientItemSelection {
 })
 export class AddIngredientGroupPageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly elementRef = inject(ElementRef);
   private readonly ingredientGroupService = inject(IngredientGroupService);
@@ -104,8 +105,30 @@ export class AddIngredientGroupPageComponent implements OnInit {
       ingredientCategory: [null],
     });
 
+    const categoryIdParam = this.route.snapshot.queryParamMap.get('categoryId')?.trim() ?? '';
+    const parsedCategoryId = /^\d+$/.test(categoryIdParam) ? Number(categoryIdParam) : null;
+    const preselectedCategoryId =
+      parsedCategoryId !== null && Number.isSafeInteger(parsedCategoryId) && parsedCategoryId > 0
+        ? parsedCategoryId
+        : null;
+
     this.ingredientCategoryService.getIngredientCategories().subscribe({
-      next: (categories) => this.ingredientCategories.set(categories),
+      next: (categories) => {
+        this.ingredientCategories.set(categories);
+        const categoryControl = this.groupForm.get('ingredientCategory');
+        if (
+          preselectedCategoryId !== null &&
+          categoryControl &&
+          !categoryControl.touched &&
+          !categoryControl.dirty &&
+          !categoryControl.value
+        ) {
+          const matched = categories.find((category) => category.id === preselectedCategoryId);
+          if (matched) {
+            this.groupForm.patchValue({ ingredientCategory: matched });
+          }
+        }
+      },
     });
 
     this.ingredientService.getIngredients().subscribe({

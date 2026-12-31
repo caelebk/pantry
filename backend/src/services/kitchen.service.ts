@@ -1,3 +1,4 @@
+import { DEFAULT_INGREDIENT_CATEGORIES } from '../constants/default-ingredient-categories.ts';
 import { getDB } from '../db/client.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import { KitchenDTO, KitchenMemberDTO } from '../models/data-models/kitchen.model.ts';
@@ -42,6 +43,21 @@ export function createKitchen(
       memberStmt.run(id, createdByUserId);
       memberStmt.finalize();
     }
+
+    const insertCategoryStmt = db.prepare(
+      `INSERT OR IGNORE INTO ingredient_categories (kitchen_id, name, icon, color, description)
+       VALUES (?, ?, ?, ?, ?);`,
+    );
+    for (const category of DEFAULT_INGREDIENT_CATEGORIES) {
+      insertCategoryStmt.run(
+        id,
+        category.name,
+        category.icon,
+        category.color,
+        category.description,
+      );
+    }
+    insertCategoryStmt.finalize();
 
     if (!inExistingTransaction) {
       db.exec('COMMIT;');
@@ -196,10 +212,53 @@ export function addKitchenMember(
 
 export function removeKitchenMember(kitchenId: string, targetUserId: string): void {
   const db = getDB();
-  const query = `DELETE FROM kitchen_memberships WHERE kitchen_id = ? AND user_id = ?;`;
-  const stmt = db.prepare(query);
-  stmt.run(kitchenId, targetUserId);
-  stmt.finalize();
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const roleRow = db.prepare(
+      `SELECT role FROM kitchen_memberships WHERE kitchen_id = ? AND user_id = ? AND status = 'active';`,
+    ).values(kitchenId, targetUserId);
+    if (roleRow.length > 0 && roleRow[0][0] === 'owner') {
+      const ownerCountRows = db.prepare(
+        `SELECT COUNT(*) FROM kitchen_memberships WHERE kitchen_id = ? AND role = 'owner' AND status = 'active';`,
+      ).values(kitchenId);
+      const ownerCount = Number(ownerCountRows[0]?.[0] ?? 0);
+      if (ownerCount <= 1) {
+        throw new AppError(400, 'Cannot remove the last owner of a kitchen.');
+      }
+    }
+
+    const delStmt = db.prepare(
+      `DELETE FROM kitchen_memberships WHERE kitchen_id = ? AND user_id = ?;`,
+    );
+    delStmt.run(kitchenId, targetUserId);
+    delStmt.finalize();
+
+    const delPrefsStmt = db.prepare(
+      `DELETE FROM notification_preferences WHERE kitchen_id = ? AND user_id = ?;`,
+    );
+    delPrefsStmt.run(kitchenId, targetUserId);
+    delPrefsStmt.finalize();
+
+    // Update primary_kitchen_id if it pointed to the removed kitchen
+    const userRow = db.prepare(`SELECT primary_kitchen_id FROM users WHERE id = ?;`).values(
+      targetUserId,
+    );
+    if (userRow.length > 0 && userRow[0][0] === kitchenId) {
+      const fallbackRow = db.prepare(
+        `SELECT kitchen_id FROM kitchen_memberships WHERE user_id = ? AND status = 'active' ORDER BY joined_at ASC LIMIT 1;`,
+      ).values(targetUserId);
+      const nextPrimary = fallbackRow.length > 0 ? String(fallbackRow[0][0]) : null;
+      db.prepare(`UPDATE users SET primary_kitchen_id = ? WHERE id = ?;`).run(
+        nextPrimary,
+        targetUserId,
+      );
+    }
+
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
 }
 
 export function updateKitchen(kitchenId: string, name?: string, description?: string): KitchenDTO {
@@ -216,6 +275,10 @@ export function updateKitchen(kitchenId: string, name?: string, description?: st
   const stmt = db.prepare(query);
   const rows = stmt.values(name ?? null, description ?? null, kitchenId);
   stmt.finalize();
+
+  if (rows.length === 0) {
+    throw new AppError(404, 'Kitchen not found.');
+  }
 
   const [id, kName, kDesc, kCreatedBy, crAt, upAt] = rows[0] as [
     string,

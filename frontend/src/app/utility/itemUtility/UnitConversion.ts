@@ -1,4 +1,4 @@
-import { Unit, UnitType } from '@models/unit.model';
+import { Unit } from '@models/unit.model';
 
 /**
  * Converts a quantity between two units of the same measurable type.
@@ -11,7 +11,9 @@ export function convertQuantity(
 ): number | null {
   if (!from || !to) return null;
   if (from.id === to.id) return quantity;
-  if (from.type !== to.type || from.type === UnitType.Count) return null;
+  const fromType = (from.type || '').toLowerCase();
+  const toType = (to.type || '').toLowerCase();
+  if (fromType !== toType || fromType === 'count') return null;
   if (!from.toBaseFactor || !to.toBaseFactor) return null;
   return (quantity * from.toBaseFactor) / to.toBaseFactor;
 }

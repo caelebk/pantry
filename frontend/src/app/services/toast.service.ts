@@ -4,13 +4,21 @@ import { BehaviorSubject, Observable } from 'rxjs';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface Toast {
   id: string;
   type: ToastType;
   title?: string;
   message: string;
   duration?: number;
+  action?: ToastAction;
 }
+
+const DEFAULT_TOAST_DURATION_MS = 10000;
 
 @Injectable({
   providedIn: 'root',
@@ -28,7 +36,7 @@ export class ToastService {
     const newToast: Toast = {
       id,
       ...toast,
-      duration: toast.duration ?? (toast.type === 'error' ? 0 : 4000),
+      duration: toast.duration ?? DEFAULT_TOAST_DURATION_MS,
     };
 
     this.toasts$.next([...this.toasts$.value, newToast]);
@@ -49,7 +57,7 @@ export class ToastService {
   }
 
   showError(message: string, title?: string): void {
-    this.show({ type: 'error', title: title ?? this.t('error'), message, duration: 0 });
+    this.show({ type: 'error', title: title ?? this.t('error'), message });
   }
 
   showWarning(message: string, title?: string): void {

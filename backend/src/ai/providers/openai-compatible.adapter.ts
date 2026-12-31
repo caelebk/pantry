@@ -169,9 +169,15 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     try {
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
+        if (done) {
+          if (buffer.trim()) {
+            buffer += '\n';
+          } else {
+            break;
+          }
+        } else {
+          buffer += decoder.decode(value, { stream: true });
+        }
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
 
@@ -224,6 +230,7 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
             }
           }
         }
+        if (done) break;
       }
     } finally {
       reader.releaseLock();

@@ -8,17 +8,19 @@
         {{ 'inventory.description' | transloco }}
       </p>
     </div>
-    <div class="page-header__actions">
-      <button (click)="openAddModal()" class="btn-primary">
-        <i class="pi pi-plus text-base"></i>
-        <span>{{ 'inventoryTable.addNewItem' | transloco }}</span>
-      </button>
-    </div>
+    @if (canEdit()) {
+      <div class="page-header__actions">
+        <button (click)="openAddModal()" class="btn-primary">
+          <i class="pi pi-plus text-base"></i>
+          <span>{{ 'inventoryTable.addNewItem' | transloco }}</span>
+        </button>
+      </div>
+    }
   </header>
 
   <!-- Filter & Control Bar (Clean & Borderless) -->
   <div class="relative z-20">
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-4">
       <!-- Search Input -->
       <div class="flex-1 min-w-[240px]">
         <pantry-search-input
@@ -39,7 +41,8 @@
             { value: 'expired', label: 'inventoryTable.filterExpired' | transloco },
             { value: 'out_of_stock', label: 'inventoryTable.filterOutOfStock' | transloco },
           ];
-        <div class="max-w-full overflow-x-auto">
+        <div
+          class="shrink-0 max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <pantry-segmented-control
             [options]="statusOptions"
             [value]="selectedStatusFilter"
@@ -65,13 +68,16 @@
             styleClass="pantry-filter-select"
             panelStyleClass="pantry-filter-select-overlay"
             appendTo="body"
-            [ariaLabel]="'inventoryTable.filterByIngredientAria' | transloco"
-            [placeholder]="'inventoryTable.allIngredients' | transloco">
+            [ariaLabel]="'inventoryTable.filterByIngredientAria' | transloco">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
-                <div
-                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
-                  <span class="truncate">{{ selected.name }}</span>
+                <div class="text-sm font-medium flex min-w-0 items-center gap-1.5">
+                  <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                    >{{ 'inventoryTable.filterIngredient' | transloco }}:</span
+                  >
+                  <span class="truncate text-surface-900 dark:text-white">{{
+                    selected.id === null ? ('common.all' | transloco) : selected.name
+                  }}</span>
                 </div>
               }
             </ng-template>
@@ -97,12 +103,16 @@
             styleClass="pantry-filter-select"
             panelStyleClass="pantry-filter-select-overlay"
             appendTo="body"
-            [placeholder]="'inventoryTable.allLocations' | transloco">
+            [ariaLabel]="'inventoryTable.filterLocation' | transloco">
             <ng-template pTemplate="selectedItem" let-selected>
               @if (selected) {
-                <div
-                  class="text-sm font-medium flex min-w-0 items-center gap-1.5 text-surface-600 dark:text-surface-400">
-                  <span class="truncate">{{ selected.name }}</span>
+                <div class="text-sm font-medium flex min-w-0 items-center gap-1.5">
+                  <span class="text-surface-500 dark:text-surface-400 font-normal shrink-0"
+                    >{{ 'inventoryTable.filterLocation' | transloco }}:</span
+                  >
+                  <span class="truncate text-surface-900 dark:text-white">{{
+                    selected.id === null ? ('common.all' | transloco) : selected.name
+                  }}</span>
                 </div>
               }
             </ng-template>
@@ -156,7 +166,7 @@
     <!-- High-Density Interactive Data Table -->
     <div
       class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
-      <div class="overflow-x-auto">
+      <div class="hidden md:block overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr
@@ -240,7 +250,7 @@
             class="divide-y divide-surface-200/60 dark:divide-surface-800/60 text-sm font-normal">
             @for (item of displayedItems; track item.id) {
               <tr
-                (click)="onEditItem(item)"
+                (click)="onViewItem(item)"
                 [class.opacity-60]="isOutOfStockItem(item)"
                 [class.bg-primary-50\/20]="isItemSelected(item.id)"
                 class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors group cursor-pointer">
@@ -258,49 +268,39 @@
 
                 <!-- Item Name -->
                 <td class="type-label py-3 px-4 align-middle text-surface-900 dark:text-white">
-                  <div class="flex items-center gap-3">
-                    @if (item.photoUrl || item.photoId; as itemPhotoSrc) {
-                      <div
-                        class="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-surface-200/80 dark:border-surface-700 bg-surface-100 dark:bg-surface-800">
-                        <pantry-auth-image
-                          [src]="item.photoUrl || '/api/v1/media/' + item.photoId"
-                          [alt]="item.name" />
-                      </div>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <a
+                      [routerLink]="['/inventory/items', item.id]"
+                      (click)="$event.stopPropagation()"
+                      class="type-label truncate max-w-[200px] sm:max-w-xs text-left rounded cursor-pointer hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                      [class.line-through]="isOutOfStockItem(item)">
+                      {{ item.name }}
+                    </a>
+                    @if (item.photoUrl || item.photoId) {
+                      <button
+                        type="button"
+                        (click)="openItemPhoto($event, item)"
+                        class="btn-icon-sm shrink-0"
+                        [attr.aria-label]="
+                          'photoPicker.viewItemPhotoAria' | transloco: { name: item.name }
+                        ">
+                        <i class="pi pi-image text-xs" aria-hidden="true"></i>
+                      </button>
                     }
-                    <div class="space-y-0.5 min-w-0">
-                      <div class="flex items-center gap-2">
-                        <button
-                          type="button"
-                          (click)="$event.stopPropagation(); onEditItem(item)"
-                          class="type-label truncate max-w-[200px] sm:max-w-xs text-left rounded cursor-pointer hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                          [class.line-through]="isOutOfStockItem(item)">
-                          {{ item.name }}
-                        </button>
-                      </div>
-                      @if (item.createdBy?.username || item.createdBy?.fullName) {
-                        <div
-                          class="type-meta text-surface-500 dark:text-surface-400 flex items-center gap-1">
-                          <span>{{
-                            'inventoryTable.addedBy'
-                              | transloco
-                                : {
-                                    name: item.createdBy?.username
-                                      ? item.createdBy?.username
-                                      : item.createdBy?.fullName,
-                                  }
-                          }}</span>
-                        </div>
-                      }
-                    </div>
                   </div>
                 </td>
 
                 <!-- Connected Ingredient -->
                 <td class="py-3 px-4 align-middle">
-                  @if (getIngredientName(item.ingredientId)) {
-                    <pantry-badge variant="neutral">
-                      <span>{{ getIngredientName(item.ingredientId) }}</span>
-                    </pantry-badge>
+                  @if (getIngredientName(item.ingredientId); as ingredientName) {
+                    <a
+                      [routerLink]="['/inventory/ingredients', item.ingredientId]"
+                      (click)="$event.stopPropagation()"
+                      class="inline-flex min-h-[42px] items-center rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                      <pantry-badge variant="primary">
+                        <span>{{ ingredientName }}</span>
+                      </pantry-badge>
+                    </a>
                   } @else {
                     <span class="type-meta italic text-surface-500 dark:text-surface-400">{{
                       'inventoryTable.badgeUnassigned' | transloco
@@ -310,7 +310,9 @@
 
                 <!-- Location Pill -->
                 <td class="py-3 px-4 align-middle">
-                  <pantry-badge variant="location">{{ item.location.name }}</pantry-badge>
+                  <pantry-badge variant="location" [borderless]="true">{{
+                    item.location.name
+                  }}</pantry-badge>
                 </td>
 
                 <!-- Quantity (View-Only) -->
@@ -360,21 +362,21 @@
                 <!-- Freshness / Stock Status -->
                 <td class="py-3 px-4 align-middle">
                   @if (isOutOfStockItem(item)) {
-                    <pantry-badge variant="neutral" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
                       {{ 'inventoryTable.badgeOutOfStock' | transloco }}
-                    </pantry-badge>
+                    </span>
                   } @else if (isExpiredItem(item)) {
-                    <pantry-badge variant="expired" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-rose-700 dark:text-rose-400 shrink-0">
                       {{ 'inventoryTable.badgeExpired' | transloco }}
-                    </pantry-badge>
+                    </span>
                   } @else if (isExpiringSoonItem(item)) {
-                    <pantry-badge variant="expiring" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
                       {{ 'inventoryTable.badgeExpiringSoon' | transloco }}
-                    </pantry-badge>
+                    </span>
                   } @else {
-                    <pantry-badge variant="fresh" size="sm" class="shrink-0">
+                    <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                       {{ 'inventoryTable.badgeFresh' | transloco }}
-                    </pantry-badge>
+                    </span>
                   }
                 </td>
               </tr>
@@ -382,6 +384,126 @@
           </tbody>
         </table>
       </div>
+      <ul class="md:hidden divide-y divide-surface-200/60 dark:divide-surface-800/60">
+        @for (item of displayedItems; track item.id) {
+          <li
+            (click)="onViewItem(item)"
+            [class.opacity-60]="isOutOfStockItem(item)"
+            [class.bg-primary-50\/20]="isItemSelected(item.id)"
+            class="p-4 space-y-3 cursor-pointer hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div
+                  class="flex h-[42px] w-[42px] shrink-0 items-center justify-center -ml-2"
+                  (click)="$event.stopPropagation()">
+                  <p-checkbox
+                    [binary]="true"
+                    [ngModel]="isItemSelected(item.id)"
+                    (onChange)="toggleSelectItem(item.id)"
+                    [ariaLabel]="'inventory.selectItem' | transloco: { name: item.name }"
+                    styleClass="align-middle" />
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <h3
+                      class="type-label break-words text-surface-900 dark:text-white"
+                      [class.line-through]="isOutOfStockItem(item)">
+                      {{ item.name }}
+                    </h3>
+                    @if (item.photoUrl || item.photoId) {
+                      <button
+                        type="button"
+                        (click)="openItemPhoto($event, item)"
+                        class="btn-icon-sm shrink-0"
+                        [attr.aria-label]="
+                          'photoPicker.viewItemPhotoAria' | transloco: { name: item.name }
+                        ">
+                        <i class="pi pi-image text-xs" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </div>
+                  <p class="mt-1 text-sm tabular-nums text-surface-700 dark:text-surface-300">
+                    {{ item.quantity | number: '1.0-3' }}
+                    {{ item.unit.shortName || item.unit.name }}
+                  </p>
+                </div>
+              </div>
+              <div class="flex shrink-0 gap-1" (click)="$event.stopPropagation()">
+                <a
+                  [routerLink]="['/inventory/items', item.id, 'edit']"
+                  class="btn-icon shrink-0"
+                  [attr.aria-label]="'ingredientDetail.editItem' | transloco: { name: item.name }">
+                  <i class="pi pi-pencil" aria-hidden="true"></i>
+                </a>
+                <button
+                  type="button"
+                  class="btn-icon shrink-0"
+                  (click)="onDeleteItem(item, $event)"
+                  [attr.aria-label]="
+                    'ingredientDetail.deleteItem' | transloco: { name: item.name }
+                  ">
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <pantry-badge variant="location" [borderless]="true">{{
+                item.location.name
+              }}</pantry-badge>
+              @if (isOutOfStockItem(item)) {
+                <span class="text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
+                  {{ 'inventoryTable.badgeOutOfStock' | transloco }}
+                </span>
+              } @else if (isExpiredItem(item)) {
+                <span class="text-xs font-medium text-rose-700 dark:text-rose-400 shrink-0">
+                  {{ 'inventoryTable.badgeExpired' | transloco }}
+                </span>
+              } @else if (isExpiringSoonItem(item)) {
+                <span class="text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
+                  {{ 'inventoryTable.badgeExpiringSoon' | transloco }}
+                </span>
+              } @else {
+                <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                  {{ 'inventoryTable.badgeFresh' | transloco }}
+                </span>
+              }
+              @if (getIngredientName(item.ingredientId); as ingredientName) {
+                <a
+                  [routerLink]="['/inventory/ingredients', item.ingredientId]"
+                  (click)="$event.stopPropagation()"
+                  class="inline-flex items-center rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                  <pantry-badge variant="primary" size="sm" class="shrink-0">
+                    {{ ingredientName }}
+                  </pantry-badge>
+                </a>
+              }
+            </div>
+            <p class="type-meta text-surface-600 dark:text-surface-300">
+              {{ 'inventoryTable.colExpirationDate' | transloco }}:
+              @if (item.expirationDate) {
+                @let flagged =
+                  (isExpiredItem(item) || isExpiringSoonItem(item)) && !isOutOfStockItem(item);
+                <span
+                  [class.text-rose-700]="isExpiredItem(item) && !isOutOfStockItem(item)"
+                  [class.dark:text-rose-400]="isExpiredItem(item) && !isOutOfStockItem(item)"
+                  [class.text-amber-700]="
+                    isExpiringSoonItem(item) && !isExpiredItem(item) && !isOutOfStockItem(item)
+                  "
+                  [class.dark:text-amber-400]="
+                    isExpiringSoonItem(item) && !isExpiredItem(item) && !isOutOfStockItem(item)
+                  "
+                  [class.font-medium]="flagged">
+                  {{ item.expirationDate | date: 'mediumDate' }}
+                </span>
+              } @else {
+                <span class="italic text-surface-500 dark:text-surface-400">{{
+                  'inventoryTable.noExpiration' | transloco
+                }}</span>
+              }
+            </p>
+          </li>
+        }
+      </ul>
       <!-- Pagination Controls -->
       <pantry-data-table-pagination
         [totalItems]="filteredItems.length"
@@ -470,23 +592,6 @@
       </button>
     </div>
   </ng-template>
-
-  <!-- Add Item Modal Dialog -->
-  <p-dialog
-    [(visible)]="displayAddModal"
-    [modal]="true"
-    [dismissableMask]="true"
-    appendTo="body"
-    [style]="{ width: '90vw', maxWidth: '540px' }"
-    [header]="'inventoryTable.addDialogTitle' | transloco">
-    <div class="pt-2">
-      <pantry-add-item-form
-        (addItem$)="onAddItem($event)"
-        [units]="units"
-        [locations]="locations"
-        [ingredients]="ingredients"></pantry-add-item-form>
-    </div>
-  </p-dialog>
 
   <!-- Quick Restock Modal Dialog -->
   <p-dialog
@@ -687,6 +792,13 @@
       </div>
     }
   </p-dialog>
+
+  <pantry-image-lightbox
+    [(visible)]="lightboxVisible"
+    [src]="lightboxSrc()"
+    [title]="lightboxTitle()"
+    [alt]="lightboxTitle()"
+    [caption]="lightboxCaption()" />
 </div>
 
 <!-- Floating Bulk Actions Bar -->

@@ -8,24 +8,33 @@ import {
   signal,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { TranslocoModule } from '@jsverse/transloco';
+import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
 import { IngredientCategory } from '@models/ingredient-category.model';
 import { IngredientGroup } from '@models/ingredient-group.model';
 import { Ingredient } from '@models/ingredient.model';
 import { IngredientCategoryService } from '@services/inventory/ingredient-category.service';
 import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
+import { ToastService } from '@services/toast.service';
 import {
   BadgeComponent,
   CardComponent,
+  ConfirmDialogService,
   EmptyStateComponent,
   SearchInputComponent,
   SkeletonComponent,
 } from '@ui';
 import { disclosureMotion } from '@utility/animationUtility/animations';
 import { PrimeIcons } from 'primeng/api';
-import { forkJoin } from 'rxjs';
+import { firstValueFrom, forkJoin } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
+
+export interface TaxonomyCategorySection {
+  category: IngredientCategory;
+  groups: IngredientGroup[];
+  totalGroups: number;
+  unclassified: boolean;
+}
 
 @Component({
   selector: 'pantry-ingredient-groups-page',
@@ -50,6 +59,9 @@ export class IngredientGroupsPageComponent {
   private readonly ingredientService = inject(IngredientService);
   private readonly groupService = inject(IngredientGroupService);
   private readonly categoryService = inject(IngredientCategoryService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly toastService = inject(ToastService);
+  private readonly transloco = inject(TranslocoService);
   private readonly reload = signal(0);
   private readonly knownIcons = new Set<string>(Object.values(PrimeIcons));
   readonly state = signal<'loading' | 'ready' | 'error' | 'no-kitchen'>('loading');
@@ -68,7 +80,7 @@ export class IngredientGroupsPageComponent {
     }
     return counts;
   });
-  readonly sections = computed(() => {
+  readonly sections = computed<TaxonomyCategorySection[]>(() => {
     const query = this.searchQuery().trim().toLocaleLowerCase();
     const categories = [...this.categories()].sort((a, b) => a.name.localeCompare(b.name));
     const knownIds = new Set(categories.map((category) => category.id));
@@ -197,6 +209,41 @@ export class IngredientGroupsPageComponent {
     this.reload.update((value) => value + 1);
   }
 
+  async deleteCategory(section: TaxonomyCategorySection): Promise<void> {
+    if (section.unclassified) {
+      return;
+    }
+    const { id, name } = section.category;
+    const message =
+      section.totalGroups === 0
+        ? this.transloco.translate('inventory.taxonomy.deleteCategoryEmptyMessage')
+        : section.totalGroups === 1
+          ? this.transloco.translate('inventory.taxonomy.deleteCategoryWithGroupsMessageOne')
+          : this.transloco.translate('inventory.taxonomy.deleteCategoryWithGroupsMessage', {
+              count: section.totalGroups,
+            });
+    const confirmed = await this.confirmDialog.confirm({
+      title: this.transloco.translate('inventory.taxonomy.deleteCategoryTitle', { name }),
+      message,
+      acceptLabel: this.transloco.translate('inventory.taxonomy.deleteCategoryConfirm'),
+      destructive: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await firstValueFrom(this.categoryService.deleteIngredientCategory(id));
+      this.toastService.showSuccess(
+        this.transloco.translate('inventory.taxonomy.categoryDeleted', { name }),
+      );
+      this.retry();
+    } catch {
+      this.toastService.showError(
+        this.transloco.translate('inventory.taxonomy.deleteCategoryError'),
+      );
+    }
+  }
+
   iconClass(icon?: string): string | null {
     return icon && this.knownIcons.has(icon) ? icon : null;
   }
@@ -207,11 +254,9 @@ export class IngredientGroupsPageComponent {
 
   navigateToIngredients(groupId: number, event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('a[href*="/edit"], button')) {
+    if (target?.closest('button')) {
       return;
     }
-    this.router.navigate(['/inventory/ingredients'], {
-      queryParams: { groupId, from: 'groups' },
-    });
+    this.router.navigate(['/inventory/groups', groupId]);
   }
 }

@@ -68,9 +68,9 @@ describe('UnitService', () => {
   it('should convert units via API endpoint', async () => {
     const promise = firstValueFrom(service.convertUnits(1000, 1, 2));
 
-    const req = httpMock.expectOne('/api/v1/units/convert?quantity=1000&fromUnit=1&toUnit=2');
+    const req = httpMock.expectOne('/api/v1/units/convert?quantity=1000&from=1&to=2');
     expect(req.request.method).toBe('GET');
-    req.flush({ status: 'success', data: 1 });
+    req.flush({ status: 'success', data: { quantity: 1 } });
 
     const result = await promise;
     expect(result).toBe(1);

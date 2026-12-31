@@ -42,6 +42,14 @@ import { Toast, ToastService } from '../../services/toast.service';
             <p class="text-sm text-surface-600 dark:text-surface-300">
               {{ toast.message }}
             </p>
+            @if (toast.action; as action) {
+              <button
+                type="button"
+                (click)="triggerAction(toast)"
+                class="mt-2 inline-flex items-center text-sm font-semibold text-primary-700 dark:text-primary-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 rounded">
+                {{ action.label }}
+              </button>
+            }
           </div>
 
           <!-- Close Button -->
@@ -58,8 +66,8 @@ import { Toast, ToastService } from '../../services/toast.service';
   `,
   styles: `
     .toast-stack {
+      top: max(1rem, env(safe-area-inset-top));
       right: max(1rem, env(safe-area-inset-right));
-      bottom: max(1rem, env(safe-area-inset-bottom));
       width: min(24rem, calc(100vw - 2rem));
       max-height: calc(100dvh - 2rem);
       overflow-y: auto;
@@ -120,6 +128,11 @@ export class ToastContainerComponent implements OnInit {
       default:
         return 'pi pi-info-circle';
     }
+  }
+
+  triggerAction(toast: Toast): void {
+    toast.action?.onClick();
+    this.toastService.remove(toast.id);
   }
 
   dismiss(id: string): void {

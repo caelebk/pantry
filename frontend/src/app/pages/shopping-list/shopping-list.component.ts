@@ -13,14 +13,25 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import { Ingredient } from '@models/ingredient.model';
+import { IngredientItem } from '@models/items.model';
+import {
+  MealPlanShoppingDiffItem,
+  MealPlanSyncShoppingListItem,
+} from '@models/meal-plan-sync.model';
 import { ShoppingItem } from '@models/shopping-list.model';
 import { Store } from '@models/store.model';
+import { IngredientService } from '@services/inventory/ingredient.service';
+import { ItemService } from '@services/inventory/item.service';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { ShoppingListOfflineService } from '@services/shopping-list-offline.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { StoreService } from '@services/store.service';
+import { ToastService } from '@services/toast.service';
 import { MenuItem } from 'primeng/api';
 import { CheckboxModule } from 'primeng/checkbox';
+import { DialogModule } from 'primeng/dialog';
+import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { SelectModule } from 'primeng/select';
 import { catchError, of } from 'rxjs';
@@ -32,8 +43,8 @@ import {
   CardSurfaceDirective,
   ConfirmDialogService,
   EmptyStateComponent,
-  FormFieldComponent,
   SkeletonComponent,
+  SpinnerComponent,
 } from '@ui';
 import {
   disclosureMotion,
@@ -43,18 +54,10 @@ import {
 
 const ALL_STORES = 'all';
 const NO_STORE = '__no_store__';
-const UNGROUPED = '__ungrouped__';
 
 interface StoreOption {
   value: string;
   label: string;
-}
-
-export interface AisleSection {
-  key: string;
-  groupId: string | null;
-  name: string | null;
-  items: ShoppingItem[];
 }
 
 export interface StoreGroup {
@@ -62,8 +65,19 @@ export interface StoreGroup {
   storeId: string | null;
   name: string | null;
   items: ShoppingItem[];
-  aisleSections: AisleSection[];
 }
+
+export interface QuickAddSuggestion {
+  key: string;
+  kind: 'ingredient' | 'ingredientItem';
+  name: string;
+  meta: string | null;
+  ingredientId?: string;
+  category: string;
+  unit: string;
+}
+
+const MAX_QUICK_ADD_RESULTS = 6;
 
 const storeKey = (item: ShoppingItem): string => item.storeName?.trim() || NO_STORE;
 
@@ -78,14 +92,16 @@ const compareByName = (a: ShoppingItem, b: ShoppingItem): number => a.name.local
     RouterLink,
     TranslocoModule,
     CheckboxModule,
+    DialogModule,
+    InputTextModule,
     MenuModule,
     SelectModule,
     AlertComponent,
     BadgeComponent,
     CardSurfaceDirective,
     EmptyStateComponent,
-    FormFieldComponent,
     SkeletonComponent,
+    SpinnerComponent,
   ],
   templateUrl: './shopping-list.component.html',
   styleUrl: './shopping-list.component.scss',
@@ -98,19 +114,41 @@ export class ShoppingListComponent {
   readonly mealPlannerService = inject(MealPlannerService);
   readonly offlineService = inject(ShoppingListOfflineService);
   private readonly storeService = inject(StoreService);
+  private readonly ingredientService = inject(IngredientService);
+  private readonly itemService = inject(ItemService);
+  private readonly toastService = inject(ToastService);
   private readonly authService = inject(AuthService);
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly transloco = inject(TranslocoService);
   private readonly lang = toSignal(this.transloco.langChanges$);
 
+  readonly allStores = ALL_STORES;
   readonly storeFilter = signal<string>(ALL_STORES);
+  readonly quickAddName = signal<string>('');
+  readonly quickAddDropdownOpen = signal(false);
+  readonly activeQuickAddIndex = signal(-1);
+  readonly editingQuantityItemId = signal<string | null>(null);
+  readonly editingQuantityValue = signal<string>('');
+  readonly mealPlanDialogStyle = {
+    width: 'min(34rem, calc(100vw - 2rem))',
+    maxHeight: 'calc(100dvh - 2rem)',
+  };
+  readonly mealPlanDialogVisible = signal(false);
+  readonly mealPlanDiffLoading = signal(false);
+  readonly mealPlanDiffError = signal<string | null>(null);
+  readonly mealPlanSyncing = signal(false);
+  readonly mealPlanDiffItems = signal<MealPlanShoppingDiffItem[]>([]);
+  readonly selectedMealPlanItemKeys = signal<Set<string>>(new Set());
   readonly cartExpanded = signal(true);
   readonly cartDockPinned = signal(false);
   readonly menuOpen = signal(false);
 
   private readonly storesList = signal<Store[]>([]);
-  private readonly storeGroupOrders = signal<Record<string, string[]>>({});
-  private readonly requestedOrderStoreIds = new Set<string>();
+  private readonly ingredientsList = signal<Ingredient[]>([]);
+  private readonly ingredientItemsList = signal<IngredientItem[]>([]);
 
   private readonly cartSection = viewChild<ElementRef<HTMLElement>>('cartSection');
   private readonly cartToggle = viewChild<ElementRef<HTMLButtonElement>>('cartToggle');
@@ -165,7 +203,6 @@ export class ShoppingListComponent {
     const storesByName = new Map(
       this.storesList().map((store) => [store.name.trim().toLocaleLowerCase(), store.id]),
     );
-    const orders = this.storeGroupOrders();
     const groups = new Map<string, StoreGroup>();
 
     for (const item of this.itemsInFilter().filter((i) => !i.checked)) {
@@ -181,7 +218,6 @@ export class ShoppingListComponent {
           storeId: resolvedStoreId,
           name: key === NO_STORE ? null : key,
           items: [],
-          aisleSections: [],
         };
         groups.set(key, group);
       } else if (!group.storeId && item.storeId) {
@@ -191,22 +227,10 @@ export class ShoppingListComponent {
     }
 
     return [...groups.values()]
-      .map((group) => {
-        const savedOrder = group.storeId ? (orders[group.storeId] ?? []) : [];
-        if (savedOrder.length > 0) {
-          const aisleSections = this.buildAisleSections(group.items, savedOrder);
-          return {
-            ...group,
-            aisleSections,
-            items: aisleSections.flatMap((section) => section.items),
-          };
-        }
-        return {
-          ...group,
-          aisleSections: [],
-          items: [...group.items].sort(compareByName),
-        };
-      })
+      .map((group) => ({
+        ...group,
+        items: [...group.items].sort(compareByName),
+      }))
       .sort((a, b) => {
         if (a.name === null) return 1;
         if (b.name === null) return -1;
@@ -221,6 +245,83 @@ export class ShoppingListComponent {
       .filter((item) => item.checked)
       .sort(compareByName),
   );
+
+  readonly allMealPlanItemsSelected = computed(() => {
+    const items = this.mealPlanDiffItems();
+    const selected = this.selectedMealPlanItemKeys();
+    return items.length > 0 && items.every((item) => selected.has(this.mealPlanItemKey(item)));
+  });
+
+  readonly selectedMealPlanCount = computed(() => {
+    const selected = this.selectedMealPlanItemKeys();
+    return this.mealPlanDiffItems().filter((item) => selected.has(this.mealPlanItemKey(item)))
+      .length;
+  });
+
+  readonly quickAddResults = computed<QuickAddSuggestion[]>(() => {
+    const query = this.quickAddName().trim().toLocaleLowerCase();
+    if (!query) return [];
+
+    const ingredients = this.ingredientsList();
+    const ingredientById = new Map(ingredients.map((ing) => [ing.id, ing]));
+
+    const ranked: { score: number; suggestion: QuickAddSuggestion }[] = [];
+
+    const rankName = (name: string): number => {
+      const normalized = name.trim().toLocaleLowerCase();
+      if (!normalized) return -1;
+      if (normalized === query) return 0;
+      if (normalized.startsWith(query)) return 1;
+      const wordMatch = normalized.split(/\s+/).some((word) => word.startsWith(query));
+      if (wordMatch) return 2;
+      if (normalized.includes(query)) return 3;
+      return -1;
+    };
+
+    for (const ingredient of ingredients) {
+      const score = rankName(ingredient.name);
+      if (score === -1) continue;
+      ranked.push({
+        score: score * 2,
+        suggestion: {
+          key: `ingredient:${ingredient.id}`,
+          kind: 'ingredient',
+          name: ingredient.name,
+          meta: ingredient.ingredientGroup?.name?.trim() || null,
+          ingredientId: ingredient.id,
+          category: ingredient.ingredientGroup?.name?.trim() || 'General',
+          unit: ingredient.defaultUnit?.shortName || ingredient.defaultUnit?.name || 'pc',
+        },
+      });
+    }
+
+    for (const item of this.ingredientItemsList()) {
+      const score = rankName(item.name);
+      if (score === -1) continue;
+      const linkedIngredient = item.ingredientId
+        ? ingredientById.get(item.ingredientId)
+        : undefined;
+      const unitLabel = item.unit?.shortName || item.unit?.name || 'pc';
+      const metaParts: string[] = [];
+      if (item.location?.name?.trim()) metaParts.push(item.location.name.trim());
+      if (Number.isFinite(item.quantity)) metaParts.push(`${item.quantity} ${unitLabel}`);
+      ranked.push({
+        score: score * 2 + 1,
+        suggestion: {
+          key: `item:${item.id}`,
+          kind: 'ingredientItem',
+          name: item.name,
+          meta: metaParts.length > 0 ? metaParts.join(' · ') : null,
+          ingredientId: item.ingredientId,
+          category: linkedIngredient?.ingredientGroup?.name?.trim() || 'General',
+          unit: unitLabel,
+        },
+      });
+    }
+
+    ranked.sort((a, b) => a.score - b.score || a.suggestion.name.localeCompare(b.suggestion.name));
+    return ranked.slice(0, MAX_QUICK_ADD_RESULTS).map((entry) => entry.suggestion);
+  });
 
   constructor() {
     effect(() => {
@@ -244,31 +345,11 @@ export class ShoppingListComponent {
       onCleanup(() => observer.disconnect());
     });
 
-    // Reset cached store metadata when kitchen changes and load active kitchen stores
+    // Reset cached store and catalog metadata when kitchen changes
     effect(() => {
       this.authService.activeKitchen();
-      this.requestedOrderStoreIds.clear();
-      this.storeGroupOrders.set({});
       this.loadStores();
-    });
-
-    // Fetch saved aisle order lazily for stores present on the shopping list
-    effect(() => {
-      const storeIds = new Set<string>();
-      const storesByName = new Map(
-        this.storesList().map((store) => [store.name.trim().toLocaleLowerCase(), store.id]),
-      );
-      for (const item of this.shoppingListService.items()) {
-        if (item.storeId) {
-          storeIds.add(item.storeId);
-        } else if (item.storeName?.trim()) {
-          const matchedId = storesByName.get(item.storeName.trim().toLocaleLowerCase());
-          if (matchedId) storeIds.add(matchedId);
-        }
-      }
-      for (const storeId of storeIds) {
-        this.ensureStoreGroupOrderLoaded(storeId);
-      }
+      this.loadQuickAddCatalog();
     });
 
     // Live household sync via authenticated SSE while page is mounted and online
@@ -291,62 +372,23 @@ export class ShoppingListComponent {
       });
   }
 
-  private ensureStoreGroupOrderLoaded(storeId: string): void {
-    if (
-      !storeId ||
-      this.requestedOrderStoreIds.has(storeId) ||
-      typeof this.storeService?.getGroupOrder !== 'function'
-    ) {
-      return;
+  private loadQuickAddCatalog(): void {
+    if (typeof this.ingredientService?.getIngredients === 'function') {
+      this.ingredientService
+        .getIngredients()
+        .pipe(catchError(() => of([] as Ingredient[])))
+        .subscribe((ingredients) => {
+          this.ingredientsList.set(ingredients);
+        });
     }
-    this.requestedOrderStoreIds.add(storeId);
-    this.storeService
-      .getGroupOrder(storeId)
-      .pipe(catchError(() => of([] as string[])))
-      .subscribe((order) => {
-        this.storeGroupOrders.update((curr) => ({ ...curr, [storeId]: order }));
-      });
-  }
-
-  private buildAisleSections(items: ShoppingItem[], savedOrder: string[]): AisleSection[] {
-    const sections = new Map<string, AisleSection>();
-
-    for (const item of items) {
-      const groupId = item.ingredientGroupId ? String(item.ingredientGroupId) : null;
-      const groupName = item.ingredientGroupName?.trim() || null;
-      const key = groupId ? `id:${groupId}` : groupName ? `name:${groupName}` : UNGROUPED;
-
-      let section = sections.get(key);
-      if (!section) {
-        section = { key, groupId, name: groupName, items: [] };
-        sections.set(key, section);
-      }
-      section.items.push(item);
+    if (typeof this.itemService?.getIngredientItems === 'function') {
+      this.itemService
+        .getIngredientItems()
+        .pipe(catchError(() => of([] as IngredientItem[])))
+        .subscribe((items) => {
+          this.ingredientItemsList.set(items);
+        });
     }
-
-    const orderIndex = new Map<string, number>();
-    savedOrder.forEach((id, index) => {
-      orderIndex.set(String(id), index);
-    });
-
-    return [...sections.values()]
-      .map((section) => ({
-        ...section,
-        items: [...section.items].sort(compareByName),
-      }))
-      .sort((a, b) => {
-        const aIdx = a.groupId !== null ? orderIndex.get(a.groupId) : undefined;
-        const bIdx = b.groupId !== null ? orderIndex.get(b.groupId) : undefined;
-
-        if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
-        if (aIdx !== undefined) return -1;
-        if (bIdx !== undefined) return 1;
-
-        if (a.name === null && b.name === null) return 0;
-        if (a.name === null) return 1;
-        if (b.name === null) return -1;
-        return a.name.localeCompare(b.name);
-      });
   }
 
   goToAddItemPage(): void {
@@ -358,11 +400,314 @@ export class ShoppingListComponent {
   }
 
   autoFillFromMealPlanner(): void {
-    this.mealPlannerService.addAllMissingToShoppingList();
+    if (
+      typeof this.mealPlannerService?.meals !== 'function' ||
+      typeof this.mealPlannerService?.getShoppingDiff !== 'function'
+    ) {
+      this.mealPlannerService.addAllMissingToShoppingList();
+      return;
+    }
+
+    const today = this.mealPlannerService.todayDate();
+    const upcoming = this.mealPlannerService
+      .meals()
+      .filter((m) => !m.cooked && m.plannedDate >= today)
+      .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
+
+    if (upcoming.length === 0) {
+      this.toastService.showInfo(this.transloco.translate('mealPlanner.toast.allPlannedStocked'));
+      return;
+    }
+
+    const startDate = upcoming[0].plannedDate;
+    const endDate = upcoming[upcoming.length - 1].plannedDate;
+
+    this.mealPlanDialogVisible.set(true);
+    this.mealPlanDiffLoading.set(true);
+    this.mealPlanDiffError.set(null);
+    this.mealPlanDiffItems.set([]);
+    this.selectedMealPlanItemKeys.set(new Set());
+
+    this.mealPlannerService.getShoppingDiff(startDate, endDate, false).subscribe({
+      next: (diff) => {
+        const missing = (diff.items || []).filter((item) => item.missingQuantity > 0);
+        this.mealPlanDiffItems.set(missing);
+        this.selectedMealPlanItemKeys.set(
+          new Set(missing.map((item) => this.mealPlanItemKey(item))),
+        );
+        this.mealPlanDiffLoading.set(false);
+      },
+      error: () => {
+        this.mealPlanDiffLoading.set(false);
+        this.mealPlanDiffError.set(this.transloco.translate('shoppingList.mealPlanSync.loadError'));
+      },
+    });
+  }
+
+  mealPlanItemKey(item: MealPlanShoppingDiffItem): string {
+    return `${item.ingredientId}:${item.unitId ?? item.unitName ?? ''}`;
+  }
+
+  isMealPlanItemSelected(item: MealPlanShoppingDiffItem): boolean {
+    return this.selectedMealPlanItemKeys().has(this.mealPlanItemKey(item));
+  }
+
+  toggleMealPlanItem(item: MealPlanShoppingDiffItem, checked: boolean): void {
+    const key = this.mealPlanItemKey(item);
+    this.selectedMealPlanItemKeys.update((curr) => {
+      const next = new Set(curr);
+      if (checked) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+  }
+
+  toggleAllMealPlanItems(checked: boolean): void {
+    if (checked) {
+      this.selectedMealPlanItemKeys.set(
+        new Set(this.mealPlanDiffItems().map((item) => this.mealPlanItemKey(item))),
+      );
+    } else {
+      this.selectedMealPlanItemKeys.set(new Set());
+    }
+  }
+
+  closeMealPlanDialog(): void {
+    if (this.mealPlanSyncing()) return;
+    this.mealPlanDialogVisible.set(false);
+  }
+
+  confirmMealPlanSync(): void {
+    if (this.mealPlanSyncing()) return;
+    const selectedKeys = this.selectedMealPlanItemKeys();
+    const itemsToSync: MealPlanSyncShoppingListItem[] = this.mealPlanDiffItems()
+      .filter((item) => selectedKeys.has(this.mealPlanItemKey(item)))
+      .map((item) => ({
+        ingredientId: item.ingredientId,
+        name: item.ingredientName,
+        quantity: item.missingQuantity,
+        unit: item.unitShortName || item.unitName || 'pc',
+        category: item.ingredientGroupName || 'General',
+        storeId: item.suggestedStoreId,
+      }));
+
+    if (itemsToSync.length === 0) return;
+
+    this.mealPlanSyncing.set(true);
+    this.mealPlannerService.syncToShoppingList(itemsToSync).subscribe({
+      next: (res) => {
+        this.mealPlanSyncing.set(false);
+        this.mealPlanDialogVisible.set(false);
+        const count = res.addedCount + res.mergedCount;
+        this.toastService.showSuccess(
+          this.transloco.translate('mealPlanner.toast.addedItems', { count }),
+        );
+      },
+      error: () => {
+        this.mealPlanSyncing.set(false);
+        this.toastService.showError(
+          this.transloco.translate('mealPlanner.toast.syncFailed') ||
+            'Failed to sync meal plan to shopping list.',
+        );
+      },
+    });
+  }
+
+  onQuickAddInput(value: string): void {
+    this.quickAddName.set(value);
+    this.activeQuickAddIndex.set(-1);
+    this.quickAddDropdownOpen.set(value.trim().length > 0);
+  }
+
+  onQuickAddFocus(): void {
+    if (this.quickAddName().trim().length > 0) {
+      this.quickAddDropdownOpen.set(true);
+    }
+  }
+
+  onQuickAddBlur(): void {
+    this.quickAddDropdownOpen.set(false);
+    this.activeQuickAddIndex.set(-1);
+  }
+
+  onQuickAddKeydown(event: KeyboardEvent): void {
+    const results = this.quickAddResults();
+    if (event.key === 'Escape') {
+      this.quickAddDropdownOpen.set(false);
+      this.activeQuickAddIndex.set(-1);
+      return;
+    }
+    if (!this.quickAddDropdownOpen() || results.length === 0) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.activeQuickAddIndex.update((index) => (index + 1) % results.length);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.activeQuickAddIndex.update((index) => (index <= 0 ? results.length - 1 : index - 1));
+    } else if (event.key === 'Enter') {
+      const index = this.activeQuickAddIndex();
+      if (index >= 0 && index < results.length) {
+        event.preventDefault();
+        this.selectQuickAddSuggestion(results[index]);
+      }
+    }
+  }
+
+  selectQuickAddSuggestion(suggestion: QuickAddSuggestion): void {
+    const { storeName, storeId } = this.getActiveStoreTarget();
+    this.shoppingListService.addItem({
+      ingredientId: suggestion.ingredientId,
+      name: suggestion.name,
+      quantity: 1,
+      unit: suggestion.unit,
+      category: suggestion.category,
+      storeName,
+      storeId,
+      source: 'manual',
+    });
+    this.quickAddName.set('');
+    this.quickAddDropdownOpen.set(false);
+    this.activeQuickAddIndex.set(-1);
+  }
+
+  goToCreateIngredient(): void {
+    const name = this.quickAddName().trim();
+    this.quickAddDropdownOpen.set(false);
+    this.activeQuickAddIndex.set(-1);
+    this.router.navigate(['/inventory/ingredients/new'], {
+      queryParams: name ? { name } : undefined,
+    });
+  }
+
+  goToCreateIngredientItem(): void {
+    const name = this.quickAddName().trim();
+    this.quickAddDropdownOpen.set(false);
+    this.activeQuickAddIndex.set(-1);
+    this.router.navigate(['/inventory/items/new'], {
+      queryParams: name ? { name } : undefined,
+    });
+  }
+
+  submitQuickAdd(): void {
+    const trimmed = this.quickAddName().trim();
+    if (!trimmed) return;
+
+    const results = this.quickAddResults();
+    if (results.length === 0) {
+      this.quickAddDropdownOpen.set(true);
+      this.activeQuickAddIndex.set(-1);
+      return;
+    }
+
+    const activeIndex = this.activeQuickAddIndex();
+    const target =
+      activeIndex >= 0 && activeIndex < results.length ? results[activeIndex] : results[0];
+    this.selectQuickAddSuggestion(target);
+  }
+
+  private getActiveStoreTarget(): { storeName: string; storeId?: string } {
+    const filter = this.storeFilter();
+    const matchedStore =
+      filter !== ALL_STORES && filter !== NO_STORE
+        ? this.storesList().find((s) => s.name.trim() === filter)
+        : undefined;
+    return {
+      storeName: filter !== ALL_STORES && filter !== NO_STORE ? filter : '',
+      storeId: matchedStore?.id,
+    };
+  }
+
+  adjustQuantity(event: Event, item: ShoppingItem, delta: number): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const nextQty = Math.max(1, Number((item.quantity + delta).toFixed(2)));
+    if (nextQty === item.quantity) return;
+    this.shoppingListService.updateItemQuantity(item.id, nextQty);
+  }
+
+  startEditQuantity(event: Event, item: ShoppingItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const formatted = String(Number(item.quantity.toFixed(2)));
+    this.editingQuantityItemId.set(item.id);
+    this.editingQuantityValue.set(formatted);
+    setTimeout(() => {
+      const el = document.querySelector(
+        `input[data-qty-input-id="${item.id}"]`,
+      ) as HTMLInputElement | null;
+      if (!el) return;
+      el.value = formatted;
+      el.focus();
+      el.select();
+    }, 0);
+  }
+
+  onEditQuantityInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    if (!target) return;
+    this.editingQuantityValue.set(target.value);
+  }
+
+  onEditQuantityFocus(event: FocusEvent): void {
+    const target = event.target as HTMLInputElement | null;
+    target?.select();
+  }
+
+  commitEditQuantity(item: ShoppingItem): void {
+    if (this.editingQuantityItemId() !== item.id) return;
+    const raw = String(this.editingQuantityValue() ?? '').trim();
+    const parsed = Number(raw);
+    this.editingQuantityItemId.set(null);
+    this.editingQuantityValue.set('');
+
+    if (!raw || !Number.isFinite(parsed) || parsed <= 0) return;
+    const nextQty = Number(parsed.toFixed(2));
+    if (nextQty <= 0 || nextQty === item.quantity) return;
+    this.shoppingListService.updateItemQuantity(item.id, nextQty);
+  }
+
+  cancelEditQuantity(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.editingQuantityItemId.set(null);
+    this.editingQuantityValue.set('');
+  }
+
+  onEditQuantityKeydown(event: KeyboardEvent, item: ShoppingItem): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.commitEditQuantity(item);
+    } else if (event.key === 'Escape') {
+      this.cancelEditQuantity(event);
+    }
+  }
+
+  removeRowItem(event: Event, item: ShoppingItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.shoppingListService.removeItem(item.id);
   }
 
   toggleItem(id: string): void {
+    const existing = this.shoppingListService.items().find((i) => i.id === id);
+    const willCheck = existing ? !existing.checked : false;
     this.shoppingListService.toggleItem(id);
+
+    if (existing && willCheck) {
+      this.toastService.show({
+        type: 'info',
+        message: this.transloco.translate('shoppingList.toast.checkedOff', { name: existing.name }),
+        duration: 5000,
+        action: {
+          label: this.transloco.translate('shoppingList.toast.undo'),
+          onClick: () => this.shoppingListService.toggleItem(id),
+        },
+      });
+    }
   }
 
   toggleCart(): void {

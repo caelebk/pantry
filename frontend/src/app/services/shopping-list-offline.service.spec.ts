@@ -147,4 +147,17 @@ describe('ShoppingListOfflineService', () => {
       expect(remaining[0].itemId).toBe('item-2');
     }
   });
+
+  it('remaps queued toggle_checked tempId to real backend id', () => {
+    service.enqueueToggleChecked('offline-temp-1', true, 'kitchen-1');
+    service.remapTempItemId('kitchen-1', 'offline-temp-1', 'real-uuid-123');
+
+    const queue = service.getQueue('kitchen-1');
+    expect(queue.length).toBe(1);
+    expect(queue[0].type).toBe('toggle_checked');
+    if (queue[0].type === 'toggle_checked') {
+      expect(queue[0].itemId).toBe('real-uuid-123');
+      expect(queue[0].checked).toBe(true);
+    }
+  });
 });

@@ -18,7 +18,7 @@ import recipes from './recipes.routes.ts';
 import shoppingList from './shopping-list.routes.ts';
 import stores from './stores.routes.ts';
 import units from './units.routes.ts';
-import { authRoutes } from './auth.routes.ts';
+import { authRoutes, meRoutes } from './auth.routes.ts';
 import { kitchenRoutes } from './kitchen.routes.ts';
 import { apiTokenRoutes } from './api-tokens.routes.ts';
 import { mcpRoutes } from './mcp.routes.ts';
@@ -35,7 +35,7 @@ v1.route('/tokens', apiTokenRoutes);
 v1.route('/mcp', mcpRoutes);
 v1.route('/ai', aiRoutes);
 v1.route('/notifications', notificationRoutes);
-v1.route('/', authRoutes); // Exposes /me/profile, /me/password, /me/sessions under /v1/me/*
+v1.route('/', meRoutes); // Exposes /me/profile, /me/password, /me/sessions under /v1/me/*
 
 // Domain route modules
 v1.route('/ingredient-categories', ingredientCategories);

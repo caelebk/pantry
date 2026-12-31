@@ -295,8 +295,7 @@ export class DigestService {
       | undefined;
     const kitchenName = kitchenRow?.name || 'Your Kitchen';
 
-    const nowMs = now.getTime();
-    const windowEndMs = nowMs + prefs.expiryWindowDays * MS_PER_DAY;
+    const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 
     const itemRows = db.prepare(
       `SELECT ii.id, ii.label, ii.quantity, ii.expiration_date,
@@ -312,13 +311,20 @@ export class DigestService {
 
     const expiringCandidates: Array<{ expMs: number; item: DigestExpiringItemDTO }> = [];
     for (const row of itemRows) {
-      const expMs = new Date(row.expiration_date).getTime();
-      if (!Number.isFinite(expMs)) continue;
-      if (expMs < nowMs || expMs > windowEndMs) continue;
+      const calendar = /^(\d{4})-(\d{2})-(\d{2})/.exec(row.expiration_date.trim());
+      let expDayMs: number;
+      if (calendar) {
+        expDayMs = Date.UTC(Number(calendar[1]), Number(calendar[2]) - 1, Number(calendar[3]));
+      } else {
+        const parsed = new Date(row.expiration_date);
+        if (!Number.isFinite(parsed.getTime())) continue;
+        expDayMs = Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
+      }
+      const daysUntilExpiry = Math.round((expDayMs - todayUtcMs) / MS_PER_DAY);
+      if (daysUntilExpiry < 0 || daysUntilExpiry > prefs.expiryWindowDays) continue;
 
-      const daysUntilExpiry = Math.max(0, Math.floor((expMs - nowMs) / MS_PER_DAY));
       expiringCandidates.push({
-        expMs,
+        expMs: expDayMs,
         item: {
           id: row.id,
           label: row.label,
@@ -440,6 +446,10 @@ export class DigestService {
               u.email AS user_email
        FROM notification_preferences np
        INNER JOIN users u ON u.id = np.user_id
+       INNER JOIN kitchen_memberships km
+         ON km.kitchen_id = np.kitchen_id
+         AND km.user_id = np.user_id
+         AND km.status = 'active'
        WHERE np.digest_enabled = 1
          AND np.digest_hour = ?
          AND u.status = 'active'`,

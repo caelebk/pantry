@@ -2,9 +2,11 @@
  * Input validators and SSRF URL safety checks for AI Assistant endpoints.
  */
 
-import { AiProviderType } from '../models/data-models/ai.model.ts';
+import { AiProviderType, VisionSupport } from '../models/data-models/ai.model.ts';
+import { isValidUUID } from '../utils/validators.ts';
 
 const VALID_PROVIDER_TYPES: readonly AiProviderType[] = ['openai_compatible', 'anthropic'];
+const VALID_VISION_SUPPORT: readonly VisionSupport[] = ['yes', 'no', 'unknown'];
 
 export interface ValidationResult {
   isValid: boolean;
@@ -35,6 +37,10 @@ export function validateProviderBaseUrl(
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { valid: false, error: 'Base URL must use http:// or https://.' };
+  }
+
+  if (parsed.username || parsed.password) {
+    return { valid: false, error: 'Base URL must not contain embedded credentials.' };
   }
 
   if (parsed.search || parsed.hash) {
@@ -121,6 +127,15 @@ export function validateCreateProviderRequest(body: unknown): ValidationResult {
     }
   }
 
+  if (rec.visionSupport !== undefined && rec.visionSupport !== null) {
+    if (
+      typeof rec.visionSupport !== 'string' ||
+      !VALID_VISION_SUPPORT.includes(rec.visionSupport as VisionSupport)
+    ) {
+      errors.push(`visionSupport must be one of: ${VALID_VISION_SUPPORT.join(', ')}.`);
+    }
+  }
+
   return { isValid: errors.length === 0, errors };
 }
 
@@ -182,6 +197,15 @@ export function validateUpdateProviderRequest(body: unknown): ValidationResult {
     }
   }
 
+  if (rec.visionSupport !== undefined && rec.visionSupport !== null) {
+    if (
+      typeof rec.visionSupport !== 'string' ||
+      !VALID_VISION_SUPPORT.includes(rec.visionSupport as VisionSupport)
+    ) {
+      errors.push(`visionSupport must be one of: ${VALID_VISION_SUPPORT.join(', ')}.`);
+    }
+  }
+
   return { isValid: errors.length === 0, errors };
 }
 
@@ -235,5 +259,23 @@ export function validateToolDecisionRequest(body: unknown): ValidationResult {
   if (rec.decision !== 'approve' && rec.decision !== 'deny') {
     errors.push('decision must be "approve" or "deny".');
   }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateAnalyzeItemPhotoRequest(body: unknown): ValidationResult {
+  const errors: string[] = [];
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { isValid: false, errors: ['Request body must be a plain object.'] };
+  }
+  const rec = body as Record<string, unknown>;
+
+  if (typeof rec.mediaId !== 'string' || !rec.mediaId.trim() || !isValidUUID(rec.mediaId.trim())) {
+    errors.push('mediaId must be a valid UUID.');
+  }
+
+  if (rec.providerId !== undefined && typeof rec.providerId !== 'string') {
+    errors.push('providerId must be a string.');
+  }
+
   return { isValid: errors.length === 0, errors };
 }

@@ -463,17 +463,41 @@ export class AddRecipeFormComponent implements OnInit {
     }
 
     const matchedRows: FormIngredientRow[] = [];
+    const matchedByIngredientId = new Map<string, FormIngredientRow>();
     const unmatched: UnmatchedImportedItem[] = [];
 
     for (const ing of draft.ingredients || []) {
       if (ing.ingredientId) {
         const catalogIng = this.ingredientMap.get(ing.ingredientId);
-        matchedRows.push({
+        const qty = ing.quantity && ing.quantity > 0 ? ing.quantity : 1;
+        const unitId = ing.unitId ?? catalogIng?.defaultUnit?.id ?? null;
+        const existingRow = matchedByIngredientId.get(ing.ingredientId);
+        if (existingRow) {
+          if (existingRow.unitId === unitId) {
+            existingRow.quantity = Math.round((existingRow.quantity + qty) * 1000) / 1000;
+          } else {
+            unmatched.push({
+              id: crypto.randomUUID(),
+              rawText: ing.rawText,
+              suggestedName: (
+                ing.ingredientName ||
+                ing.suggestedNewIngredientName ||
+                ing.rawText
+              ).trim(),
+              quantity: ing.quantity,
+              unitId: ing.unitId,
+            });
+          }
+          continue;
+        }
+        const row: FormIngredientRow = {
           id: crypto.randomUUID(),
           ingredientId: ing.ingredientId,
-          quantity: ing.quantity && ing.quantity > 0 ? ing.quantity : 1,
-          unitId: ing.unitId ?? catalogIng?.defaultUnit?.id ?? null,
-        });
+          quantity: qty,
+          unitId,
+        };
+        matchedByIngredientId.set(ing.ingredientId, row);
+        matchedRows.push(row);
       } else if (ing.suggestedNewIngredientName || ing.rawText) {
         unmatched.push({
           id: crypto.randomUUID(),
@@ -730,7 +754,22 @@ export class AddRecipeFormComponent implements OnInit {
       );
     }
 
+    const seenIngredientIds = new Set<string>();
     for (const row of this.recipeIngredients) {
+      if (row.ingredientId) {
+        if (seenIngredientIds.has(row.ingredientId)) {
+          this.addValidationError(
+            this.transloco.translate('addRecipeForm.validation.duplicateIngredient', {
+              name:
+                this.getIngredientName(row.ingredientId) ||
+                this.transloco.translate('addRecipeForm.validation.ingredientFallbackName'),
+            }),
+            `ing-select-${row.id}`,
+          );
+        } else {
+          seenIngredientIds.add(row.ingredientId);
+        }
+      }
       if (row.ingredientId && (Number(row.quantity) <= 0 || isNaN(Number(row.quantity)))) {
         this.addValidationError(
           this.transloco.translate('addRecipeForm.validation.quantityRequired', {

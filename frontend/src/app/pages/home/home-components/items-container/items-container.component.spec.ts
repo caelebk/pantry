@@ -1,10 +1,12 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Item } from '@models/items.model';
 import { UnitType } from '@models/unit.model';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ItemsContainerComponent } from './items-container.component';
 
 const item: Item = {
@@ -32,7 +34,11 @@ describe('Home stock rows', () => {
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
         }),
       ],
-      providers: [provideRouter([]), provideNoopAnimations()],
+      providers: [
+        provideRouter([]),
+        provideNoopAnimations(),
+        { provide: AuthService, useValue: { isEditorOrOwner: signal(true) } },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(ItemsContainerComponent);
     fixture.componentRef.setInput('items', items);
@@ -41,23 +47,17 @@ describe('Home stock rows', () => {
     fixture.detectChanges();
     return fixture;
   }
-  it('keeps expired names readable and exposes persistent named actions', async () => {
+  it('keeps expired names readable and links each hoverable row to its item detail page without inline actions', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('h4')?.className).not.toContain('line-through');
-    const remove = element.querySelector<HTMLButtonElement>(
-      'button[aria-label="Remove Expired tomatoes"]',
-    );
-    expect(remove).not.toBeNull();
-    expect(remove?.classList.contains('btn-icon')).toBe(true);
-    expect(remove?.closest('[class*="opacity-0"]')).toBeNull();
-    expect(
-      element.querySelector('a[href="/inventory/items/stock-1/edit"]')?.getAttribute('aria-label'),
-    ).toBe('Edit Expired tomatoes');
-    const listener = vi.fn();
-    fixture.componentInstance.removeItem.subscribe(listener);
-    remove?.click();
-    expect(listener).toHaveBeenCalledWith(item);
+    const row = element.querySelector<HTMLAnchorElement>('a.stock-row');
+    expect(row).not.toBeNull();
+    expect(row?.getAttribute('href')).toBe('/inventory/items/stock-1');
+    expect(row?.classList.contains('hover:bg-surface-100/80')).toBe(true);
+    expect(row?.classList.contains('dark:hover:bg-surface-700/50')).toBe(true);
+    expect(element.querySelector('a[href="/inventory/items/stock-1/edit"]')).toBeNull();
+    expect(element.querySelector('button[aria-label="Remove Expired tomatoes"]')).toBeNull();
   });
   it('does not reorder the input array while sorting the preview', async () => {
     const later = { ...item, id: 'later', expirationDate: new Date('2021-01-01') };

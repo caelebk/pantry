@@ -1,4 +1,5 @@
 import { getDB } from '../db/client.ts';
+import { AppError } from '../middleware/errorHandler.ts';
 import {
   CreateMealPlanDTO,
   MealPlanDTO,
@@ -106,6 +107,14 @@ export class MealPlanService {
     const missingJson = JSON.stringify(data.missingIngredients || []);
     const tagsJson = JSON.stringify(data.tags || []);
 
+    if (data.recipeId) {
+      const recipe = db.prepare('SELECT id FROM recipes WHERE id = ? AND kitchen_id = ?').get(
+        data.recipeId,
+        kitchenId,
+      );
+      if (!recipe) throw new AppError(404, 'Recipe not found.');
+    }
+
     db.prepare(`
       INSERT INTO meal_plans (
         id, day, planned_date, meal_type, recipe_id, recipe_name,
@@ -182,6 +191,14 @@ export class MealPlanService {
     const tagsJson = data.tags !== undefined
       ? JSON.stringify(data.tags)
       : JSON.stringify(existing.tags);
+
+    if (data.recipeId) {
+      const recipe = db.prepare('SELECT id FROM recipes WHERE id = ? AND kitchen_id = ?').get(
+        data.recipeId,
+        kitchenId,
+      );
+      if (!recipe) throw new AppError(404, 'Recipe not found.');
+    }
 
     db.prepare(`
       UPDATE meal_plans

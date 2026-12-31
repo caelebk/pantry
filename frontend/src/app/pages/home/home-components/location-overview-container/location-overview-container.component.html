@@ -14,9 +14,12 @@
     </pantry-badge>
   </div>
 
-  <div class="space-y-4">
+  <div class="space-y-2">
     @for (stat of locationStats(); track stat.location.id) {
-      <div>
+      <a
+        routerLink="/inventory/items"
+        [queryParams]="{ locationId: stat.location.id }"
+        class="block min-h-[42px] rounded-xl p-2 -mx-2 transition-colors hover:bg-surface-100/70 dark:hover:bg-surface-800/60 focus-visible:outline-2 focus-visible:outline-primary-500">
         <div class="flex items-center justify-between type-meta mb-1.5">
           <div class="flex items-center gap-2 text-surface-800 dark:text-surface-200">
             <i
@@ -47,7 +50,7 @@
             class="h-full rounded-full bg-surface-400 dark:bg-surface-500 transition-[width] duration-500 motion-reduce:transition-none"
             [style.width.%]="stat.percentage"></div>
         </div>
-      </div>
+      </a>
     }
 
     @if (locationStats().length === 0) {

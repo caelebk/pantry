@@ -148,7 +148,7 @@ describe('InventoryOverviewPageComponent', () => {
     items.mockRestore();
   });
 
-  it('puts a closed Explain this term disclosure inside each example card and keeps destinations available', () => {
+  it('shows the 4-tier guide by default without a toggle button and keeps destinations available', () => {
     component.fetchInventoryData();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -157,6 +157,8 @@ describe('InventoryOverviewPageComponent', () => {
     expect(guide).toBeTruthy();
     expect(guide?.textContent).toContain('How inventory is organized');
     expect(guide?.querySelector('dl')).toBeNull();
+    expect(root.querySelector('#inventory-guide-panel')).not.toBeNull();
+    expect(guide?.querySelector('button[aria-controls="inventory-guide-panel"]')).toBeNull();
 
     const cards = Array.from(guide?.querySelectorAll('.glass-card') ?? []);
     expect(cards).toHaveLength(4);
@@ -198,6 +200,7 @@ describe('InventoryOverviewPageComponent', () => {
 
     const guide = root.querySelector('#inventory-guide')?.closest('section');
     expect(guide).toBeTruthy();
+    expect(guide?.querySelector('button[aria-controls="inventory-guide-panel"]')).toBeNull();
     expect(guide?.textContent).toContain('200 g in the fridge');
 
     for (const href of ['/inventory/ingredients', '/inventory/items', '/inventory/groups']) {
@@ -208,20 +211,22 @@ describe('InventoryOverviewPageComponent', () => {
     itemSpy.mockRestore();
   });
 
-  it('places the terminology guide before current stock and exploration', () => {
+  it('places Needs attention and Stock by location above the fold before exploration and the guide', () => {
     component.items.set([createSyntheticItem()]);
     component.sectionStates.update((states) => ({ ...states, items: 'ready', locations: 'ready' }));
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     const attention = root.querySelector('section[aria-labelledby="inventory-attention"]')!;
+    const locations = root.querySelector('section[aria-labelledby="inventory-locations"]')!;
     const explore = root.querySelector('section[aria-labelledby="inventory-explore"]')!;
     const guide = root.querySelector('section[aria-labelledby="inventory-guide"]')!;
     expect(
-      guide.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
       attention.compareDocumentPosition(explore) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(
+      locations.compareDocumentPosition(explore) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(explore.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('projects the add-stock action inside the empty state', () => {
@@ -240,7 +245,9 @@ describe('InventoryOverviewPageComponent', () => {
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     expect(
-      root.querySelector('section[aria-labelledby="inventory-attention"] a[href*="/edit"]'),
+      root.querySelector(
+        'section[aria-labelledby="inventory-attention"] a[href^="/inventory/items/"]',
+      ),
     ).toBeTruthy();
     const locations = root.querySelector('section[aria-labelledby="inventory-locations"]');
     expect(locations?.textContent).toContain('Location summary unavailable');
@@ -392,7 +399,7 @@ describe('InventoryOverviewPageComponent', () => {
     const attentionSection = root.querySelector('section[aria-labelledby="inventory-attention"]');
     expect(attentionSection).toBeTruthy();
 
-    const previewLinks = attentionSection?.querySelectorAll('ul li a[href*="/edit"]');
+    const previewLinks = attentionSection?.querySelectorAll('ul li a[href^="/inventory/items/"]');
     expect(previewLinks?.length).toBe(3);
 
     const expiredLink = attentionSection?.querySelector('a[href*="status=expired"]');

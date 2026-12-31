@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   effect,
   inject,
   signal,
@@ -28,7 +29,6 @@ import { resolveRecipeRanking } from './recipe-ranking';
 
 export type RecipeSortOption =
   | 'availability'
-  | 'use_it_up'
   | 'priority'
   | 'time-asc'
   | 'time-desc'
@@ -80,6 +80,9 @@ export class RecipesComponent {
   private readonly ingredientService = inject(IngredientService);
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
+  readonly canEdit = computed(() =>
+    this.authService?.isEditorOrOwner ? this.authService.isEditorOrOwner() : true,
+  );
   private readonly cdr = inject(ChangeDetectorRef);
 
   constructor() {
@@ -110,6 +113,7 @@ export class RecipesComponent {
   // Filter & Sort Controls
   searchQuery = '';
   sortBy: RecipeSortOption = 'availability';
+  useItUp = false;
   availabilityFilter: AvailabilityFilterOption = 'all';
   difficultyFilter: DifficultyFilterOption = 'all';
   maxTimeFilter = 0; // 0 means any time
@@ -122,7 +126,6 @@ export class RecipesComponent {
 
   sortOptions: { label: string; value: RecipeSortOption }[] = [
     { label: 'recipes.browse.mostAvailable', value: 'availability' },
-    { label: 'recipes.browse.useItUp', value: 'use_it_up' },
     { label: 'recipes.browse.quickest', value: 'time-asc' },
     { label: 'recipes.browse.longest', value: 'time-desc' },
     { label: 'recipes.browse.easyFirst', value: 'difficulty-asc' },
@@ -218,6 +221,7 @@ export class RecipesComponent {
     const cacheKey = [
       this.searchQuery,
       this.sortBy,
+      this.useItUp,
       this.availabilityFilter,
       this.difficultyFilter,
       this.maxTimeFilter,
@@ -272,7 +276,6 @@ export class RecipesComponent {
     // 5. Sorting
     const sorted = list.sort((a, b) => {
       switch (this.sortBy) {
-        case 'use_it_up':
         case 'priority': {
           const rankA = this.getRecipePriorityScore(a);
           const rankB = this.getRecipePriorityScore(b);
@@ -326,6 +329,20 @@ export class RecipesComponent {
           return a.name.localeCompare(b.name);
       }
     });
+
+    if (this.useItUp && this.sortBy !== 'priority') {
+      sorted.sort((a, b) => {
+        const rankA = this.getRecipePriorityScore(a);
+        const rankB = this.getRecipePriorityScore(b);
+        if (rankB.score !== rankA.score) return rankB.score - rankA.score;
+        if (rankB.expiringCount !== rankA.expiringCount) {
+          return rankB.expiringCount - rankA.expiringCount;
+        }
+        if (rankA.minDays !== rankB.minDays) return rankA.minDays - rankB.minDays;
+        return 0;
+      });
+    }
+
     this.filteredRecipesCacheSource = this.recipes;
     this.filteredRecipesCacheItems = this.pantryItems;
     this.filteredRecipesCacheKey = cacheKey;
@@ -333,13 +350,14 @@ export class RecipesComponent {
     return sorted;
   }
 
-  toggleUseItUpSort(): void {
-    this.sortBy = this.sortBy === 'use_it_up' ? 'availability' : 'use_it_up';
+  toggleUseItUp(): void {
+    this.useItUp = !this.useItUp;
   }
 
   get hasActiveFilters(): boolean {
     return (
       this.searchQuery !== '' ||
+      this.useItUp ||
       this.availabilityFilter !== 'all' ||
       this.difficultyFilter !== 'all' ||
       this.maxTimeFilter > 0 ||
@@ -350,6 +368,7 @@ export class RecipesComponent {
   resetFilters(): void {
     this.searchQuery = '';
     this.sortBy = 'availability';
+    this.useItUp = false;
     this.availabilityFilter = 'all';
     this.difficultyFilter = 'all';
     this.maxTimeFilter = 0;

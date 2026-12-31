@@ -29,7 +29,7 @@ export class KitchenService {
         tap((newKitchen) => {
           const updatedList = [...this.authService.userKitchens(), newKitchen];
           this.authService.userKitchens.set(updatedList);
-          this.authService.activeKitchen.set(newKitchen);
+          this.authService.setActiveKitchen(newKitchen);
         }),
       );
   }

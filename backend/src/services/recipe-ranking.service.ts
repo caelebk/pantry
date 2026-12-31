@@ -52,12 +52,28 @@ export function getNonNegativeDaysUntilExpiry(
   now: Date = new Date(),
 ): number | null {
   if (!expirationDate) return null;
-  const parsed = expirationDate instanceof Date ? expirationDate : new Date(expirationDate);
-  const expMs = parsed.getTime();
-  if (!Number.isFinite(expMs)) return null;
-  const diffMs = expMs - now.getTime();
-  if (diffMs < 0) return null;
-  return Math.floor(diffMs / MS_PER_DAY);
+  let expDayMs: number;
+  if (typeof expirationDate === 'string') {
+    const calendar = /^(\d{4})-(\d{2})-(\d{2})/.exec(expirationDate.trim());
+    if (calendar) {
+      expDayMs = Date.UTC(Number(calendar[1]), Number(calendar[2]) - 1, Number(calendar[3]));
+    } else {
+      const parsed = new Date(expirationDate);
+      if (!Number.isFinite(parsed.getTime())) return null;
+      expDayMs = Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
+    }
+  } else {
+    if (!Number.isFinite(expirationDate.getTime())) return null;
+    expDayMs = Date.UTC(
+      expirationDate.getUTCFullYear(),
+      expirationDate.getUTCMonth(),
+      expirationDate.getUTCDate(),
+    );
+  }
+  const todayDayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const diffDays = Math.round((expDayMs - todayDayMs) / MS_PER_DAY);
+  if (diffDays < 0) return null;
+  return diffDays;
 }
 
 /**
