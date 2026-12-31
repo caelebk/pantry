@@ -1157,6 +1157,24 @@
       "quickAddAria": "Quick add item name",
       "quickAddSubmit": "Add"
     },
+    "quickAdd": {
+      "resultsAria": "Matching ingredients and ingredient items",
+      "typeIngredient": "Ingredient",
+      "typeIngredientItem": "Ingredient Item",
+      "noMatches": "No matching ingredient or ingredient item",
+      "createIngredient": "Create ingredient",
+      "createIngredientItem": "Create ingredient item"
+    },
+    "mealPlanSync": {
+      "title": "Add from meal plan",
+      "selectAll": "Select all",
+      "selectedCount": "{{selected}} of {{total}} selected",
+      "emptyTitle": "All planned meals are stocked",
+      "emptyDescription": "No missing ingredients found for your upcoming meals.",
+      "cancel": "Cancel",
+      "confirm": "Add selected ({{count}})",
+      "loadError": "Could not load meal plan items."
+    },
     "table": {
       "uncategorized": "Uncategorized"
     },
@@ -1171,9 +1189,9 @@
       "editTitle": "Edit Shopping Ingredient",
       "subtitle": "Choose an ingredient, then add purchase details.",
       "purchaseSectionTitle": "Purchase details",
-      "ingredientSection": "Ingredient",
+      "ingredientSection": "Ingredient or Ingredient Item",
       "ingredientHint": "Category and unit come from the catalog.",
-      "searchPlaceholder": "Search ingredients...",
+      "searchPlaceholder": "Search ingredients or ingredient items...",
       "quantity": "Quantity",
       "price": "Estimated Price",
       "pricePlaceholder": "Not estimated",
@@ -1237,7 +1255,7 @@
       "label": "Shopping at",
       "filterLabel": "Store",
       "all": "All stores",
-      "none": "No store",
+      "none": "Any store",
       "remainingOne": "1 item left to buy",
       "remainingMany": "{{count}} items left to buy"
     },
@@ -1247,6 +1265,7 @@
       "forRecipe": "For {{name}}",
       "decreaseQty": "Decrease quantity of {{name}}",
       "increaseQty": "Increase quantity of {{name}}",
+      "editQty": "Edit quantity of {{name}}",
       "removeItem": "Remove {{name}} from shopping list"
     },
     "cart": {
@@ -2122,24 +2141,6 @@
     "SYNCING_ONE": "Syncing 1 pending checkoff...",
     "SYNCING_MANY": "Syncing {{count}} pending checkoffs...",
     "UNGROUPED": "Other"
-  },
-  "STORES": {
-    "AISLE_ORDER": {
-      "BUTTON": "Aisle order",
-      "OPEN_ARIA": "Configure aisle order for {{name}}",
-      "DIALOG_TITLE": "Aisle order — {{name}}",
-      "HINT": "Reorder ingredient groups to match how you walk this store.",
-      "MOVE_UP_ARIA": "Move {{name}} up",
-      "MOVE_DOWN_ARIA": "Move {{name}} down",
-      "SAVE": "Save order",
-      "CANCEL": "Cancel",
-      "SAVED_TOAST": "Store aisle order saved.",
-      "LOAD_ERROR": "Could not load store aisle order. Try again.",
-      "SAVE_ERROR": "Could not save store aisle order. Try again.",
-      "RETRY": "Try again",
-      "EMPTY_GROUPS": "No ingredient groups yet",
-      "EMPTY_GROUPS_DESC": "Create ingredient groups in Inventory first to set an aisle order."
-    }
   },
   "BARCODE": {
     "SCAN_BUTTON": "Scan barcode",

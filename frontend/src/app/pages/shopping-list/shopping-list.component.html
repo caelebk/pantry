@@ -12,12 +12,12 @@
     @if (canEdit()) {
       <div class="page-header__actions">
         <div class="hidden md:flex items-center gap-3">
-          <button type="button" (click)="goToStoreManagement()" class="btn-secondary">
+          <button type="button" (click)="goToStoreManagement()" class="btn-ghost">
             <i class="pi pi-map-marker text-sm" aria-hidden="true"></i>
             <span>{{ 'shoppingList.actions.manageStores' | transloco }}</span>
           </button>
 
-          <button type="button" (click)="autoFillFromMealPlanner()" class="btn-secondary">
+          <button type="button" (click)="autoFillFromMealPlanner()" class="btn-ghost">
             <i class="pi pi-sync text-sm" aria-hidden="true"></i>
             <span>{{ 'shoppingList.actions.syncMealPlan' | transloco }}</span>
           </button>
@@ -81,6 +81,125 @@
     </pantry-alert>
   }
 
+  <ng-template #quickAddForm>
+    <form data-testid="shopping-quick-add" (ngSubmit)="submitQuickAdd()" class="relative w-full">
+      <div class="relative flex items-center w-full">
+        <i
+          class="pi pi-plus absolute left-3.5 text-sm text-surface-400 pointer-events-none"
+          aria-hidden="true"></i>
+        <input
+          type="text"
+          pInputText
+          data-testid="shopping-quick-add-input"
+          name="quickAddName"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          [attr.aria-expanded]="quickAddDropdownOpen() && quickAddName().trim().length > 0"
+          [attr.aria-controls]="quickAddDropdownOpen() ? 'shopping-quick-add-results' : null"
+          [ngModel]="quickAddName()"
+          (ngModelChange)="onQuickAddInput($event)"
+          (focus)="onQuickAddFocus()"
+          (blur)="onQuickAddBlur()"
+          (keydown)="onQuickAddKeydown($event)"
+          [placeholder]="'shoppingList.actions.quickAddPlaceholder' | transloco"
+          [attr.aria-label]="'shoppingList.actions.quickAddAria' | transloco"
+          class="w-full !pl-10 !pr-20" />
+        <button
+          type="submit"
+          [disabled]="quickAddResults().length === 0"
+          class="absolute right-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-colors motion-reduce:transition-none"
+          [class.text-surface-400]="quickAddResults().length === 0"
+          [class.dark:text-surface-500]="quickAddResults().length === 0"
+          [class.cursor-not-allowed]="quickAddResults().length === 0"
+          [class.bg-primary-700]="quickAddResults().length > 0"
+          [class.text-white]="quickAddResults().length > 0"
+          [class.hover:bg-primary-800]="quickAddResults().length > 0"
+          [class.cursor-pointer]="quickAddResults().length > 0">
+          {{ 'shoppingList.actions.quickAddSubmit' | transloco }}
+        </button>
+      </div>
+
+      @if (quickAddDropdownOpen() && quickAddName().trim().length > 0) {
+        <div
+          id="shopping-quick-add-results"
+          data-testid="shopping-quick-add-dropdown"
+          role="listbox"
+          [attr.aria-label]="'shoppingList.quickAdd.resultsAria' | transloco"
+          class="absolute left-0 right-0 top-full mt-1.5 z-40 overflow-hidden rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 shadow-lg">
+          @if (quickAddResults().length > 0) {
+            <ul
+              class="divide-y divide-surface-100 dark:divide-surface-700/70 max-h-72 overflow-y-auto">
+              @for (suggestion of quickAddResults(); track suggestion.key; let i = $index) {
+                <li role="option" [attr.aria-selected]="activeQuickAddIndex() === i">
+                  <button
+                    type="button"
+                    data-testid="shopping-quick-add-option"
+                    class="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors motion-reduce:transition-none cursor-pointer"
+                    [class.bg-surface-100]="activeQuickAddIndex() === i"
+                    [class.dark:bg-surface-700]="activeQuickAddIndex() === i"
+                    [class.hover:bg-surface-50]="activeQuickAddIndex() !== i"
+                    [class.dark:hover:bg-surface-700/60]="activeQuickAddIndex() !== i"
+                    (mousedown)="$event.preventDefault()"
+                    (mouseenter)="activeQuickAddIndex.set(i)"
+                    (click)="selectQuickAddSuggestion(suggestion)">
+                    <div class="min-w-0 flex-1">
+                      <p class="text-sm font-medium text-surface-900 dark:text-white truncate">
+                        {{ suggestion.name }}
+                      </p>
+                      @if (suggestion.meta) {
+                        <p class="type-meta text-surface-500 dark:text-surface-400 truncate">
+                          {{ suggestion.meta }}
+                        </p>
+                      }
+                    </div>
+                    <pantry-badge
+                      [variant]="suggestion.kind === 'ingredient' ? 'neutral' : 'primary'"
+                      size="sm"
+                      class="shrink-0">
+                      {{
+                        (suggestion.kind === 'ingredient'
+                          ? 'shoppingList.quickAdd.typeIngredient'
+                          : 'shoppingList.quickAdd.typeIngredientItem'
+                        ) | transloco
+                      }}
+                    </pantry-badge>
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div data-testid="shopping-quick-add-empty" class="px-3.5 py-3 flex flex-col gap-2.5">
+              <p class="type-meta text-surface-500 dark:text-surface-400">
+                {{ 'shoppingList.quickAdd.noMatches' | transloco }}
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="shopping-quick-add-create-ingredient"
+                  class="btn-ghost !h-8 !px-2.5 text-xs"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="goToCreateIngredient()">
+                  <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+                  <span>{{ 'shoppingList.quickAdd.createIngredient' | transloco }}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="shopping-quick-add-create-item"
+                  class="btn-ghost !h-8 !px-2.5 text-xs"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="goToCreateIngredientItem()">
+                  <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+                  <span>{{ 'shoppingList.quickAdd.createIngredientItem' | transloco }}</span>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </form>
+  </ng-template>
+
   @if (shoppingListService.isLoading()) {
     <div
       class="flex w-full flex-col gap-4"
@@ -99,25 +218,7 @@
     </div>
   } @else if (shoppingListService.items().length === 0) {
     @if (canEdit()) {
-      <form
-        data-testid="shopping-quick-add"
-        (ngSubmit)="submitQuickAdd()"
-        class="flex items-center gap-2">
-        <input
-          type="text"
-          pInputText
-          data-testid="shopping-quick-add-input"
-          name="quickAddName"
-          [ngModel]="quickAddName()"
-          (ngModelChange)="quickAddName.set($event)"
-          [placeholder]="'shoppingList.actions.quickAddPlaceholder' | transloco"
-          [attr.aria-label]="'shoppingList.actions.quickAddAria' | transloco"
-          class="flex-1 min-w-0" />
-        <button type="submit" [disabled]="!quickAddName().trim()" class="btn-primary shrink-0">
-          <i class="pi pi-plus text-xs" aria-hidden="true"></i>
-          <span>{{ 'shoppingList.actions.quickAddSubmit' | transloco }}</span>
-        </button>
-      </form>
+      <ng-container *ngTemplateOutlet="quickAddForm"></ng-container>
     }
 
     <pantry-empty-state
@@ -129,28 +230,14 @@
       actionIcon="pi pi-plus text-sm"
       (actionClick)="goToAddItemPage()" />
   } @else {
-    <div data-testid="shopping-toolbar" class="flex flex-col lg:flex-row lg:items-center gap-3">
-      <form
-        data-testid="shopping-quick-add"
-        (ngSubmit)="submitQuickAdd()"
-        class="flex items-center gap-2 flex-1 min-w-0">
-        <input
-          type="text"
-          pInputText
-          data-testid="shopping-quick-add-input"
-          name="quickAddName"
-          [ngModel]="quickAddName()"
-          (ngModelChange)="quickAddName.set($event)"
-          [placeholder]="'shoppingList.actions.quickAddPlaceholder' | transloco"
-          [attr.aria-label]="'shoppingList.actions.quickAddAria' | transloco"
-          class="flex-1 min-w-0" />
-        <button type="submit" [disabled]="!quickAddName().trim()" class="btn-primary shrink-0">
-          <i class="pi pi-plus text-xs" aria-hidden="true"></i>
-          <span>{{ 'shoppingList.actions.quickAddSubmit' | transloco }}</span>
-        </button>
-      </form>
+    <div
+      data-testid="shopping-toolbar"
+      class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-center">
+      <div class="lg:col-span-8 min-w-0">
+        <ng-container *ngTemplateOutlet="quickAddForm"></ng-container>
+      </div>
 
-      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0">
+      <div class="lg:col-span-4">
         <p-select
           data-select-variant="filter"
           inputId="shopping-store"
@@ -162,7 +249,7 @@
           (ngModelChange)="storeFilter.set($event)"
           [showClear]="storeFilter() !== allStores"
           (onClear)="storeFilter.set(allStores)"
-          styleClass="w-full sm:w-56"
+          styleClass="w-full"
           appendTo="body">
           <ng-template pTemplate="selectedItem" let-selected>
             @if (selected) {
@@ -177,17 +264,6 @@
             }
           </ng-template>
         </p-select>
-
-        @if (toBuyCount() > 0) {
-          <p
-            class="type-label tabular-nums whitespace-nowrap text-surface-600 dark:text-surface-300">
-            @if (toBuyCount() === 1) {
-              {{ 'shoppingList.store.remainingOne' | transloco }}
-            } @else {
-              {{ 'shoppingList.store.remainingMany' | transloco: { count: toBuyCount() } }}
-            }
-          </p>
-        }
       </div>
     </div>
 
@@ -215,7 +291,7 @@
                       {{ group.name ?? ('shoppingList.store.none' | transloco) }}
                     </h2>
                   </div>
-                  <pantry-badge variant="neutral" size="sm" aria-hidden="true">
+                  <pantry-badge variant="neutral" size="sm" [borderless]="true" aria-hidden="true">
                     {{ group.items.length }}
                   </pantry-badge>
                   <span class="sr-only">
@@ -223,38 +299,12 @@
                   </span>
                 </div>
 
-                @if (group.aisleSections.length > 0) {
-                  <div class="divide-y divide-surface-100 dark:divide-surface-700/60">
-                    @for (aisle of group.aisleSections; track aisle.key) {
-                      <div>
-                        <div
-                          class="bg-surface-50/90 px-4 py-1.5 border-b border-surface-100 dark:bg-surface-900/40 dark:border-surface-700/60">
-                          <h3
-                            data-testid="shopping-aisle-heading"
-                            class="type-meta font-semibold text-surface-500 dark:text-surface-400">
-                            {{ aisle.name ?? ('SHOPPING_SYNC.UNGROUPED' | transloco) }}
-                          </h3>
-                        </div>
-                        <ul class="divide-y divide-surface-100 dark:divide-surface-700/60">
-                          @for (item of aisle.items; track item.id) {
-                            <ng-container
-                              *ngTemplateOutlet="
-                                row;
-                                context: { $implicit: item, inCart: false }
-                              " />
-                          }
-                        </ul>
-                      </div>
-                    }
-                  </div>
-                } @else {
-                  <ul class="divide-y divide-surface-100 dark:divide-surface-700/60">
-                    @for (item of group.items; track item.id) {
-                      <ng-container
-                        *ngTemplateOutlet="row; context: { $implicit: item, inCart: false }" />
-                    }
-                  </ul>
-                }
+                <ul class="divide-y divide-surface-100 dark:divide-surface-700/60">
+                  @for (item of group.items; track item.id) {
+                    <ng-container
+                      *ngTemplateOutlet="row; context: { $implicit: item, inCart: false }" />
+                  }
+                </ul>
               </section>
             }
           </div>
@@ -307,7 +357,7 @@
                   class="type-label font-semibold text-surface-800 dark:text-surface-100">
                   {{ 'shoppingList.cart.title' | transloco }}
                 </h2>
-                <pantry-badge variant="fresh" size="sm" aria-hidden="true">
+                <pantry-badge variant="fresh" size="sm" [borderless]="true" aria-hidden="true">
                   {{ cartItems().length }}
                 </pantry-badge>
                 <span class="sr-only">
@@ -479,10 +529,32 @@
           [attr.aria-label]="'shoppingList.row.decreaseQty' | transloco: { name: item.name }">
           <i class="pi pi-minus text-xs" aria-hidden="true"></i>
         </button>
-        <span
-          class="type-label min-w-[3.25rem] text-center tabular-nums text-surface-700 dark:text-surface-200 px-1">
-          {{ item.quantity }} {{ item.unit }}
-        </span>
+        @if (editingQuantityItemId() === item.id) {
+          <div class="flex items-center gap-1 px-0.5">
+            <input
+              type="text"
+              inputmode="decimal"
+              data-testid="shopping-qty-input"
+              [attr.data-qty-input-id]="item.id"
+              [attr.aria-label]="'shoppingList.row.editQty' | transloco: { name: item.name }"
+              [value]="editingQuantityValue()"
+              (input)="onEditQuantityInput($event)"
+              (focus)="onEditQuantityFocus($event)"
+              (keydown)="onEditQuantityKeydown($event, item)"
+              (blur)="commitEditQuantity(item)"
+              class="shopping-qty-input w-16 rounded-md border border-primary-500/60 bg-white dark:bg-surface-900 px-1.5 py-0.5 text-center type-label tabular-nums text-surface-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500/25" />
+            <span class="type-label text-surface-500 dark:text-surface-400">{{ item.unit }}</span>
+          </div>
+        } @else {
+          <button
+            type="button"
+            data-testid="shopping-qty-trigger"
+            (click)="startEditQuantity($event, item)"
+            [attr.aria-label]="'shoppingList.row.editQty' | transloco: { name: item.name }"
+            class="type-label min-w-[3.25rem] rounded-md px-1.5 py-1 text-center tabular-nums text-surface-700 dark:text-surface-200 transition-colors hover:bg-surface-100 dark:hover:bg-surface-700/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/25 cursor-text">
+            {{ item.quantity | number: '1.0-2' }} {{ item.unit }}
+          </button>
+        }
         <button
           type="button"
           class="btn-icon-sm"
@@ -493,7 +565,7 @@
       </div>
     } @else {
       <span class="type-label shrink-0 tabular-nums text-surface-500 dark:text-surface-400 px-1">
-        {{ item.quantity }} {{ item.unit }}
+        {{ item.quantity | number: '1.0-2' }} {{ item.unit }}
       </span>
     }
 
@@ -506,3 +578,121 @@
     </button>
   </li>
 </ng-template>
+
+<p-dialog
+  data-testid="meal-plan-sync-dialog"
+  [visible]="mealPlanDialogVisible()"
+  (visibleChange)="!$event && closeMealPlanDialog()"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [blockScroll]="true"
+  [closable]="!mealPlanSyncing()"
+  [closeOnEscape]="!mealPlanSyncing()"
+  [header]="'shoppingList.mealPlanSync.title' | transloco"
+  [style]="mealPlanDialogStyle"
+  appendTo="body">
+  <div class="space-y-4 pt-1">
+    @if (mealPlanDiffLoading()) {
+      <div class="py-10 flex items-center justify-center">
+        <pantry-spinner size="md" />
+      </div>
+    } @else if (mealPlanDiffError()) {
+      <pantry-alert variant="danger">{{ mealPlanDiffError() }}</pantry-alert>
+      <div class="flex justify-end gap-3">
+        <button type="button" class="btn-secondary" (click)="closeMealPlanDialog()">
+          {{ 'shoppingList.mealPlanSync.cancel' | transloco }}
+        </button>
+      </div>
+    } @else if (mealPlanDiffItems().length === 0) {
+      <pantry-empty-state
+        variant="plain"
+        icon="pi pi-check-circle"
+        [title]="'shoppingList.mealPlanSync.emptyTitle' | transloco"
+        [description]="'shoppingList.mealPlanSync.emptyDescription' | transloco" />
+      <div class="flex justify-end">
+        <button type="button" class="btn-secondary" (click)="closeMealPlanDialog()">
+          {{ 'shoppingList.mealPlanSync.cancel' | transloco }}
+        </button>
+      </div>
+    } @else {
+      <div class="flex items-center justify-between gap-3 px-1">
+        <label class="flex items-center gap-2.5 cursor-pointer select-none">
+          <p-checkbox
+            data-testid="meal-plan-select-all"
+            [binary]="true"
+            [ngModel]="allMealPlanItemsSelected()"
+            (onChange)="toggleAllMealPlanItems(!!$event.checked)" />
+          <span class="type-label text-surface-700 dark:text-surface-200">
+            {{ 'shoppingList.mealPlanSync.selectAll' | transloco }}
+          </span>
+        </label>
+        <span class="type-meta tabular-nums text-surface-500 dark:text-surface-400">
+          {{
+            'shoppingList.mealPlanSync.selectedCount'
+              | transloco: { selected: selectedMealPlanCount(), total: mealPlanDiffItems().length }
+          }}
+        </span>
+      </div>
+
+      <ul
+        class="divide-y divide-surface-200/80 dark:divide-surface-700/70 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50/70 dark:bg-surface-900/40 max-h-80 overflow-y-auto">
+        @for (diffItem of mealPlanDiffItems(); track mealPlanItemKey(diffItem)) {
+          <li>
+            <label
+              data-testid="meal-plan-sync-item"
+              class="flex items-center justify-between gap-3 px-3 py-2.5 min-h-[48px] cursor-pointer transition-colors hover:bg-surface-100/70 dark:hover:bg-surface-800/60">
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                <p-checkbox
+                  [binary]="true"
+                  [ngModel]="isMealPlanItemSelected(diffItem)"
+                  (onChange)="toggleMealPlanItem(diffItem, !!$event.checked)" />
+                <div class="min-w-0 flex-1">
+                  <p class="type-body font-medium text-surface-900 dark:text-white truncate">
+                    {{ diffItem.ingredientName }}
+                  </p>
+                  @if (diffItem.ingredientGroupName) {
+                    <p class="type-meta text-surface-500 dark:text-surface-400 truncate">
+                      {{ diffItem.ingredientGroupName }}
+                    </p>
+                  }
+                </div>
+              </div>
+              <span class="type-label tabular-nums text-surface-700 dark:text-surface-200 shrink-0">
+                {{ diffItem.missingQuantity | number: '1.0-2' }}
+                {{ diffItem.unitShortName || diffItem.unitName || 'pc' }}
+              </span>
+            </label>
+          </li>
+        }
+      </ul>
+
+      <div
+        class="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-surface-200/80 dark:border-surface-700/70">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="mealPlanSyncing()"
+          (click)="closeMealPlanDialog()">
+          {{ 'shoppingList.mealPlanSync.cancel' | transloco }}
+        </button>
+        <button
+          type="button"
+          data-testid="meal-plan-sync-confirm"
+          class="btn-primary"
+          [disabled]="selectedMealPlanCount() === 0 || mealPlanSyncing()"
+          [attr.aria-busy]="mealPlanSyncing()"
+          (click)="confirmMealPlanSync()">
+          @if (mealPlanSyncing()) {
+            <pantry-spinner [announce]="false" size="xs" color="white" />
+          }
+          <span>
+            {{
+              'shoppingList.mealPlanSync.confirm' | transloco: { count: selectedMealPlanCount() }
+            }}
+          </span>
+        </button>
+      </div>
+    }
+  </div>
+</p-dialog>

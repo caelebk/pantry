@@ -1,9 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
-import { IngredientGroupService } from '@services/inventory/ingredient-group.service';
 import { IngredientService } from '@services/inventory/ingredient.service';
-import { UnitService } from '@services/inventory/unit.service';
+import { ItemService } from '@services/inventory/item.service';
 import { ShoppingListService } from '@services/shopping-list.service';
 import { StoreService } from '@services/store.service';
 import { of, Subject } from 'rxjs';
@@ -46,8 +45,7 @@ describe('AddShoppingItemPageComponent', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => id } } } },
         { provide: ShoppingListService, useValue: shoppingList },
         { provide: IngredientService, useValue: { getIngredients: () => ingredients$ } },
-        { provide: IngredientGroupService, useValue: { getIngredientGroups: () => of([]) } },
-        { provide: UnitService, useValue: { getUnits: () => of([]) } },
+        { provide: ItemService, useValue: { getIngredientItems: () => of([]) } },
         { provide: StoreService, useValue: { getStores: () => stores$ }, ...overrides },
       ],
     });
@@ -111,6 +109,46 @@ describe('AddShoppingItemPageComponent', () => {
       item$.complete();
       expect(component.selectedIngredient()).toEqual(ingredient);
       expect(component.selectedStore()).toEqual(store);
+    });
+  });
+
+  describe('catalog options', () => {
+    it('combines Ingredients and Ingredient Items and saves selected Ingredient Item', () => {
+      const { component, shoppingList, ingredients$, stores$ } = setup(null);
+      ingredients$.next([ingredient]);
+      ingredients$.complete();
+      stores$.next([store]);
+      stores$.complete();
+
+      component.ingredientItems.set([
+        {
+          id: 'item-organic-rice',
+          ingredientId: 'ing-1',
+          name: 'Organic Jasmine Rice',
+          quantity: 1,
+          unit: { id: 1, name: 'Bag', shortName: 'bag', category: 'count' },
+          purchaseDate: new Date('2026-01-01'),
+          location: { id: 1, name: 'Pantry' },
+          notes: '',
+        },
+      ]);
+
+      const options = component.catalogOptions();
+      expect(options.length).toBe(2);
+      expect(options.map((o) => o.kind)).toEqual(['ingredientItem', 'ingredient']);
+
+      component.selectCatalogOption(options[0]);
+      component.quantity.set(2);
+      component.saveItem();
+
+      expect(shoppingList.createItem).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ingredientId: 'ing-1',
+          name: 'Organic Jasmine Rice',
+          unit: 'bag',
+          quantity: 2,
+        }),
+      );
     });
   });
 });
