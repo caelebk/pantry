@@ -2018,47 +2018,31 @@ p-inputnumber {
   border-color: rgba(148, 163, 184, 0.2);
 }
 
-/* ── Standardized Minimalist Glass Progress Bar Track Pill ───── */
+/* ── Standardized Flat Matte Progress Bar Track ─────────────── */
 .progress-track {
   position: relative;
   width: 100%;
   border-radius: 9999px;
   overflow: hidden;
-  background-color: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.03);
+  background-color: var(--color-surface-200);
 }
 
 :where(.dark, .dark *) .progress-track {
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.25),
-    0 1px 2px rgba(255, 255, 255, 0.02);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .p-progressbar {
   border-radius: 9999px !important;
-  background-color: rgba(0, 0, 0, 0.04) !important;
-  border: 1px solid rgba(0, 0, 0, 0.05) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.03) !important;
+  background-color: var(--color-surface-200) !important;
+  border: none !important;
+  box-shadow: none !important;
   overflow: hidden !important;
 }
 
 :where(.dark, .dark *) .p-progressbar {
-  background-color: rgba(255, 255, 255, 0.06) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.25),
-    0 1px 2px rgba(255, 255, 255, 0.02) !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 /* ── Standardized Button Contract Classes ───────────────────── */
