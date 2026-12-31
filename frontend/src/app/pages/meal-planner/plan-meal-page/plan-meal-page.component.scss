@@ -1,1 +1,8 @@
 /* Plan meal page styles */
+
+.dining-mobile-dock {
+  position: sticky;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 20;
+  margin-top: 1.5rem;
+}

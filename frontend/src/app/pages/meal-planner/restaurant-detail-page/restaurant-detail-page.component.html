@@ -1,0 +1,392 @@
+<div class="page-layout">
+  @if (isLoading()) {
+    <pantry-page-header
+      [title]="''"
+      [backLabel]="'dining.restaurants.detail.back' | transloco"
+      backLink="/meal-planner/restaurants" />
+    <div class="flex flex-col gap-6">
+      <pantry-skeleton variant="card" height="200px" />
+      <pantry-skeleton variant="card" height="160px" />
+    </div>
+  } @else if (notFound() || !restaurant()) {
+    <pantry-page-header
+      [title]="'dining.restaurants.detail.notFoundTitle' | transloco"
+      [backLabel]="'dining.restaurants.detail.back' | transloco"
+      backLink="/meal-planner/restaurants" />
+    <pantry-empty-state
+      icon="pi pi-shop"
+      [title]="'dining.restaurants.detail.notFoundTitle' | transloco"
+      [description]="'dining.restaurants.detail.notFoundDescription' | transloco" />
+  } @else {
+    @let rest = restaurant()!;
+    <pantry-page-header
+      [title]="rest.name"
+      [backLabel]="'dining.restaurants.detail.back' | transloco"
+      backLink="/meal-planner/restaurants">
+      <div headerMeta class="flex flex-wrap items-center gap-2">
+        @if (rest.archived) {
+          <pantry-badge variant="neutral" size="sm">
+            {{ 'dining.restaurants.archived' | transloco }}
+          </pantry-badge>
+        }
+        <span class="type-meta text-surface-500 dark:text-surface-400 tabular-nums">
+          {{ orderMeta() }}
+        </span>
+      </div>
+      @if (canEdit()) {
+        <div headerActions class="flex items-center gap-2">
+          <button type="button" class="btn-ghost" (click)="openRenameDialog()">
+            <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
+            <span>{{ 'dining.restaurants.detail.rename' | transloco }}</span>
+          </button>
+          <pantry-menu-button
+            [ariaLabel]="'dining.restaurants.detail.moreActions' | transloco"
+            [items]="restaurantMenuItems()" />
+        </div>
+      }
+    </pantry-page-header>
+
+    <!-- Dishes Card -->
+    <pantry-card padding="none">
+      <div
+        class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-surface-200/80 dark:border-white/[0.08]">
+        <h2 class="type-section-title text-surface-900 dark:text-white">
+          {{ 'dining.restaurants.detail.dishes.title' | transloco }}
+        </h2>
+        @if (canEdit()) {
+          <button type="button" class="btn-secondary" (click)="openAddDishDialog()">
+            <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+            <span>{{ 'dining.restaurants.detail.dishes.addDish' | transloco }}</span>
+          </button>
+        }
+      </div>
+
+      @if (dishes().length === 0) {
+        <pantry-empty-state
+          variant="plain"
+          icon="pi pi-list"
+          [title]="'dining.restaurants.detail.dishes.emptyTitle' | transloco"
+          [description]="'dining.restaurants.detail.dishes.emptyDescription' | transloco" />
+      } @else {
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto">
+          <table class="w-full border-collapse text-left type-body">
+            <thead>
+              <tr class="border-b border-surface-200/80 dark:border-white/[0.08]">
+                <th scope="col" class="px-5 py-3 type-label text-surface-500 dark:text-surface-400">
+                  {{ 'dining.restaurants.detail.dishes.colDish' | transloco }}
+                </th>
+                @for (type of orderTypes; track type) {
+                  <th
+                    scope="col"
+                    class="px-4 py-3 text-right type-label text-surface-500 dark:text-surface-400 whitespace-nowrap">
+                    {{ 'dining.common.orderTypes.' + type | transloco }}
+                  </th>
+                }
+                @if (canEdit()) {
+                  <th
+                    scope="col"
+                    class="w-16 px-4 py-3 text-right type-label text-surface-500 dark:text-surface-400">
+                    <span class="sr-only">{{
+                      'dining.restaurants.detail.dishes.colActions' | transloco
+                    }}</span>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (dish of dishes(); track dish.id) {
+                <tr class="border-surface-100 dark:border-white/[0.08]" [class.border-t]="!$first">
+                  <td class="px-5 py-3 font-medium text-surface-900 dark:text-white">
+                    <span [attr.title]="dish.name">{{ dish.name }}</span>
+                  </td>
+                  @for (type of orderTypes; track type) {
+                    <td class="px-4 py-2 text-right tabular-nums">
+                      @if (canEdit()) {
+                        <p-inputNumber
+                          mode="currency"
+                          [currency]="APP_CURRENCY"
+                          [min]="0"
+                          [max]="100000"
+                          [ngModel]="draftPrice(dish.id, type)"
+                          (ngModelChange)="setDraftPrice(dish.id, type, $event)"
+                          (onBlur)="commitDishPrice(dish, type)"
+                          (keydown.enter)="commitDishPrice(dish, type)"
+                          [placeholder]="
+                            'dining.restaurants.detail.dishes.unknownPrice' | transloco
+                          "
+                          [inputId]="'dish-' + dish.id + '-' + type"
+                          [attr.aria-label]="
+                            'dining.restaurants.detail.dishes.priceAria'
+                              | transloco
+                                : {
+                                    type: ('dining.common.orderTypes.' + type | transloco),
+                                    dish: dish.name,
+                                  }
+                          "
+                          styleClass="w-28"
+                          inputStyleClass="w-full text-right tabular-nums"
+                          [attr.inputmode]="'decimal'" />
+                      } @else {
+                        <span class="text-surface-700 dark:text-surface-200">
+                          {{ formatPrice(dish.prices[type]) }}
+                        </span>
+                      }
+                    </td>
+                  }
+                  @if (canEdit()) {
+                    <td class="px-4 py-2 text-right">
+                      <pantry-menu-button
+                        [ariaLabel]="
+                          'dining.restaurants.detail.dishes.dishActions'
+                            | transloco: { dish: dish.name }
+                        "
+                        [items]="dishMenuItems(dish)" />
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Phone Stacked List -->
+        <ul class="md:hidden">
+          @for (dish of dishes(); track dish.id) {
+            <li
+              class="px-4 py-3 border-surface-100 dark:border-white/[0.08]"
+              [class.border-t]="!$first">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="type-body font-semibold text-surface-900 dark:text-white truncate">
+                  {{ dish.name }}
+                </span>
+                @if (canEdit()) {
+                  <pantry-menu-button
+                    [ariaLabel]="
+                      'dining.restaurants.detail.dishes.dishActions'
+                        | transloco: { dish: dish.name }
+                    "
+                    [items]="dishMenuItems(dish)" />
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                @for (type of orderTypes; track type) {
+                  <div class="flex items-center justify-between gap-3">
+                    <label
+                      [attr.for]="canEdit() ? 'dish-m-' + dish.id + '-' + type : null"
+                      class="type-label text-surface-600 dark:text-surface-300">
+                      {{ 'dining.common.orderTypes.' + type | transloco }}
+                    </label>
+                    @if (canEdit()) {
+                      <p-inputNumber
+                        mode="currency"
+                        [currency]="APP_CURRENCY"
+                        [min]="0"
+                        [max]="100000"
+                        [ngModel]="draftPrice(dish.id, type)"
+                        (ngModelChange)="setDraftPrice(dish.id, type, $event)"
+                        (onBlur)="commitDishPrice(dish, type)"
+                        (keydown.enter)="commitDishPrice(dish, type)"
+                        [placeholder]="'dining.restaurants.detail.dishes.unknownPrice' | transloco"
+                        [inputId]="'dish-m-' + dish.id + '-' + type"
+                        [attr.aria-label]="
+                          'dining.restaurants.detail.dishes.priceAria'
+                            | transloco
+                              : {
+                                  type: ('dining.common.orderTypes.' + type | transloco),
+                                  dish: dish.name,
+                                }
+                        "
+                        styleClass="w-32"
+                        inputStyleClass="w-full text-right tabular-nums"
+                        [attr.inputmode]="'decimal'" />
+                    } @else {
+                      <span class="type-body tabular-nums text-surface-700 dark:text-surface-200">
+                        {{ formatPrice(dish.prices[type]) }}
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </pantry-card>
+
+    <!-- Recent Orders Card -->
+    <pantry-card padding="none">
+      <div class="px-5 py-4 border-b border-surface-200/80 dark:border-white/[0.08]">
+        <h2 class="type-section-title text-surface-900 dark:text-white">
+          {{ 'dining.restaurants.detail.orders.title' | transloco }}
+        </h2>
+      </div>
+
+      @if (orders().length === 0) {
+        <pantry-empty-state
+          variant="plain"
+          icon="pi pi-history"
+          [title]="'dining.restaurants.detail.orders.emptyTitle' | transloco"
+          [description]="'dining.restaurants.detail.orders.emptyDescription' | transloco" />
+      } @else {
+        <ul>
+          @for (order of orders(); track order.id) {
+            <li class="border-surface-100 dark:border-white/[0.08]" [class.border-t]="!$first">
+              <a
+                [routerLink]="['/meal-planner/plan']"
+                [queryParams]="{ mealId: order.mealPlanId }"
+                [attr.aria-label]="
+                  'dining.restaurants.detail.orders.openOrder'
+                    | transloco: { date: formatDate(order.orderedOn) }
+                "
+                class="flex items-center justify-between gap-3 px-5 py-3 min-h-[52px] hover:bg-surface-50 dark:hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary-500 transition-colors motion-reduce:transition-none">
+                <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span class="type-body font-medium text-surface-900 dark:text-white tabular-nums">
+                    {{ formatDate(order.orderedOn) }}
+                  </span>
+                  <span
+                    class="type-meta text-surface-500 dark:text-surface-400 inline-flex items-center gap-1">
+                    <i
+                      [class]="'pi ' + orderTypeIcon(order.orderType) + ' text-xs'"
+                      aria-hidden="true"></i>
+                    <span>{{ 'dining.common.orderTypes.' + order.orderType | transloco }}</span>
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span
+                    class="type-label font-medium text-surface-900 dark:text-white tabular-nums">
+                    {{ formatOrderTotal(order) }}
+                  </span>
+                  <i
+                    class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400"
+                    aria-hidden="true"></i>
+                </div>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </pantry-card>
+  }
+
+  <!-- Rename Restaurant Dialog -->
+  <pantry-dialog
+    [header]="'dining.restaurants.detail.renameDialog.title' | transloco"
+    [visible]="renameDialogVisible()"
+    (visibleChange)="renameDialogVisible.set($event)"
+    size="sm"
+    [closeAriaLabel]="'common.cancel' | transloco">
+    <form id="rename-restaurant-form" (ngSubmit)="saveRename()" class="flex flex-col gap-4">
+      @if (renameError()) {
+        <pantry-alert variant="danger">{{ renameError() }}</pantry-alert>
+      }
+      <pantry-form-field
+        [label]="'dining.restaurants.detail.renameDialog.nameLabel' | transloco"
+        forId="rename-restaurant-input"
+        [required]="true">
+        <input
+          id="rename-restaurant-input"
+          pInputText
+          type="text"
+          name="renameRestaurantName"
+          maxlength="120"
+          [ngModel]="renameValue()"
+          (ngModelChange)="renameValue.set($event)"
+          class="w-full" />
+      </pantry-form-field>
+    </form>
+    <ng-container dialogFooter>
+      <button type="button" class="btn-secondary" (click)="renameDialogVisible.set(false)">
+        {{ 'dining.restaurants.detail.renameDialog.cancel' | transloco }}
+      </button>
+      <button
+        type="submit"
+        form="rename-restaurant-form"
+        class="btn-primary"
+        [disabled]="!renameValue().trim() || isRenaming()">
+        {{ 'dining.restaurants.detail.renameDialog.submit' | transloco }}
+      </button>
+    </ng-container>
+  </pantry-dialog>
+
+  <!-- Add Dish Dialog -->
+  <pantry-dialog
+    [header]="'dining.restaurants.detail.dishes.addDialog.title' | transloco"
+    [visible]="addDishDialogVisible()"
+    (visibleChange)="addDishDialogVisible.set($event)"
+    size="sm"
+    [closeAriaLabel]="'common.cancel' | transloco">
+    <form id="add-dish-form" (ngSubmit)="createDish()" class="flex flex-col gap-4">
+      @if (addDishError()) {
+        <pantry-alert variant="danger">{{ addDishError() }}</pantry-alert>
+      }
+      <pantry-form-field
+        [label]="'dining.restaurants.detail.dishes.addDialog.nameLabel' | transloco"
+        forId="add-dish-input"
+        [required]="true">
+        <input
+          id="add-dish-input"
+          pInputText
+          type="text"
+          name="newDishName"
+          maxlength="120"
+          [ngModel]="newDishName()"
+          (ngModelChange)="newDishName.set($event)"
+          [placeholder]="'dining.restaurants.detail.dishes.addDialog.namePlaceholder' | transloco"
+          class="w-full" />
+      </pantry-form-field>
+    </form>
+    <ng-container dialogFooter>
+      <button type="button" class="btn-secondary" (click)="addDishDialogVisible.set(false)">
+        {{ 'dining.restaurants.detail.dishes.addDialog.cancel' | transloco }}
+      </button>
+      <button
+        type="submit"
+        form="add-dish-form"
+        class="btn-primary"
+        [disabled]="!newDishName().trim() || isAddingDish()">
+        {{ 'dining.restaurants.detail.dishes.addDialog.submit' | transloco }}
+      </button>
+    </ng-container>
+  </pantry-dialog>
+
+  <!-- Rename Dish Dialog -->
+  <pantry-dialog
+    [header]="'dining.restaurants.detail.dishes.renameDialog.title' | transloco"
+    [visible]="renameDishDialogVisible()"
+    (visibleChange)="renameDishDialogVisible.set($event)"
+    size="sm"
+    [closeAriaLabel]="'common.cancel' | transloco">
+    <form id="rename-dish-form" (ngSubmit)="saveRenameDish()" class="flex flex-col gap-4">
+      @if (renameDishError()) {
+        <pantry-alert variant="danger">{{ renameDishError() }}</pantry-alert>
+      }
+      <pantry-form-field
+        [label]="'dining.restaurants.detail.dishes.renameDialog.nameLabel' | transloco"
+        forId="rename-dish-input"
+        [required]="true">
+        <input
+          id="rename-dish-input"
+          pInputText
+          type="text"
+          name="renameDishName"
+          maxlength="120"
+          [ngModel]="renameDishValue()"
+          (ngModelChange)="renameDishValue.set($event)"
+          class="w-full" />
+      </pantry-form-field>
+    </form>
+    <ng-container dialogFooter>
+      <button type="button" class="btn-secondary" (click)="renameDishDialogVisible.set(false)">
+        {{ 'dining.restaurants.detail.dishes.renameDialog.cancel' | transloco }}
+      </button>
+      <button
+        type="submit"
+        form="rename-dish-form"
+        class="btn-primary"
+        [disabled]="!renameDishValue().trim() || isRenamingDish()">
+        {{ 'dining.restaurants.detail.dishes.renameDialog.submit' | transloco }}
+      </button>
+    </ng-container>
+  </pantry-dialog>
+</div>

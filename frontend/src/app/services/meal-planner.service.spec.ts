@@ -3,12 +3,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { DiningOrderDTO, DiningOrderInput } from '@models/dining.model';
 import { Ingredient } from '@models/ingredient.model';
 import { IngredientItem } from '@models/items.model';
 import { PlannedMeal } from '@models/meal-planner.model';
 import { Recipe } from '@models/recipe.model';
 import { Unit } from '@models/unit.model';
-import { of, throwError } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import translations from '../../../public/i18n/en.json';
 import { AuthService } from '../core/services/auth.service';
 import { IngredientService } from './inventory/ingredient.service';
@@ -478,5 +479,131 @@ describe('MealPlannerService', () => {
 
     expect(result).toEqual(mockResponse);
     expect(mockShoppingListService.loadItemsFromBackend).toHaveBeenCalledTimes(1);
+  });
+
+  describe('dining meal plans', () => {
+    const sampleDiningInput: DiningOrderInput = {
+      restaurantName: 'Pai Northern Thai',
+      orderType: 'delivery',
+      items: [{ name: 'Khao Soi', unitPriceCents: 1800, quantity: 2 }],
+      charges: [
+        { kind: 'delivery_fee', amountCents: 399 },
+        { kind: 'tax', label: 'GST', amountCents: 200 },
+        { kind: 'tip', amountCents: 540, ratePercent: 15 },
+      ],
+      source: 'manual',
+    };
+
+    const sampleDiningOrder: DiningOrderDTO = {
+      id: 'ord-1',
+      restaurantId: 'rest-1',
+      restaurantName: 'Pai Northern Thai',
+      orderType: 'delivery',
+      orderedOn: '2026-12-04',
+      items: [
+        { id: 'item-1', dishId: 'dish-1', name: 'Khao Soi', unitPriceCents: 1800, quantity: 2 },
+      ],
+      charges: [
+        { id: 'chg-1', kind: 'delivery_fee', amountCents: 399 },
+        { id: 'chg-2', kind: 'tax', label: 'GST', amountCents: 200 },
+        { id: 'chg-3', kind: 'tip', amountCents: 540, ratePercent: 15 },
+      ],
+      subtotalCents: 3600,
+      chargesCents: 1139,
+      totalCents: 4739,
+      isTotalManual: false,
+      currency: 'USD',
+      receiptPhotoId: null,
+      source: 'manual',
+      notes: null,
+    };
+
+    const diningMeal: PlannedMeal = {
+      id: 'mp-dining-1',
+      day: 'Friday',
+      plannedDate: '2026-12-04',
+      mealType: 'Dinner',
+      recipeId: '',
+      recipeName: 'Pai Northern Thai',
+      diningOrder: sampleDiningOrder,
+      cooked: false,
+      cookedAt: null,
+      missingIngredients: [],
+      tags: [],
+    };
+
+    it('adds a dining meal plan with nested diningOrder and no legacy tags or flat fields', async () => {
+      const promise = firstValueFrom(
+        service.addDiningMealPlan('2026-12-04', 'Dinner', sampleDiningInput, { cooked: true }),
+      );
+
+      const req = httpMock.expectOne('/api/v1/meal-plans');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({
+        day: 'Friday',
+        plannedDate: '2026-12-04',
+        mealType: 'Dinner',
+        recipeName: 'Pai Northern Thai',
+        diningOrder: sampleDiningInput,
+        cooked: true,
+        missingIngredients: [],
+        tags: [],
+      });
+      expect(req.request.body).not.toHaveProperty('diningType');
+      expect(req.request.body).not.toHaveProperty('restaurantName');
+      expect(req.request.body).not.toHaveProperty('dishes');
+      req.flush({ status: 'success', data: { ...diningMeal, cooked: true } });
+
+      const created = await promise;
+      expect(created.id).toBe('mp-dining-1');
+      expect(created.diningOrder?.totalCents).toBe(4739);
+      expect(service.meals().some((m) => m.id === 'mp-dining-1')).toBeTrue();
+      expect(mockToastService.showSuccess).toHaveBeenCalled();
+    });
+
+    it('gets a single meal plan by id', async () => {
+      const promise = firstValueFrom(service.getMealPlan('mp-dining-1'));
+      const req = httpMock.expectOne('/api/v1/meal-plans/mp-dining-1');
+      expect(req.request.method).toBe('GET');
+      req.flush({ status: 'success', data: diningMeal });
+
+      const fetched = await promise;
+      expect(fetched).toEqual(diningMeal);
+    });
+
+    it('updates a meal plan including diningOrder and refreshes local signal cache', async () => {
+      service['mealsSignal'].set([mockMeal, diningMeal]);
+      const updatedOrder: DiningOrderDTO = { ...sampleDiningOrder, notes: 'Extra spicy' };
+      const updatedMeal: PlannedMeal = { ...diningMeal, diningOrder: updatedOrder };
+
+      const promise = firstValueFrom(
+        service.updateMealPlan('mp-dining-1', {
+          mealType: 'Lunch',
+          diningOrder: { ...sampleDiningInput, notes: 'Extra spicy' },
+        }),
+      );
+
+      const req = httpMock.expectOne('/api/v1/meal-plans/mp-dining-1');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({
+        mealType: 'Lunch',
+        diningOrder: { ...sampleDiningInput, notes: 'Extra spicy' },
+      });
+      req.flush({ status: 'success', data: updatedMeal });
+
+      const result = await promise;
+      expect(result.diningOrder?.notes).toBe('Extra spicy');
+      expect(service.meals().find((m) => m.id === 'mp-dining-1')?.diningOrder?.notes).toBe(
+        'Extra spicy',
+      );
+    });
+
+    it('does not reload stock when dining meals have empty recipeId', () => {
+      TestBed.flushEffects();
+      const before = recipeLoads;
+      service['mealsSignal'].set([mockMeal, diningMeal]);
+      TestBed.flushEffects();
+      expect(recipeLoads).toBe(before);
+    });
   });
 });

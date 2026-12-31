@@ -312,6 +312,33 @@ export const routes: Routes = [
         (m) => m.PlanMealPageComponent,
       ),
   },
+  {
+    path: 'meal-planner/plan',
+    canActivate: [authGuard],
+    data: { animation: 'PlanMealPage', depth: 1, tabOrder: 4 },
+    loadComponent: () =>
+      import('./pages/meal-planner/plan-meal-page/plan-meal-page.component').then(
+        (m) => m.PlanMealPageComponent,
+      ),
+  },
+  {
+    path: 'meal-planner/restaurants',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantsPage', depth: 1, tabOrder: 4 },
+    loadComponent: () =>
+      import('./pages/meal-planner/restaurants-page/restaurants-page.component').then(
+        (m) => m.RestaurantsPageComponent,
+      ),
+  },
+  {
+    path: 'meal-planner/restaurants/:id',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantDetailPage', depth: 2, tabOrder: 4 },
+    loadComponent: () =>
+      import('./pages/meal-planner/restaurant-detail-page/restaurant-detail-page.component').then(
+        (m) => m.RestaurantDetailPageComponent,
+      ),
+  },
   { path: 'meal-planner/add', redirectTo: 'meal-planner/new', pathMatch: 'full' },
 
   // AI Assistant Route (Protected)

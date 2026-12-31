@@ -1,5 +1,13 @@
 <ng-template #mealStatus let-meal>
-  @if (meal.cooked) {
+  @if (isDiningMeal(meal)) {
+    @if (meal.cooked) {
+      <span
+        class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1 whitespace-nowrap transition-[color,opacity] duration-[180ms] motion-reduce:transition-none">
+        <i class="pi pi-check text-xs" aria-hidden="true"></i>
+        {{ 'dining.weekly.eaten' | transloco }}
+      </span>
+    }
+  } @else if (meal.cooked) {
     <span
       class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1 whitespace-nowrap transition-[color,opacity] duration-[180ms] motion-reduce:transition-none">
       <i class="pi pi-check text-xs" aria-hidden="true"></i>
@@ -36,7 +44,42 @@
 </ng-template>
 
 <ng-template #mealName let-meal>
-  @if (meal.recipeId) {
+  @if (isDiningMeal(meal)) {
+    @let order = meal.diningOrder!;
+    <span
+      class="block type-label font-medium truncate max-w-full transition-[color,opacity] duration-[180ms] motion-reduce:transition-none"
+      [attr.title]="order.restaurantName"
+      [class]="
+        meal.cooked
+          ? 'line-through text-surface-500 dark:text-surface-400'
+          : isPastMeal(meal)
+            ? 'text-surface-600 dark:text-surface-400'
+            : 'text-surface-900 dark:text-white'
+      ">
+      {{ order.restaurantName }}
+    </span>
+    <span
+      class="type-meta text-surface-500 dark:text-surface-400 inline-flex flex-wrap items-center gap-x-1 gap-y-0.5 max-w-full">
+      <i [class]="'pi ' + orderTypeIcon(order.orderType) + ' text-xs'" aria-hidden="true"></i>
+      <span>{{ 'dining.common.orderTypes.' + order.orderType | transloco }}</span>
+      @if (order.totalCents > 0) {
+        <span class="tabular-nums">
+          @if (meal.cooked) {
+            {{ 'dining.weekly.actualAmount' | transloco: { amount: formatDiningTotal(meal) } }}
+          } @else {
+            {{
+              'dining.weekly.estimateAmount'
+                | transloco
+                  : {
+                      prefix: ('dining.common.estimatePrefix' | transloco),
+                      amount: formatDiningTotal(meal),
+                    }
+            }}
+          }
+        </span>
+      }
+    </span>
+  } @else if (meal.recipeId) {
     <a
       [routerLink]="['/recipes', meal.recipeId]"
       class="font-medium break-words rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-primary-500 transition-[color,opacity] duration-[180ms] motion-reduce:transition-none"
@@ -65,6 +108,7 @@
 </ng-template>
 
 <ng-template #mealActions let-meal let-large="large">
+  @let displayName = mealDisplayName(meal);
   <div
     class="flex items-center gap-1 shrink-0"
     [class]="
@@ -78,25 +122,46 @@
       [class]="large ? 'btn-icon' : 'btn-icon-sm'"
       [attr.aria-pressed]="meal.cooked"
       [attr.aria-label]="
-        (meal.cooked ? 'mealPlanner.weekly.markNotCooked' : 'mealPlanner.weekly.markCooked')
-          | transloco: { recipe: meal.recipeName }
-      "
-      [attr.title]="
-        (!meal.cooked && meal.recipeId
-          ? 'COOKING.MARK_AS_COOKED'
+        (isDiningMeal(meal)
+          ? meal.cooked
+            ? 'dining.weekly.markNotEaten'
+            : 'dining.weekly.markEaten'
           : meal.cooked
             ? 'mealPlanner.weekly.markNotCooked'
             : 'mealPlanner.weekly.markCooked'
-        ) | transloco: { recipe: meal.recipeName }
+        ) | transloco: { name: displayName, recipe: displayName }
+      "
+      [attr.title]="
+        (isDiningMeal(meal)
+          ? meal.cooked
+            ? 'dining.weekly.markAsNotEaten'
+            : 'dining.weekly.markAsEaten'
+          : !meal.cooked && meal.recipeId
+            ? 'COOKING.MARK_AS_COOKED'
+            : meal.cooked
+              ? 'mealPlanner.weekly.markNotCooked'
+              : 'mealPlanner.weekly.markCooked'
+        ) | transloco: { recipe: displayName }
       "
       (click)="onCookButtonClick(meal)">
       <i class="pi text-xs" [class]="meal.cooked ? 'pi-undo' : 'pi-check'" aria-hidden="true"></i>
     </button>
+    @if (isDiningMeal(meal)) {
+      <a
+        [routerLink]="['/meal-planner/plan']"
+        [queryParams]="{ mealId: meal.id }"
+        class="active:scale-95 motion-reduce:transform-none"
+        [class]="large ? 'btn-icon' : 'btn-icon-sm'"
+        [attr.aria-label]="'dining.weekly.editMeal' | transloco: { name: displayName }"
+        [attr.title]="'dining.weekly.edit' | transloco">
+        <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
+      </a>
+    }
     <button
       type="button"
       class="active:scale-95 motion-reduce:transform-none"
       [class]="large ? 'btn-icon' : 'btn-icon-sm'"
-      [attr.aria-label]="'mealPlanner.weekly.removeMeal' | transloco: { recipe: meal.recipeName }"
+      [attr.aria-label]="'mealPlanner.weekly.removeMeal' | transloco: { recipe: displayName }"
       (click)="removeMeal(meal.id)">
       <i class="pi pi-times text-xs" aria-hidden="true"></i>
     </button>

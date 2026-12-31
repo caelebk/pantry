@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { DiningOrderDTO } from '@models/dining.model';
 import { PlannedMeal } from '@models/meal-planner.model';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { readFileSync } from 'node:fs';
@@ -9,6 +10,24 @@ import { resolve } from 'node:path';
 import { vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
 import { WeeklyViewComponent } from './weekly-view.component';
+
+const mergedTranslations = {
+  ...translations,
+  dining: {
+    ...translations.dining,
+    weekly: {
+      eaten: 'Eaten',
+      markAsEaten: 'Mark as eaten',
+      markAsNotEaten: 'Mark as not eaten',
+      markEaten: 'Mark {{name}} as eaten',
+      markNotEaten: 'Mark {{name}} as not eaten',
+      edit: 'Edit',
+      editMeal: 'Edit {{name}}',
+      estimateAmount: '· {{prefix}} {{amount}}',
+      actualAmount: '· {{amount}}',
+    },
+  },
+};
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -23,6 +42,25 @@ const meal = (overrides: Partial<PlannedMeal>): PlannedMeal => ({
   cookedAt: null,
   missingIngredients: [],
   servings: 2,
+  ...overrides,
+});
+
+const diningOrder = (overrides: Partial<DiningOrderDTO> = {}): DiningOrderDTO => ({
+  id: 'ord-1',
+  restaurantId: 'rest-1',
+  restaurantName: 'Pai Northern Thai',
+  orderType: 'delivery',
+  orderedOn: '2026-11-30',
+  items: [],
+  charges: [],
+  subtotalCents: 4000,
+  chargesCents: 500,
+  totalCents: 4500,
+  isTotalManual: false,
+  currency: 'USD',
+  receiptPhotoId: null,
+  source: 'manual',
+  notes: null,
   ...overrides,
 });
 
@@ -51,7 +89,7 @@ describe('WeeklyViewComponent', () => {
     TestBed.configureTestingModule({
       imports: [
         TranslocoTestingModule.forRoot({
-          langs: { en: translations },
+          langs: { en: mergedTranslations },
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
         }),
       ],
@@ -114,6 +152,148 @@ describe('WeeklyViewComponent', () => {
     expect(dinnerMondayCell.textContent).toContain('In stock');
     expect(lunchMondayCell.textContent).not.toContain('In stock');
     expect(lunchMondayCell.textContent).not.toContain('missing');
+  });
+
+  it('renders dining cells with order type icon, label, estimate vs actual total, and no stock status', () => {
+    missing = { mDiningPlanned: ['Garlic'], mDiningEaten: [] };
+    const el: HTMLElement = setup(
+      [
+        meal({
+          id: 'mDiningPlanned',
+          recipeId: '',
+          recipeName: 'Pai Northern Thai',
+          mealType: 'Dinner',
+          plannedDate: '2026-12-03',
+          day: 'Thursday',
+          cooked: false,
+          diningOrder: diningOrder({
+            orderType: 'delivery',
+            totalCents: 4500,
+          }),
+        }),
+        meal({
+          id: 'mDiningEaten',
+          recipeId: '',
+          recipeName: 'Khao San Road',
+          mealType: 'Lunch',
+          plannedDate: '2026-12-01',
+          day: 'Tuesday',
+          cooked: true,
+          diningOrder: diningOrder({
+            id: 'ord-2',
+            restaurantName: 'Khao San Road',
+            orderType: 'restaurant',
+            totalCents: 4720,
+          }),
+        }),
+        meal({
+          id: 'mTagOnly',
+          recipeId: 'r-tag',
+          recipeName: 'Homemade Pizza',
+          mealType: 'Lunch',
+          plannedDate: '2026-12-03',
+          day: 'Thursday',
+          tags: ['Delivery', 'Takeout', 'Restaurant'],
+          diningOrder: null,
+        }),
+      ],
+      '2026-12-02',
+    ).nativeElement;
+
+    const plannedCell = el.querySelectorAll('tbody tr')[2].querySelectorAll('td')[3];
+    expect(plannedCell.textContent).toContain('Pai Northern Thai');
+    expect(plannedCell.textContent).toContain('Delivery');
+    expect(plannedCell.textContent).toContain('Est. $45.00');
+    expect(plannedCell.querySelector('i.pi-truck')).not.toBeNull();
+    expect(plannedCell.textContent).not.toContain('missing');
+    expect(plannedCell.textContent).not.toContain('In stock');
+    expect(plannedCell.textContent).not.toContain('Eaten');
+    expect(plannedCell.querySelector('.tabular-nums')).not.toBeNull();
+    expect(plannedCell.querySelector('[title="Pai Northern Thai"]')).not.toBeNull();
+
+    const eatenCell = el.querySelectorAll('tbody tr')[1].querySelectorAll('td')[1];
+    expect(eatenCell.textContent).toContain('Khao San Road');
+    expect(eatenCell.textContent).toContain('Restaurant');
+    expect(eatenCell.textContent).toContain('$47.20');
+    expect(eatenCell.textContent).not.toContain('Est.');
+    expect(eatenCell.textContent).toContain('Eaten');
+    expect(eatenCell.querySelector('i.pi-building')).not.toBeNull();
+    expect(eatenCell.textContent).not.toContain('Cooked');
+    expect(eatenCell.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')).toBe(
+      'Mark Khao San Road as not eaten',
+    );
+
+    // Legacy tags must NEVER trigger dining cell rendering
+    const tagOnlyCell = el.querySelectorAll('tbody tr')[1].querySelectorAll('td')[3];
+    expect(tagOnlyCell.textContent).toContain('Homemade Pizza');
+    expect(tagOnlyCell.querySelector('i.pi-truck')).toBeNull();
+    expect(tagOnlyCell.querySelector('i.pi-shop')).toBeNull();
+    expect(tagOnlyCell.querySelector('i.pi-building')).toBeNull();
+  });
+
+  it('uses takeout icon pi-shop for takeout orders and omits price when totalCents is 0', () => {
+    const el: HTMLElement = setup(
+      [
+        meal({
+          id: 'mTakeout',
+          recipeId: '',
+          recipeName: 'Chipotle',
+          diningOrder: diningOrder({
+            restaurantName: 'Chipotle',
+            orderType: 'takeout',
+            totalCents: 0,
+          }),
+        }),
+      ],
+      '2026-11-30',
+    ).nativeElement;
+
+    const cell = el.querySelectorAll('tbody tr')[2].querySelectorAll('td')[0];
+    expect(cell.textContent).toContain('Takeout');
+    expect(cell.querySelector('i.pi-shop')).not.toBeNull();
+    expect(cell.textContent).not.toContain('$0.00');
+  });
+
+  it('provides Edit link and Mark as eaten action (never Cook mode) for dining meals', () => {
+    const fixture = setup([
+      meal({
+        id: 'mDining',
+        recipeId: '',
+        recipeName: 'Pai Northern Thai',
+        cooked: false,
+        diningOrder: diningOrder(),
+      }),
+    ]);
+    const cookRequested = vi.fn();
+    fixture.componentInstance.cookMealRequested.subscribe(cookRequested);
+
+    const cell = fixture.nativeElement.querySelectorAll('tbody tr')[2].querySelectorAll('td')[0];
+    const editLink = cell.querySelector(
+      'a[aria-label="Edit Pai Northern Thai"]',
+    ) as HTMLAnchorElement;
+    expect(editLink).not.toBeNull();
+    expect(editLink.getAttribute('href')).toBe('/meal-planner/plan?mealId=mDining');
+
+    const eatenBtn = cell.querySelector(
+      'button[aria-label="Mark Pai Northern Thai as eaten"]',
+    ) as HTMLButtonElement;
+    expect(eatenBtn).not.toBeNull();
+    expect(eatenBtn.getAttribute('title')).toBe('Mark as eaten');
+    eatenBtn.click();
+    expect(cookRequested).not.toHaveBeenCalled();
+    expect(service.toggleCooked).toHaveBeenCalledWith('mDining');
+
+    // Phone list also shows 42px Edit and Mark as eaten actions
+    const phoneItem = fixture.nativeElement.querySelectorAll('ul > li')[0];
+    const phoneEditLink = phoneItem.querySelector(
+      'a[aria-label="Edit Pai Northern Thai"]',
+    ) as HTMLAnchorElement;
+    expect(phoneEditLink?.classList.contains('btn-icon')).toBe(true);
+    expect(phoneEditLink?.getAttribute('href')).toBe('/meal-planner/plan?mealId=mDining');
+    const phoneEatenBtn = phoneItem.querySelector(
+      'button[aria-label="Mark Pai Northern Thai as eaten"]',
+    ) as HTMLButtonElement;
+    expect(phoneEatenBtn?.classList.contains('btn-icon')).toBe(true);
   });
 
   it('visually indicates past columns and past meals on the calendar', () => {
@@ -235,7 +415,7 @@ describe('WeeklyViewComponent', () => {
         id: 'm2',
         mealType: 'Lunch',
         recipeId: '',
-        recipeName: 'Takeout',
+        recipeName: 'Custom Meal',
         cooked: false,
       }),
     ]);
@@ -253,7 +433,9 @@ describe('WeeklyViewComponent', () => {
     expect(service.toggleCooked).not.toHaveBeenCalled();
 
     const lunchCell = el.querySelectorAll('tbody tr')[1].querySelectorAll('td')[0];
-    (lunchCell.querySelector('[aria-label="Mark Takeout as cooked"]') as HTMLButtonElement).click();
+    (
+      lunchCell.querySelector('[aria-label="Mark Custom Meal as cooked"]') as HTMLButtonElement
+    ).click();
     expect(service.toggleCooked).toHaveBeenCalledWith('m2');
 
     (

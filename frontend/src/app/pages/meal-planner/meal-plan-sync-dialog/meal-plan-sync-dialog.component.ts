@@ -34,7 +34,6 @@ import {
 } from '@ui';
 import {
   addDays,
-  getMondayOfWeek,
   isValidDateString,
   parseLocalDate,
   toDateString,
@@ -89,8 +88,10 @@ export class MealPlanSyncDialogComponent {
   readonly visibleChange = output<boolean>();
   readonly synced = output<MealPlanSyncShoppingListResponse>();
 
-  readonly startDate = signal<Date>(parseLocalDate(getMondayOfWeek(new Date())));
-  readonly endDate = signal<Date>(parseLocalDate(addDays(getMondayOfWeek(new Date()), 6)));
+  readonly dialogStyle = { width: '92vw', maxWidth: '720px' };
+
+  readonly startDate = signal<Date>(parseLocalDate(toDateString(new Date())));
+  readonly endDate = signal<Date>(parseLocalDate(addDays(toDateString(new Date()), 6)));
   readonly includeCooked = signal<boolean>(false);
 
   readonly isLoading = signal<boolean>(false);
@@ -149,7 +150,7 @@ export class MealPlanSyncDialogComponent {
   }
 
   private initializeAndLoad(): void {
-    const fallbackStart = getMondayOfWeek(this.mealPlannerService.todayDate());
+    const fallbackStart = this.mealPlannerService.todayDate();
     const rawStart = this.initialStartDate();
     const resolvedStart = rawStart && isValidDateString(rawStart) ? rawStart : fallbackStart;
 
@@ -164,6 +165,8 @@ export class MealPlanSyncDialogComponent {
     this.includeCooked.set(false);
     this.submitError.set(null);
     this.diffError.set(false);
+    this.diffResponse.set(null);
+    this.rows.set([]);
 
     this.loadStores();
     this.loadDiff();
@@ -240,6 +243,10 @@ export class MealPlanSyncDialogComponent {
   onIncludeCookedChange(value: boolean): void {
     this.includeCooked.set(Boolean(value));
     this.loadDiff();
+  }
+
+  rowKey(row: EditableSyncItemRow): string {
+    return `${row.ingredientId}:${row.unitId ?? row.unitName ?? ''}`;
   }
 
   toggleAll(): void {

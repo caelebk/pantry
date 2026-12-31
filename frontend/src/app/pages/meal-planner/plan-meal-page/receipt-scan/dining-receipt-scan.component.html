@@ -1,0 +1,51 @@
+@if (isAvailable() && visionCapability(); as cap) {
+  <div class="flex flex-col items-end gap-1" *transloco="let t">
+    <button
+      type="button"
+      class="btn-secondary"
+      data-testid="dining-scan-receipt-btn"
+      [disabled]="isBusy()"
+      aria-describedby="dining-scan-provider-disclosure"
+      (click)="openFilePicker()">
+      @if (isBusy()) {
+        <pantry-spinner [announce]="false" size="sm" color="surface" />
+      } @else {
+        <i class="pi pi-receipt" aria-hidden="true"></i>
+      }
+      <span>
+        @if (state() === 'uploading') {
+          {{ t('dining.scan.uploadingButton') }}
+        } @else if (state() === 'reading') {
+          {{ t('dining.scan.readingButton') }}
+        } @else {
+          {{ t('dining.scan.button') }}
+        }
+      </span>
+    </button>
+
+    <input
+      #fileInput
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      class="sr-only"
+      [attr.aria-label]="t('dining.scan.button')"
+      (change)="onFileSelected($event)" />
+
+    <p
+      id="dining-scan-provider-disclosure"
+      class="type-meta text-surface-500 dark:text-surface-400 text-right">
+      @if (cap.isLocal) {
+        {{ t('dining.scan.usesLocal', { name: cap.providerName || '' }) }}
+      } @else {
+        <i class="pi pi-cloud mr-1" aria-hidden="true"></i>
+        {{ t('dining.scan.usesCloud', { name: cap.providerName || '' }) }}
+      }
+    </p>
+  </div>
+
+  @if (showAlerts()) {
+    <div class="mt-3">
+      <pantry-dining-receipt-scan-alerts [scanner]="self" />
+    </div>
+  }
+}

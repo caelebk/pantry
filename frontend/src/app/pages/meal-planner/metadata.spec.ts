@@ -3,9 +3,11 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { RecipeService } from '@services/recipe.service';
+import { RestaurantService } from '@services/restaurant.service';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import translations from '../../../../public/i18n/en.json';
+import { AuthService } from '../../core/services/auth.service';
 import { PlanMealPageComponent } from './plan-meal-page/plan-meal-page.component';
 
 describe('Planner metadata honesty', () => {
@@ -33,10 +35,12 @@ describe('Planner metadata honesty', () => {
       providers: [
         { provide: ActivatedRoute, useValue: { queryParams: of({}) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: AuthService, useValue: { isEditorOrOwner: () => true } },
         {
           provide: RecipeService,
           useValue: { getRecipes: () => of([{ id: 'recipe', name: 'Unknown meal' }]) },
         },
+        { provide: RestaurantService, useValue: { getRestaurants: () => of([]) } },
       ],
     });
     const fixture = TestBed.createComponent(PlanMealPageComponent);

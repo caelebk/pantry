@@ -1,0 +1,131 @@
+<div class="page-layout">
+  <pantry-page-header
+    [title]="'dining.restaurants.title' | transloco"
+    [backLabel]="'nav.back' | transloco"
+    backLink="/meal-planner">
+    @if (canEdit()) {
+      <button headerActions type="button" class="btn-primary" (click)="openAddDialog()">
+        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+        <span>{{ 'dining.restaurants.addRestaurant' | transloco }}</span>
+      </button>
+    }
+  </pantry-page-header>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <div class="w-full sm:w-72 sm:min-w-[240px]">
+      <pantry-search-input
+        [(value)]="searchQuery"
+        [placeholder]="'dining.restaurants.searchPlaceholder' | transloco"
+        [ariaLabel]="'dining.restaurants.searchAria' | transloco" />
+    </div>
+    <pantry-checkbox-row
+      [checked]="showArchived()"
+      (checkedChange)="onShowArchivedChange($event)"
+      [label]="'dining.restaurants.showArchived' | transloco"
+      inputId="show-archived-restaurants" />
+  </div>
+
+  @if (isLoading()) {
+    <pantry-card padding="sm">
+      <pantry-skeleton variant="row" [count]="4" />
+    </pantry-card>
+  } @else if (loadFailed()) {
+    <pantry-empty-state
+      icon="pi pi-exclamation-circle"
+      [title]="'dining.restaurants.loadErrorTitle' | transloco"
+      [description]="'dining.restaurants.loadErrorDescription' | transloco"
+      [actionText]="'dining.restaurants.retry' | transloco"
+      (actionClick)="load()" />
+  } @else if (restaurants().length === 0) {
+    <pantry-empty-state
+      icon="pi pi-shop"
+      [title]="'dining.restaurants.emptyTitle' | transloco"
+      [description]="'dining.restaurants.emptyDescription' | transloco"
+      [actionText]="canEdit() ? ('dining.restaurants.addRestaurant' | transloco) : undefined"
+      [actionIcon]="canEdit() ? 'pi pi-plus text-xs' : undefined"
+      (actionClick)="openAddDialog()" />
+  } @else if (filteredRestaurants().length === 0) {
+    <pantry-empty-state
+      icon="pi pi-search"
+      [title]="'dining.restaurants.noResultsTitle' | transloco"
+      [description]="'dining.restaurants.noResultsDescription' | transloco"
+      [actionText]="'dining.restaurants.clearSearch' | transloco"
+      (actionClick)="clearSearch()" />
+  } @else {
+    <pantry-card padding="none">
+      <ul>
+        @for (restaurant of filteredRestaurants(); track restaurant.id) {
+          <li class="border-surface-100 dark:border-white/[0.08]" [class.border-t]="!$first">
+            <a
+              [routerLink]="['/meal-planner/restaurants', restaurant.id]"
+              [attr.aria-label]="
+                'dining.restaurants.viewDetails' | transloco: { name: restaurant.name }
+              "
+              class="flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-surface-50 dark:hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary-500 transition-colors motion-reduce:transition-none">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span
+                    class="type-body font-semibold text-surface-900 dark:text-white truncate"
+                    [attr.title]="restaurant.name">
+                    {{ restaurant.name }}
+                  </span>
+                  @if (restaurant.archived) {
+                    <pantry-badge variant="neutral" size="sm">
+                      {{ 'dining.restaurants.archived' | transloco }}
+                    </pantry-badge>
+                  }
+                </div>
+                <p class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5">
+                  {{ orderMeta(restaurant) }}
+                </p>
+              </div>
+              <i
+                class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400 shrink-0"
+                aria-hidden="true"></i>
+            </a>
+          </li>
+        }
+      </ul>
+    </pantry-card>
+  }
+
+  <pantry-dialog
+    [header]="'dining.restaurants.addDialog.title' | transloco"
+    [visible]="addDialogVisible()"
+    (visibleChange)="addDialogVisible.set($event)"
+    size="sm"
+    [closeAriaLabel]="'common.cancel' | transloco">
+    <form id="add-restaurant-form" (ngSubmit)="createRestaurant()" class="flex flex-col gap-4">
+      @if (addError()) {
+        <pantry-alert variant="danger">{{ addError() }}</pantry-alert>
+      }
+      <pantry-form-field
+        [label]="'dining.restaurants.addDialog.nameLabel' | transloco"
+        forId="dialog-new-restaurant-name"
+        [required]="true">
+        <input
+          id="dialog-new-restaurant-name"
+          pInputText
+          type="text"
+          name="newRestaurantName"
+          maxlength="120"
+          [ngModel]="newRestaurantName()"
+          (ngModelChange)="newRestaurantName.set($event)"
+          [placeholder]="'dining.restaurants.addDialog.namePlaceholder' | transloco"
+          class="w-full" />
+      </pantry-form-field>
+    </form>
+    <ng-container dialogFooter>
+      <button type="button" class="btn-secondary" (click)="closeAddDialog()">
+        {{ 'dining.restaurants.addDialog.cancel' | transloco }}
+      </button>
+      <button
+        type="submit"
+        form="add-restaurant-form"
+        class="btn-primary"
+        [disabled]="!newRestaurantName().trim() || isCreating()">
+        {{ 'dining.restaurants.addDialog.submit' | transloco }}
+      </button>
+    </ng-container>
+  </pantry-dialog>
+</div>
