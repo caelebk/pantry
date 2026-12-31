@@ -1,0 +1,48 @@
+{
+  "restaurantName": "Bahn Mi Boys",
+  "restaurantConfidence": 0.9,
+  "orderType": "takeout",
+  "orderTypeConfidence": 0.88,
+  "orderedOn": "2026-12-12",
+  "orderedOnConfidence": 0.82,
+  "items": [
+    {
+      "rawName": "Five Spice Pork Belly Bao",
+      "quantity": 2,
+      "unitPrice": 6.25,
+      "lineTotal": 12.5,
+      "confidence": 0.91
+    }
+  ],
+  "charges": [
+    {
+      "label": "Bag fee",
+      "amount": 0.25,
+      "ratePercent": null,
+      "confidence": 0.95
+    },
+    {
+      "label": "Utensil fee",
+      "amount": 0.1,
+      "ratePercent": null,
+      "confidence": 0.72
+    },
+    {
+      "label": "Small order fee",
+      "amount": 1.5,
+      "ratePercent": null,
+      "confidence": 0.84
+    },
+    {
+      "label": "Green eco surcharge",
+      "amount": 0.5,
+      "ratePercent": null,
+      "confidence": 0.65
+    }
+  ],
+  "printed": {
+    "subtotal": 12.5,
+    "total": 15.1,
+    "currency": "USD"
+  }
+}

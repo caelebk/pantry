@@ -237,6 +237,20 @@ export class CookingService {
           throw new AppError(404, 'Meal plan not found.');
         }
 
+        const hasDiningOrdersTable = Boolean(
+          db.prepare(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dining_orders'",
+          ).get(),
+        );
+        if (hasDiningOrdersTable) {
+          const diningOrderRow = db.prepare(
+            'SELECT id FROM dining_orders WHERE meal_plan_id = ? AND kitchen_id = ?',
+          ).get(payload.mealPlanId, kitchenId) as { id: string } | undefined;
+          if (diningOrderRow) {
+            throw new AppError(400, 'Cannot cook or deduct pantry ingredients for a dining meal.');
+          }
+        }
+
         db.prepare(
           'UPDATE meal_plans SET cooked = 1, cooked_at = COALESCE(cooked_at, ?), updated_by = ? WHERE id = ? AND kitchen_id = ?',
         ).run(now, userId, payload.mealPlanId, kitchenId);

@@ -13,7 +13,12 @@ import { requireKitchenRole } from '../middleware/rbac.ts';
 import { aiChatService, ChatSseEvent } from '../services/ai-chat.service.ts';
 import { aiProviderService } from '../services/ai-provider.service.ts';
 import { AnalyzeItemPhotoRequestDTO } from '../models/data-models/item-photo.model.ts';
+import { ParseDiningReceiptRequestDTO } from '../models/data-models/dining-receipt.model.ts';
 import { ParseReceiptRequestDTO } from '../models/data-models/receipt-import.model.ts';
+import {
+  aiDiningReceiptService,
+  validateParseDiningReceiptRequest,
+} from '../services/ai-dining-receipt.service.ts';
 import { aiItemPhotoService } from '../services/ai-item-photo.service.ts';
 import {
   aiReceiptImportService,
@@ -430,6 +435,39 @@ aiRoutes.post(
       return c.json(successResponse(result), HttpStatusCode.OK);
     } catch (error: unknown) {
       return toErrorResponse(c, error, 'Failed to parse receipt photo.');
+    }
+  },
+);
+
+aiRoutes.post(
+  '/parse-dining-receipt',
+  requireKitchenRole(['owner', 'editor']),
+  rateLimitMiddleware(30, 15),
+  async (c) => {
+    const kitchenId = c.get('activeKitchenId');
+    if (!kitchenId) {
+      return c.json(
+        errorResponse('Active kitchen workspace required.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    try {
+      const body = await c.req.json();
+      const validation = validateParseDiningReceiptRequest(body);
+      if (!validation.isValid) {
+        return c.json(
+          errorResponse('Validation failed', validation.errors),
+          HttpStatusCode.BAD_REQUEST,
+        );
+      }
+      const result = await aiDiningReceiptService.parseDiningReceipt(
+        kitchenId,
+        body as ParseDiningReceiptRequestDTO,
+        { signal: c.req.raw.signal },
+      );
+      return c.json(successResponse(result), HttpStatusCode.OK);
+    } catch (error: unknown) {
+      return toErrorResponse(c, error, 'Failed to parse dining receipt.');
     }
   },
 );

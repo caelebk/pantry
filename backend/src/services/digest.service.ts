@@ -62,6 +62,8 @@ interface TodayMealQueryRow {
   servings: number | null;
   prep_time_minutes: number | null;
   cooked: number;
+  dining_restaurant_name: string | null;
+  dining_order_type: string | null;
 }
 
 export interface DigestDeliveryPayload {
@@ -128,6 +130,12 @@ function formatSubject(
   return `[Pantry] ${kitchenName}: Kitchen digest`;
 }
 
+function formatDiningMealLabel(restaurantName: string, orderType: string | null): string {
+  const cleanName = restaurantName.trim();
+  const cleanType = orderType?.trim();
+  return cleanType ? `Eating out at ${cleanName} (${cleanType})` : `Eating out at ${cleanName}`;
+}
+
 function formatTextBody(
   kitchenName: string,
   todayDate: string,
@@ -135,6 +143,7 @@ function formatTextBody(
   includeTonightDinner: boolean,
   expiringItems: DigestExpiringItemDTO[],
   tonightMeals: DigestMealDTO[],
+  diningMealIds: ReadonlySet<string> = new Set(),
 ): string {
   const lines: string[] = [
     `Pantry Digest for ${kitchenName} (${todayDate})`,
@@ -160,6 +169,10 @@ function formatTextBody(
   if (includeTonightDinner && tonightMeals.length > 0) {
     lines.push("Today's planned meals:");
     for (const meal of tonightMeals) {
+      if (diningMealIds.has(meal.id)) {
+        lines.push(`- ${meal.mealType}: ${meal.recipeName}`);
+        continue;
+      }
       const metaParts: string[] = [];
       if (meal.servings !== null) metaParts.push(`${meal.servings} servings`);
       if (meal.prepTimeMinutes !== null) metaParts.push(`${meal.prepTimeMinutes}m prep`);
@@ -343,31 +356,44 @@ export class DigestService {
 
     const todayDate = now.toISOString().slice(0, 10);
     let tonightMeals: DigestMealDTO[] = [];
+    const diningMealIds = new Set<string>();
 
     if (prefs.includeTonightDinner) {
       const mealRows = db.prepare(
-        `SELECT id, meal_type, recipe_id, recipe_name, planned_date,
-                servings, prep_time_minutes, cooked
-         FROM meal_plans
-         WHERE kitchen_id = ? AND planned_date = ?
-         ORDER BY CASE meal_type
+        `SELECT mp.id, mp.meal_type, mp.recipe_id, mp.recipe_name, mp.planned_date,
+                mp.servings, mp.prep_time_minutes, mp.cooked,
+                d.restaurant_name AS dining_restaurant_name,
+                d.order_type AS dining_order_type
+         FROM meal_plans mp
+         LEFT JOIN dining_orders d
+           ON d.meal_plan_id = mp.id AND d.kitchen_id = mp.kitchen_id
+         WHERE mp.kitchen_id = ? AND mp.planned_date = ?
+         ORDER BY CASE mp.meal_type
            WHEN 'Dinner' THEN 0
            WHEN 'Lunch' THEN 1
            WHEN 'Breakfast' THEN 2
            ELSE 3
-         END, created_at ASC`,
+         END, mp.created_at ASC`,
       ).all(kitchenId, todayDate) as TodayMealQueryRow[];
 
-      tonightMeals = mealRows.map((row) => ({
-        id: row.id,
-        mealType: row.meal_type,
-        recipeId: row.recipe_id ?? null,
-        recipeName: row.recipe_name,
-        plannedDate: row.planned_date,
-        servings: row.servings ?? null,
-        prepTimeMinutes: row.prep_time_minutes ?? null,
-        cooked: Boolean(row.cooked),
-      }));
+      tonightMeals = mealRows.map((row) => {
+        const isDining = row.dining_restaurant_name !== null;
+        if (isDining) {
+          diningMealIds.add(row.id);
+        }
+        return {
+          id: row.id,
+          mealType: row.meal_type,
+          recipeId: isDining ? null : (row.recipe_id ?? null),
+          recipeName: isDining
+            ? formatDiningMealLabel(row.dining_restaurant_name!, row.dining_order_type)
+            : row.recipe_name,
+          plannedDate: row.planned_date,
+          servings: row.servings ?? null,
+          prepTimeMinutes: row.prep_time_minutes ?? null,
+          cooked: Boolean(row.cooked),
+        };
+      });
     }
 
     const hasContent = expiringItems.length > 0 || tonightMeals.length > 0;
@@ -379,6 +405,7 @@ export class DigestService {
       prefs.includeTonightDinner,
       expiringItems,
       tonightMeals,
+      diningMealIds,
     );
 
     return {

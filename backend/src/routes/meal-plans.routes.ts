@@ -167,7 +167,9 @@ mealPlans.post('/', async (c: Context) => {
     const body: CreateMealPlanDTO = await c.req.json();
     if (!isValidCreateMealPlanDTO(body)) {
       return c.json(
-        errorResponse('Valid plannedDate (or day), mealType, and recipeName are required'),
+        errorResponse(
+          'Valid plannedDate (or day), mealType, and either recipeName or diningOrder are required',
+        ),
         HttpStatusCode.BAD_REQUEST,
       );
     }

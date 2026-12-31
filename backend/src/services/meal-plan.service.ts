@@ -1,5 +1,6 @@
 import { getDB } from '../db/client.ts';
 import { AppError } from '../middleware/errorHandler.ts';
+import { DiningOrderDTO } from '../models/data-models/dining.model.ts';
 import {
   CreateMealPlanDTO,
   MealPlanDTO,
@@ -7,6 +8,7 @@ import {
   UpdateMealPlanDTO,
 } from '../models/data-models/meal-plan.model.ts';
 import { VALID_DAYS_OF_WEEK } from '../validators/meal-plan.validator.ts';
+import { diningOrderService } from './dining-order.service.ts';
 
 export interface MealPlanRow {
   id: string;
@@ -83,7 +85,13 @@ export class MealPlanService {
       ORDER BY COALESCE(planned_date, '') ASC, created_at ASC
     `;
     const rows = db.prepare(sql).all(...params) as MealPlanRow[];
-    return Promise.resolve(rows.map((row) => this.mapRowToDTO(row)));
+    const ordersByPlan = diningOrderService.loadByMealPlanIds(
+      kitchenId,
+      rows.map((row) => row.id),
+    );
+    return Promise.resolve(
+      rows.map((row) => this.mapRowToDTO(row, ordersByPlan.get(row.id) ?? null)),
+    );
   }
 
   getMealPlanById(id: string, kitchenId: string): Promise<MealPlanDTO | null> {
@@ -91,61 +99,99 @@ export class MealPlanService {
     const row = db.prepare('SELECT * FROM meal_plans WHERE id = ? AND kitchen_id = ?').get(
       id,
       kitchenId,
-    ) as
-      | MealPlanRow
-      | undefined;
-    return Promise.resolve(row ? this.mapRowToDTO(row) : null);
+    ) as MealPlanRow | undefined;
+    if (!row) return Promise.resolve(null);
+    const ordersByPlan = diningOrderService.loadByMealPlanIds(kitchenId, [id]);
+    return Promise.resolve(this.mapRowToDTO(row, ordersByPlan.get(id) ?? null));
   }
 
-  createMealPlan(data: CreateMealPlanDTO, kitchenId: string, userId: string): Promise<MealPlanDTO> {
-    const db = getDB();
-    const id = crypto.randomUUID();
-    const plannedDate = data.plannedDate || getDateForDayInCurrentWeek(data.day || 'Monday');
-    const day = getDayOfWeekFromDate(plannedDate);
-    const isCooked = Boolean(data.cooked);
-    const cookedAt = isCooked ? (data.cookedAt ?? new Date().toISOString()) : null;
-    const missingJson = JSON.stringify(data.missingIngredients || []);
-    const tagsJson = JSON.stringify(data.tags || []);
+  createMealPlan(
+    data: CreateMealPlanDTO,
+    kitchenId: string,
+    userId: string,
+  ): Promise<MealPlanDTO> {
+    try {
+      const db = getDB();
+      const hasRecipeId = Boolean(data.recipeId?.trim());
+      const hasDiningOrder = data.diningOrder !== undefined && data.diningOrder !== null;
+      if (hasRecipeId && hasDiningOrder) {
+        throw new AppError(400, 'A meal plan cannot have both a recipe and a dining order.');
+      }
 
-    if (data.recipeId) {
-      const recipe = db.prepare('SELECT id FROM recipes WHERE id = ? AND kitchen_id = ?').get(
-        data.recipeId,
+      if (data.recipeId) {
+        const recipe = db.prepare('SELECT id FROM recipes WHERE id = ? AND kitchen_id = ?').get(
+          data.recipeId,
+          kitchenId,
+        );
+        if (!recipe) throw new AppError(404, 'Recipe not found.');
+      }
+
+      const id = crypto.randomUUID();
+      const plannedDate = data.plannedDate || getDateForDayInCurrentWeek(data.day || 'Monday');
+      const day = getDayOfWeekFromDate(plannedDate);
+      const isCooked = Boolean(data.cooked);
+      const cookedAt = isCooked ? (data.cookedAt ?? new Date().toISOString()) : null;
+      const missingJson = JSON.stringify(data.missingIngredients || []);
+      const tagsJson = JSON.stringify(data.tags || []);
+
+      const initialRecipeName = hasDiningOrder
+        ? data.diningOrder!.restaurantName.trim().replace(/\s+/g, ' ')
+        : (data.recipeName ?? '');
+      const recipeId = hasDiningOrder ? null : (data.recipeId || null);
+
+      let diningOrder: DiningOrderDTO | null = null;
+      db.exec('BEGIN');
+      try {
+        db.prepare(`
+          INSERT INTO meal_plans (
+            id, day, planned_date, meal_type, recipe_id, recipe_name,
+            prep_time_minutes, calories, servings, cooked, cooked_at,
+            missing_ingredients, tags, kitchen_id, created_by, updated_by
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          id,
+          day,
+          plannedDate,
+          data.mealType,
+          recipeId,
+          initialRecipeName,
+          data.prepTimeMinutes ?? null,
+          data.calories ?? null,
+          data.servings ?? null,
+          isCooked ? 1 : 0,
+          cookedAt,
+          missingJson,
+          tagsJson,
+          kitchenId,
+          userId,
+          userId,
+        );
+
+        if (hasDiningOrder) {
+          diningOrder = diningOrderService.upsertForMealPlan(
+            id,
+            kitchenId,
+            userId,
+            data.diningOrder!,
+            plannedDate,
+          );
+        }
+
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+
+      const row = db.prepare('SELECT * FROM meal_plans WHERE id = ? AND kitchen_id = ?').get(
+        id,
         kitchenId,
-      );
-      if (!recipe) throw new AppError(404, 'Recipe not found.');
+      ) as MealPlanRow;
+      return Promise.resolve(this.mapRowToDTO(row, diningOrder));
+    } catch (error) {
+      return Promise.reject(error);
     }
-
-    db.prepare(`
-      INSERT INTO meal_plans (
-        id, day, planned_date, meal_type, recipe_id, recipe_name,
-        prep_time_minutes, calories, servings, cooked, cooked_at,
-        missing_ingredients, tags, kitchen_id, created_by, updated_by
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      day,
-      plannedDate,
-      data.mealType,
-      data.recipeId || null,
-      data.recipeName,
-      data.prepTimeMinutes ?? null,
-      data.calories ?? null,
-      data.servings ?? null,
-      isCooked ? 1 : 0,
-      cookedAt,
-      missingJson,
-      tagsJson,
-      kitchenId,
-      userId,
-      userId,
-    );
-
-    const row = db.prepare('SELECT * FROM meal_plans WHERE id = ? AND kitchen_id = ?').get(
-      id,
-      kitchenId,
-    ) as MealPlanRow;
-    return Promise.resolve(this.mapRowToDTO(row));
   }
 
   async updateMealPlan(
@@ -158,6 +204,20 @@ export class MealPlanService {
     const existing = await this.getMealPlanById(id, kitchenId);
     if (!existing) return null;
 
+    const hasExplicitRecipeId = Boolean(data.recipeId?.trim());
+    const hasDiningOrder = data.diningOrder !== undefined && data.diningOrder !== null;
+    if (hasExplicitRecipeId && hasDiningOrder) {
+      throw new AppError(400, 'A meal plan cannot have both a recipe and a dining order.');
+    }
+
+    if (data.recipeId) {
+      const recipe = db.prepare('SELECT id FROM recipes WHERE id = ? AND kitchen_id = ?').get(
+        data.recipeId,
+        kitchenId,
+      );
+      if (!recipe) throw new AppError(404, 'Recipe not found.');
+    }
+
     const plannedDate = data.plannedDate !== undefined
       ? data.plannedDate
       : (data.day !== undefined && data.day !== existing.day
@@ -167,8 +227,12 @@ export class MealPlanService {
       ? getDayOfWeekFromDate(plannedDate)
       : (data.day !== undefined ? data.day : existing.day);
     const mealType = data.mealType !== undefined ? data.mealType : existing.mealType;
-    const recipeId = data.recipeId !== undefined ? data.recipeId : existing.recipeId;
-    const recipeName = data.recipeName !== undefined ? data.recipeName : existing.recipeName;
+    const recipeId = hasDiningOrder
+      ? null
+      : (data.recipeId !== undefined ? (data.recipeId || null) : (existing.recipeId ?? null));
+    const recipeName = hasDiningOrder
+      ? data.diningOrder!.restaurantName.trim().replace(/\s+/g, ' ')
+      : (data.recipeName !== undefined ? data.recipeName : existing.recipeName);
     const prepTime = data.prepTimeMinutes !== undefined
       ? data.prepTimeMinutes
       : existing.prepTimeMinutes;
@@ -192,43 +256,60 @@ export class MealPlanService {
       ? JSON.stringify(data.tags)
       : JSON.stringify(existing.tags);
 
-    if (data.recipeId) {
-      const recipe = db.prepare('SELECT id FROM recipes WHERE id = ? AND kitchen_id = ?').get(
-        data.recipeId,
+    let nextDiningOrder: DiningOrderDTO | null = existing.diningOrder ?? null;
+    db.exec('BEGIN');
+    try {
+      db.prepare(`
+        UPDATE meal_plans
+        SET day = ?, planned_date = ?, meal_type = ?, recipe_id = ?, recipe_name = ?,
+            prep_time_minutes = ?, calories = ?, servings = ?, cooked = ?,
+            cooked_at = ?, missing_ingredients = ?, tags = ?, updated_by = ?
+        WHERE id = ? AND kitchen_id = ?
+      `).run(
+        day,
+        plannedDate,
+        mealType,
+        recipeId,
+        recipeName,
+        prepTime,
+        calories,
+        servings,
+        nextCooked ? 1 : 0,
+        cookedAt,
+        missingJson,
+        tagsJson,
+        userId,
+        id,
         kitchenId,
       );
-      if (!recipe) throw new AppError(404, 'Recipe not found.');
-    }
 
-    db.prepare(`
-      UPDATE meal_plans
-      SET day = ?, planned_date = ?, meal_type = ?, recipe_id = ?, recipe_name = ?,
-          prep_time_minutes = ?, calories = ?, servings = ?, cooked = ?, cooked_at = ?,
-          missing_ingredients = ?, tags = ?, updated_by = ?
-      WHERE id = ? AND kitchen_id = ?
-    `).run(
-      day,
-      plannedDate,
-      mealType,
-      recipeId || null,
-      recipeName,
-      prepTime,
-      calories,
-      servings,
-      nextCooked ? 1 : 0,
-      cookedAt,
-      missingJson,
-      tagsJson,
-      userId,
-      id,
-      kitchenId,
-    );
+      if (data.diningOrder === null) {
+        diningOrderService.deleteForMealPlan(id, kitchenId);
+        nextDiningOrder = null;
+      } else if (hasDiningOrder) {
+        nextDiningOrder = diningOrderService.upsertForMealPlan(
+          id,
+          kitchenId,
+          userId,
+          data.diningOrder!,
+          plannedDate,
+        );
+      } else if (existing.diningOrder && plannedDate !== existing.plannedDate) {
+        diningOrderService.syncOrderedOn(id, kitchenId, plannedDate);
+        nextDiningOrder = { ...existing.diningOrder, orderedOn: plannedDate };
+      }
+
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
 
     const row = db.prepare('SELECT * FROM meal_plans WHERE id = ? AND kitchen_id = ?').get(
       id,
       kitchenId,
     ) as MealPlanRow;
-    return this.mapRowToDTO(row);
+    return this.mapRowToDTO(row, nextDiningOrder);
   }
 
   deleteMealPlan(id: string, kitchenId: string): Promise<boolean> {
@@ -237,7 +318,7 @@ export class MealPlanService {
     return Promise.resolve(true);
   }
 
-  private mapRowToDTO(row: MealPlanRow): MealPlanDTO {
+  private mapRowToDTO(row: MealPlanRow, diningOrder: DiningOrderDTO | null = null): MealPlanDTO {
     let missing: string[] = [];
     let tags: string[] = [];
     try {
@@ -260,6 +341,7 @@ export class MealPlanService {
       mealType: row.meal_type,
       recipeId: row.recipe_id || undefined,
       recipeName: row.recipe_name,
+      diningOrder,
       prepTimeMinutes: row.prep_time_minutes,
       calories: row.calories,
       servings: row.servings,

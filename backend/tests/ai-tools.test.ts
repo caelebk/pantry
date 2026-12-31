@@ -438,3 +438,150 @@ Deno.test('AI Tools - duplicate prevention for create_ingredient and create_ingr
     closeDB();
   }
 });
+
+Deno.test('AI Tools - create_meal_plan supports nested diningOrder, validates via isValidDiningOrderInput, and rejects recipeId + diningOrder', async () => {
+  const db = initMigratedDB();
+  try {
+    seedBaseReferenceData(db);
+    ensureToolsRegistered();
+
+    const registry = ensureToolsRegistered();
+    const createTool = registry.get('create_meal_plan');
+    assertExists(createTool);
+    const props = (createTool.inputSchema as { properties?: Record<string, unknown> }).properties;
+    assertExists(props?.diningOrder);
+    assertEquals(props?.restaurant_name, undefined);
+    assertEquals(props?.dining_type, undefined);
+    assertEquals(props?.delivery_fee, undefined);
+
+    const ctx: ToolExecutionContext = {
+      kitchenId: 'kitchen-a',
+      userId: 'user-a',
+      kitchenRole: 'owner',
+      authType: 'jwt',
+    };
+
+    // Valid nested diningOrder without recipeName
+    const created = await pantryToolRegistry.execute(
+      'create_meal_plan',
+      {
+        plannedDate: '2026-12-18',
+        mealType: 'Dinner',
+        diningOrder: {
+          restaurantName: 'Pai Northern Thai',
+          orderType: 'delivery',
+          items: [
+            { name: 'Khao soi', unitPriceCents: 1800, quantity: 2 },
+            { name: 'Spring rolls', unitPriceCents: 900, quantity: 1 },
+          ],
+          charges: [
+            { kind: 'delivery_fee', amountCents: 399 },
+            { kind: 'discount', label: 'Promo', amountCents: 500 },
+            { kind: 'tip', amountCents: 600, ratePercent: 15 },
+          ],
+        },
+      },
+      ctx,
+    ) as {
+      id: string;
+      recipeName: string;
+      diningOrder: {
+        restaurantName: string;
+        orderType: string;
+        subtotalCents: number;
+        chargesCents: number;
+        totalCents: number;
+      } | null;
+    };
+
+    assertExists(created.id);
+    assertEquals(created.recipeName, 'Pai Northern Thai');
+    assertExists(created.diningOrder);
+    assertEquals(created.diningOrder.orderType, 'delivery');
+    assertEquals(created.diningOrder.subtotalCents, 4500);
+    assertEquals(created.diningOrder.chargesCents, 499);
+    assertEquals(created.diningOrder.totalCents, 4999);
+
+    // Invalid diningOrder (bad orderType) -> 400
+    const badOrderTypeErr = await assertRejects(
+      () =>
+        pantryToolRegistry.execute(
+          'create_meal_plan',
+          {
+            plannedDate: '2026-12-18',
+            mealType: 'Dinner',
+            diningOrder: {
+              restaurantName: 'Bad Place',
+              orderType: 'drive_thru',
+            },
+          },
+          ctx,
+        ),
+      AppError,
+    );
+    assertEquals(badOrderTypeErr.statusCode, 400);
+
+    // Invalid diningOrder ('other' charge missing label) -> 400
+    const badChargeErr = await assertRejects(
+      () =>
+        pantryToolRegistry.execute(
+          'create_meal_plan',
+          {
+            plannedDate: '2026-12-18',
+            mealType: 'Dinner',
+            diningOrder: {
+              restaurantName: 'Fee Place',
+              orderType: 'takeout',
+              charges: [{ kind: 'other', amountCents: 150 }],
+            },
+          },
+          ctx,
+        ),
+      AppError,
+    );
+    assertEquals(badChargeErr.statusCode, 400);
+
+    // Both recipeId and diningOrder -> 400
+    const recipeId = crypto.randomUUID();
+    db.prepare('INSERT INTO recipes (id, name, kitchen_id) VALUES (?, ?, ?)').run(
+      recipeId,
+      'Home Curry',
+      'kitchen-a',
+    );
+    const conflictErr = await assertRejects(
+      () =>
+        pantryToolRegistry.execute(
+          'create_meal_plan',
+          {
+            plannedDate: '2026-12-18',
+            mealType: 'Dinner',
+            recipeId,
+            diningOrder: {
+              restaurantName: 'Pai Northern Thai',
+              orderType: 'takeout',
+            },
+          },
+          ctx,
+        ),
+      AppError,
+    );
+    assertEquals(conflictErr.statusCode, 400);
+
+    // Missing both recipeName and diningOrder -> 400
+    const missingErr = await assertRejects(
+      () =>
+        pantryToolRegistry.execute(
+          'create_meal_plan',
+          {
+            plannedDate: '2026-12-18',
+            mealType: 'Dinner',
+          },
+          ctx,
+        ),
+      AppError,
+    );
+    assertEquals(missingErr.statusCode, 400);
+  } finally {
+    closeDB();
+  }
+});

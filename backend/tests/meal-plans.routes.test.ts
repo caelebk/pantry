@@ -68,7 +68,7 @@ Deno.test('Meal Plans API - GET /api/v1/meal-plans/:id - not found', async () =>
 Deno.test('Meal Plans API - POST /api/v1/meal-plans - success', async () => {
   const originalCreate = mealPlanService.createMealPlan;
   mealPlanService.createMealPlan = (dto, _kitchenId) =>
-    Promise.resolve({ ...mockMealPlan, recipeName: dto.recipeName });
+    Promise.resolve({ ...mockMealPlan, recipeName: dto.recipeName ?? '' });
 
   const res = await app.request('/api/v1/meal-plans', {
     method: 'POST',
@@ -82,6 +82,71 @@ Deno.test('Meal Plans API - POST /api/v1/meal-plans - success', async () => {
   assertEquals(json.data.recipeName, 'Salad');
 
   mealPlanService.createMealPlan = originalCreate;
+});
+
+Deno.test('Meal Plans API - POST /api/v1/meal-plans rejects recipeId + diningOrder with 400', async () => {
+  const res = await app.request('/api/v1/meal-plans', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      plannedDate: '2026-12-18',
+      mealType: 'Dinner',
+      recipeId: 'rec-1',
+      diningOrder: { restaurantName: 'Pai', orderType: 'delivery' },
+    }),
+  });
+  assertEquals(res.status, 400);
+});
+
+Deno.test('Meal Plans API - POST /api/v1/meal-plans accepts nested diningOrder', async () => {
+  const originalCreate = mealPlanService.createMealPlan;
+  let capturedInput: unknown;
+  mealPlanService.createMealPlan = (dto, _kitchenId) => {
+    capturedInput = dto.diningOrder;
+    return Promise.resolve({
+      ...mockMealPlan,
+      recipeId: undefined,
+      recipeName: dto.diningOrder?.restaurantName ?? '',
+      diningOrder: {
+        id: 'do-1',
+        restaurantId: 'r-1',
+        restaurantName: 'Pai',
+        orderType: 'takeout',
+        orderedOn: '2026-12-18',
+        items: [],
+        charges: [],
+        subtotalCents: 0,
+        chargesCents: 0,
+        totalCents: 2340,
+        isTotalManual: true,
+        currency: 'USD',
+        receiptPhotoId: null,
+        source: 'manual',
+        notes: null,
+      },
+    });
+  };
+  try {
+    const res = await app.request('/api/v1/meal-plans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        plannedDate: '2026-12-18',
+        mealType: 'Dinner',
+        diningOrder: { restaurantName: 'Pai', orderType: 'takeout', totalCents: 2340 },
+      }),
+    });
+    assertEquals(res.status, 201);
+    const json = await res.json();
+    assertEquals(json.data.diningOrder.totalCents, 2340);
+    assertEquals(capturedInput, {
+      restaurantName: 'Pai',
+      orderType: 'takeout',
+      totalCents: 2340,
+    });
+  } finally {
+    mealPlanService.createMealPlan = originalCreate;
+  }
 });
 
 Deno.test('Meal Plans API - POST /api/v1/meal-plans - missing required fields', async () => {
@@ -157,7 +222,7 @@ Deno.test('Meal Plans API - POST /api/v1/meal-plans accepts plannedDate without 
       ...mockMealPlan,
       plannedDate: dto.plannedDate ?? '2026-12-03',
       day: 'Thursday',
-      recipeName: dto.recipeName,
+      recipeName: dto.recipeName ?? '',
     });
 
   const okRes = await app.request('/api/v1/meal-plans', {

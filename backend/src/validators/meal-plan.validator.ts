@@ -8,6 +8,7 @@ import {
   MealPlanSyncShoppingListRequestDTO,
 } from '../models/data-models/meal-plan-sync.model.ts';
 import { isNonEmptyString } from '../utils/validators.ts';
+import { isValidDiningOrderInput } from './dining-order.validator.ts';
 
 export const VALID_DAYS_OF_WEEK = [
   'Monday',
@@ -51,10 +52,31 @@ function isOptionalNonNegativeNumber(value: unknown): boolean {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
+function hasTruthyRecipeId(recipeId: unknown): boolean {
+  return typeof recipeId === 'string' && recipeId.trim().length > 0;
+}
+
 /** Validates payload for creating a meal plan entry. */
 export function isValidCreateMealPlanDTO(data: Partial<CreateMealPlanDTO>): boolean {
   if (!data || typeof data !== 'object') return false;
-  if (!isNonEmptyString(data.recipeName || '')) return false;
+
+  const hasRecipeId = hasTruthyRecipeId(data.recipeId);
+  const hasDiningOrder = data.diningOrder !== undefined && data.diningOrder !== null;
+  if (hasRecipeId && hasDiningOrder) return false;
+
+  if (hasDiningOrder) {
+    if (!isValidDiningOrderInput(data.diningOrder)) return false;
+    if (
+      data.recipeName !== undefined &&
+      data.recipeName !== null &&
+      typeof data.recipeName !== 'string'
+    ) {
+      return false;
+    }
+  } else {
+    if (!isNonEmptyString(data.recipeName || '')) return false;
+  }
+
   if (!isValidMealType(data.mealType)) return false;
 
   const hasDate = data.plannedDate !== undefined;
@@ -74,6 +96,12 @@ export function isValidCreateMealPlanDTO(data: Partial<CreateMealPlanDTO>): bool
 /** Validates payload for updating a meal plan entry. */
 export function isValidUpdateMealPlanDTO(data: Partial<UpdateMealPlanDTO>): boolean {
   if (!data || typeof data !== 'object') return false;
+
+  const hasRecipeId = hasTruthyRecipeId(data.recipeId);
+  const hasDiningOrder = data.diningOrder !== undefined && data.diningOrder !== null;
+  if (hasRecipeId && hasDiningOrder) return false;
+
+  if (hasDiningOrder && !isValidDiningOrderInput(data.diningOrder)) return false;
   if (data.recipeName !== undefined && !isNonEmptyString(data.recipeName)) return false;
   if (data.mealType !== undefined && !isValidMealType(data.mealType)) return false;
   if (data.plannedDate !== undefined && !isValidCalendarDate(data.plannedDate)) return false;

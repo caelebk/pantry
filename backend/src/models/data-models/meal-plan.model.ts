@@ -1,3 +1,5 @@
+import { DiningOrderDTO, DiningOrderInput } from './dining.model.ts';
+
 export interface MealPlanDTO {
   id: string;
   day: string;
@@ -5,6 +7,7 @@ export interface MealPlanDTO {
   mealType: string;
   recipeId?: string;
   recipeName: string;
+  diningOrder?: DiningOrderDTO | null;
   prepTimeMinutes: number | null;
   calories: number | null;
   servings: number | null;
@@ -20,7 +23,8 @@ export interface CreateMealPlanDTO {
   plannedDate?: string;
   mealType: string;
   recipeId?: string;
-  recipeName: string;
+  recipeName?: string;
+  diningOrder?: DiningOrderInput | null;
   prepTimeMinutes?: number | null;
   calories?: number | null;
   servings?: number | null;
@@ -36,6 +40,7 @@ export interface UpdateMealPlanDTO {
   mealType?: string;
   recipeId?: string;
   recipeName?: string;
+  diningOrder?: DiningOrderInput | null;
   prepTimeMinutes?: number | null;
   calories?: number | null;
   servings?: number | null;

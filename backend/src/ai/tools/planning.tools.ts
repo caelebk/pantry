@@ -4,6 +4,7 @@
 
 import { getDB } from '../../db/client.ts';
 import { AppError } from '../../middleware/errorHandler.ts';
+import { DiningOrderInput } from '../../models/data-models/dining.model.ts';
 import { ingredientItemService } from '../../services/ingredient-item.service.ts';
 import { mealPlanService } from '../../services/meal-plan.service.ts';
 import { recipeService } from '../../services/recipe.service.ts';
@@ -14,6 +15,14 @@ import {
 import { storeService } from '../../services/store.service.ts';
 import { isValidUUID } from '../../utils/validators.ts';
 import {
+  DINING_MAX_CHARGES,
+  DINING_MAX_ITEMS,
+  isValidDiningOrderInput,
+  VALID_CHARGE_KINDS,
+  VALID_DINING_ORDER_SOURCES,
+  VALID_ORDER_TYPES,
+} from '../../validators/dining-order.validator.ts';
+import {
   resolveIngredientId,
   resolveLocationId,
   resolveStore,
@@ -23,6 +32,54 @@ import { ToolDefinition } from './tool-registry.ts';
 
 const VALID_MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const DINING_ORDER_INPUT_SCHEMA = {
+  type: 'object',
+  description:
+    'Optional nested dining order for an eat-out meal (cannot be combined with recipeId).',
+  properties: {
+    restaurantId: { type: ['string', 'null'], description: 'Optional existing Restaurant UUID' },
+    restaurantName: { type: 'string', description: 'Restaurant name (1-120 chars)' },
+    orderType: { type: 'string', enum: [...VALID_ORDER_TYPES] },
+    items: {
+      type: 'array',
+      maxItems: DINING_MAX_ITEMS,
+      items: {
+        type: 'object',
+        properties: {
+          dishId: { type: ['string', 'null'] },
+          name: { type: 'string' },
+          unitPriceCents: { type: 'integer', minimum: 0 },
+          quantity: { type: 'integer', minimum: 1, maximum: 99 },
+        },
+        required: ['name', 'unitPriceCents', 'quantity'],
+      },
+    },
+    charges: {
+      type: 'array',
+      maxItems: DINING_MAX_CHARGES,
+      items: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: [...VALID_CHARGE_KINDS] },
+          label: { type: ['string', 'null'] },
+          amountCents: { type: 'integer', minimum: 0 },
+          ratePercent: { type: ['number', 'null'], minimum: 0, maximum: 100 },
+        },
+        required: ['kind', 'amountCents'],
+      },
+    },
+    totalCents: {
+      type: ['integer', 'null'],
+      minimum: 0,
+      description: 'Manual total in cents (only allowed when items and charges are empty).',
+    },
+    receiptPhotoId: { type: ['string', 'null'] },
+    source: { type: 'string', enum: [...VALID_DINING_ORDER_SOURCES] },
+    notes: { type: ['string', 'null'] },
+  },
+  required: ['restaurantName', 'orderType'],
+};
 
 function assertUUID(value: unknown, field: string): string {
   if (typeof value !== 'string' || !isValidUUID(value.trim())) {
@@ -64,20 +121,21 @@ export const planningTools: ToolDefinition[] = [
   {
     name: 'create_meal_plan',
     description:
-      'Schedule a planned meal on a date (YYYY-MM-DD) for Breakfast, Lunch, Dinner, or Snack.',
+      'Schedule a planned meal on a date (YYYY-MM-DD) for Breakfast, Lunch, Dinner, or Snack. Provide either recipeName/recipeId or a nested diningOrder for eating out.',
     accessLevel: 'write',
     inputSchema: {
       type: 'object',
       properties: {
         plannedDate: { type: 'string', description: 'ISO date YYYY-MM-DD' },
         mealType: { type: 'string', enum: VALID_MEAL_TYPES },
-        recipeName: { type: 'string' },
+        recipeName: { type: 'string', description: 'Required unless diningOrder is provided' },
         recipeId: { type: 'string', description: 'Optional linked Recipe UUID' },
+        diningOrder: DINING_ORDER_INPUT_SCHEMA,
         servings: { type: 'integer' },
         prepTimeMinutes: { type: 'integer' },
         cooked: { type: 'boolean' },
       },
-      required: ['plannedDate', 'mealType', 'recipeName'],
+      required: ['plannedDate', 'mealType'],
     },
     execute: async (args, ctx) => {
       const plannedDate = typeof args.plannedDate === 'string' ? args.plannedDate.trim() : '';
@@ -88,15 +146,33 @@ export const planningTools: ToolDefinition[] = [
       if (!VALID_MEAL_TYPES.includes(mealType)) {
         throw new AppError(400, `mealType must be one of: ${VALID_MEAL_TYPES.join(', ')}.`);
       }
-      const recipeName = typeof args.recipeName === 'string' ? args.recipeName.trim() : '';
-      if (!recipeName) throw new AppError(400, 'recipeName is required.');
 
+      const hasDiningOrder = args.diningOrder !== undefined && args.diningOrder !== null;
+      const hasRecipeId = typeof args.recipeId === 'string' && args.recipeId.trim().length > 0;
+      if (hasRecipeId && hasDiningOrder) {
+        throw new AppError(400, 'A meal plan cannot have both a recipe and a dining order.');
+      }
+
+      let diningOrder: DiningOrderInput | undefined;
+      let recipeName = typeof args.recipeName === 'string' ? args.recipeName.trim() : '';
       let recipeId: string | undefined;
-      if (typeof args.recipeId === 'string' && args.recipeId.trim()) {
-        recipeId = assertUUID(args.recipeId, 'recipeId');
-        const recipe = await recipeService.getRecipeById(recipeId, ctx.kitchenId);
-        if (!recipe) {
-          throw new AppError(404, `Recipe ${recipeId} not found in this kitchen.`);
+
+      if (hasDiningOrder) {
+        if (!isValidDiningOrderInput(args.diningOrder)) {
+          throw new AppError(400, 'Invalid diningOrder payload.');
+        }
+        diningOrder = args.diningOrder;
+        if (!recipeName) {
+          recipeName = diningOrder.restaurantName.trim();
+        }
+      } else {
+        if (!recipeName) throw new AppError(400, 'recipeName is required.');
+        if (hasRecipeId) {
+          recipeId = assertUUID(args.recipeId, 'recipeId');
+          const recipe = await recipeService.getRecipeById(recipeId, ctx.kitchenId);
+          if (!recipe) {
+            throw new AppError(404, `Recipe ${recipeId} not found in this kitchen.`);
+          }
         }
       }
 
@@ -106,6 +182,7 @@ export const planningTools: ToolDefinition[] = [
           mealType,
           recipeName,
           recipeId,
+          diningOrder,
           servings: typeof args.servings === 'number' ? args.servings : undefined,
           prepTimeMinutes: typeof args.prepTimeMinutes === 'number'
             ? args.prepTimeMinutes

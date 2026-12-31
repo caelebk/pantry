@@ -1,0 +1,36 @@
+{
+  "restaurantName": "Sugo",
+  "restaurantConfidence": 0.95,
+  "orderType": "restaurant",
+  "orderTypeConfidence": 0.85,
+  "orderedOn": "2026-12-13",
+  "orderedOnConfidence": 0.93,
+  "items": [
+    {
+      "rawName": "Rigatoni",
+      "quantity": 1,
+      "unitPrice": 22.0,
+      "lineTotal": 22.0,
+      "confidence": 0.96
+    }
+  ],
+  "charges": [
+    {
+      "label": "HST",
+      "amount": 2.86,
+      "ratePercent": 13,
+      "confidence": 0.98
+    },
+    {
+      "label": "Gratuity",
+      "amount": 4.0,
+      "ratePercent": null,
+      "confidence": 0.9
+    }
+  ],
+  "printed": {
+    "subtotal": 22.0,
+    "total": 29.0,
+    "currency": "CAD"
+  }
+}

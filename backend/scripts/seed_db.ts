@@ -3,8 +3,147 @@ import { runMigrations } from './migrate_db.ts';
 import { seedData } from './seed_data.ts';
 import { hashPassword } from '../src/utils/crypto.ts';
 import { getDateForDayInCurrentWeek } from '../src/services/meal-plan.service.ts';
+import type { ChargeKind, OrderType } from '../src/models/data-models/dining.model.ts';
+import { APP_CURRENCY, computeTotals, tipBasisCents, tipFromPercent } from '../src/utils/money.ts';
 
 const DEFAULT_KITCHEN_ID = 'ktc_00000000-0000-4000-8000-000000000000';
+
+const DINING_TABLES = [
+  'restaurants',
+  'restaurant_dishes',
+  'restaurant_dish_prices',
+  'dining_orders',
+  'dining_order_items',
+  'dining_order_charges',
+] as const;
+
+interface SeedRestaurantDish {
+  name: string;
+  prices: Partial<Record<OrderType, number>>;
+}
+
+interface SeedRestaurant {
+  name: string;
+  dishes: SeedRestaurantDish[];
+}
+
+interface SeedDiningOrderItem {
+  name: string;
+  quantity: number;
+  unitPriceCents: number;
+}
+
+interface SeedDiningOrderCharge {
+  kind: ChargeKind;
+  label?: string | null;
+  amountCents?: number;
+  ratePercent?: number | null;
+}
+
+interface SeedDiningOrder {
+  day: string;
+  meal_type: string;
+  restaurantName: string;
+  orderType: OrderType;
+  cooked: 0 | 1;
+  notes?: string | null;
+  items: SeedDiningOrderItem[];
+  charges: SeedDiningOrderCharge[];
+}
+
+const SEED_RESTAURANTS: readonly SeedRestaurant[] = [
+  {
+    name: 'Pai Northern Thai',
+    dishes: [
+      { name: 'Khao soi', prices: { restaurant: 1650, takeout: 1600, delivery: 1800 } },
+      { name: 'Spring rolls', prices: { restaurant: 800, takeout: 800, delivery: 900 } },
+      { name: 'Pad thai', prices: { restaurant: 1550, takeout: 1500, delivery: 1700 } },
+    ],
+  },
+  {
+    name: 'Sushi Zen',
+    dishes: [
+      { name: 'Salmon roll', prices: { restaurant: 1400, takeout: 1350, delivery: 1550 } },
+      { name: 'Miso soup', prices: { restaurant: 450, takeout: 400, delivery: 500 } },
+      { name: 'Spicy tuna', prices: { restaurant: 1300, takeout: 1250, delivery: 1450 } },
+    ],
+  },
+  {
+    name: 'Corner Cafe',
+    dishes: [
+      { name: 'Smash burger', prices: { restaurant: 1300, takeout: 1250, delivery: 1450 } },
+      { name: 'Fries', prices: { restaurant: 550, takeout: 500, delivery: 600 } },
+    ],
+  },
+];
+
+const SEED_DINING_ORDERS: readonly SeedDiningOrder[] = [
+  {
+    day: 'Friday',
+    meal_type: 'Dinner',
+    restaurantName: 'Pai Northern Thai',
+    orderType: 'delivery',
+    cooked: 0,
+    notes: 'Extra lime wedges and chili oil on the side.',
+    items: [
+      { name: 'Khao soi', quantity: 2, unitPriceCents: 1800 },
+      { name: 'Spring rolls', quantity: 1, unitPriceCents: 900 },
+    ],
+    charges: [
+      { kind: 'delivery_fee', label: 'Delivery fee', amountCents: 399 },
+      { kind: 'service_fee', label: 'Service fee', amountCents: 450 },
+      { kind: 'discount', label: 'Promo', amountCents: 500 },
+      { kind: 'tax', label: 'GST', amountCents: 270 },
+      { kind: 'tip', label: 'Tip', ratePercent: 15 },
+    ],
+  },
+  {
+    day: 'Wednesday',
+    meal_type: 'Dinner',
+    restaurantName: 'Sushi Zen',
+    orderType: 'restaurant',
+    cooked: 1,
+    notes: 'Counter seating — great fresh salmon.',
+    items: [
+      { name: 'Salmon roll', quantity: 2, unitPriceCents: 1400 },
+      { name: 'Miso soup', quantity: 2, unitPriceCents: 450 },
+      { name: 'Spicy tuna', quantity: 1, unitPriceCents: 1300 },
+    ],
+    charges: [
+      { kind: 'tax', label: 'GST', amountCents: 250 },
+      { kind: 'tax', label: 'PST', amountCents: 350 },
+      { kind: 'tip', label: 'Tip', ratePercent: 18 },
+    ],
+  },
+  {
+    day: 'Saturday',
+    meal_type: 'Lunch',
+    restaurantName: 'Corner Cafe',
+    orderType: 'takeout',
+    cooked: 0,
+    notes: 'Quick pickup after errands.',
+    items: [
+      { name: 'Smash burger', quantity: 2, unitPriceCents: 1250 },
+      { name: 'Fries', quantity: 1, unitPriceCents: 500 },
+    ],
+    charges: [
+      { kind: 'bag_fee', label: 'Bag fee', amountCents: 25 },
+      { kind: 'tax', label: 'GST', amountCents: 151 },
+    ],
+  },
+];
+
+function normalizeDiningName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+function hasDiningSchema(db: ReturnType<typeof getDB>): boolean {
+  const placeholders = DINING_TABLES.map(() => '?').join(', ');
+  const row = db.prepare(
+    `SELECT COUNT(*) as c FROM sqlite_master WHERE type = 'table' AND name IN (${placeholders})`,
+  ).get(...DINING_TABLES) as { c: number };
+  return row.c === DINING_TABLES.length;
+}
 
 export interface SeedOptions {
   isProduction?: boolean;
@@ -113,6 +252,7 @@ export async function seedDatabase(
   const ingredientIds = new Map<string, string>();
   const recipeIds = new Map<string, string>();
   const storeIds = new Map<string, string>();
+  const diningSchemaPresent = hasDiningSchema(db);
 
   db.exec('BEGIN');
 
@@ -123,6 +263,14 @@ export async function seedDatabase(
     db.exec('DELETE FROM auth_rate_limits;');
     db.exec('DELETE FROM shopping_list_items;');
     db.exec('DELETE FROM stores;');
+    if (diningSchemaPresent) {
+      db.exec('DELETE FROM dining_order_charges;');
+      db.exec('DELETE FROM dining_order_items;');
+      db.exec('DELETE FROM dining_orders;');
+      db.exec('DELETE FROM restaurant_dish_prices;');
+      db.exec('DELETE FROM restaurant_dishes;');
+      db.exec('DELETE FROM restaurants;');
+    }
     db.exec('DELETE FROM meal_plans;');
     db.exec('DELETE FROM recipe_steps;');
     db.exec('DELETE FROM recipe_ingredients;');
@@ -342,6 +490,163 @@ export async function seedDatabase(
             demoUserId,
             demoUserId,
           );
+        }
+      }
+
+      // 6b. Seed Restaurants, Dishes, Price Memory & Dining Orders (post-0034 schema)
+      if (diningSchemaPresent) {
+        console.log('🍽️ Seeding restaurants and dining orders...');
+        const restaurantIds = new Map<string, string>();
+        const dishIdsByRestaurant = new Map<string, Map<string, string>>();
+
+        const insertRestaurant = db.prepare(
+          `INSERT INTO restaurants (id, name, name_normalized, kitchen_id, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        );
+        const insertDish = db.prepare(
+          `INSERT INTO restaurant_dishes (id, restaurant_id, kitchen_id, name, name_normalized)
+           VALUES (?, ?, ?, ?, ?)`,
+        );
+        const insertDishPrice = db.prepare(
+          `INSERT INTO restaurant_dish_prices (dish_id, order_type, price_cents)
+           VALUES (?, ?, ?)`,
+        );
+
+        for (const restaurant of SEED_RESTAURANTS) {
+          const restaurantId = crypto.randomUUID();
+          const restaurantNorm = normalizeDiningName(restaurant.name);
+          insertRestaurant.run(
+            restaurantId,
+            restaurant.name,
+            restaurantNorm,
+            DEFAULT_KITCHEN_ID,
+            demoUserId,
+            demoUserId,
+          );
+          restaurantIds.set(restaurantNorm, restaurantId);
+
+          const dishMap = new Map<string, string>();
+          for (const dish of restaurant.dishes) {
+            const dishId = crypto.randomUUID();
+            const dishNorm = normalizeDiningName(dish.name);
+            insertDish.run(dishId, restaurantId, DEFAULT_KITCHEN_ID, dish.name, dishNorm);
+            dishMap.set(dishNorm, dishId);
+
+            for (const [orderType, priceCents] of Object.entries(dish.prices)) {
+              if (priceCents !== undefined) {
+                insertDishPrice.run(dishId, orderType, priceCents);
+              }
+            }
+          }
+          dishIdsByRestaurant.set(restaurantNorm, dishMap);
+        }
+
+        const insertDiningOrder = db.prepare(
+          `INSERT INTO dining_orders
+           (id, kitchen_id, meal_plan_id, restaurant_id, restaurant_name, order_type, ordered_on, subtotal_cents, charges_cents, total_cents, is_total_manual, currency, receipt_photo_id, source, notes, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'manual', ?, ?, ?)`,
+        );
+        const insertDiningOrderItem = db.prepare(
+          `INSERT INTO dining_order_items
+           (id, order_id, kitchen_id, dish_id, name, unit_price_cents, quantity, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        const insertDiningOrderCharge = db.prepare(
+          `INSERT INTO dining_order_charges
+           (id, order_id, kitchen_id, kind, label, amount_cents, rate_percent, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+
+        const seededNow = new Date().toISOString();
+        for (const order of SEED_DINING_ORDERS) {
+          const restaurantNorm = normalizeDiningName(order.restaurantName);
+          const restaurantId = restaurantIds.get(restaurantNorm) ?? null;
+          const dishMap = dishIdsByRestaurant.get(restaurantNorm);
+          const mealPlanId = crypto.randomUUID();
+          const plannedDate = getDateForDayInCurrentWeek(order.day);
+          const cookedAt = order.cooked ? seededNow : null;
+
+          insertMealPlan.run(
+            mealPlanId,
+            order.day,
+            plannedDate,
+            order.meal_type,
+            null,
+            order.restaurantName,
+            null,
+            null,
+            null,
+            order.cooked,
+            cookedAt,
+            '[]',
+            '[]',
+            DEFAULT_KITCHEN_ID,
+            demoUserId,
+            demoUserId,
+          );
+
+          const fixedCharges = order.charges
+            .filter((c) => c.amountCents !== undefined)
+            .map((c) => ({ kind: c.kind, amountCents: c.amountCents! }));
+          const tipBasis = tipBasisCents(order.items, fixedCharges);
+
+          const resolvedCharges = order.charges.map((c) => ({
+            kind: c.kind,
+            label: c.label ?? null,
+            ratePercent: c.ratePercent ?? null,
+            amountCents: c.amountCents ??
+              (c.kind === 'tip' && c.ratePercent !== undefined && c.ratePercent !== null
+                ? tipFromPercent(tipBasis, c.ratePercent)
+                : 0),
+          }));
+
+          const totals = computeTotals(order.items, resolvedCharges);
+          const orderId = crypto.randomUUID();
+
+          insertDiningOrder.run(
+            orderId,
+            DEFAULT_KITCHEN_ID,
+            mealPlanId,
+            restaurantId,
+            order.restaurantName,
+            order.orderType,
+            plannedDate,
+            totals.subtotalCents,
+            totals.chargesCents,
+            totals.totalCents,
+            totals.isTotalManual ? 1 : 0,
+            APP_CURRENCY,
+            order.notes ?? null,
+            demoUserId,
+            demoUserId,
+          );
+
+          order.items.forEach((item, index) => {
+            const dishId = dishMap?.get(normalizeDiningName(item.name)) ?? null;
+            insertDiningOrderItem.run(
+              crypto.randomUUID(),
+              orderId,
+              DEFAULT_KITCHEN_ID,
+              dishId,
+              item.name,
+              item.unitPriceCents,
+              item.quantity,
+              index,
+            );
+          });
+
+          resolvedCharges.forEach((charge, index) => {
+            insertDiningOrderCharge.run(
+              crypto.randomUUID(),
+              orderId,
+              DEFAULT_KITCHEN_ID,
+              charge.kind,
+              charge.label,
+              charge.amountCents,
+              charge.ratePercent,
+              index,
+            );
+          });
         }
       }
 
