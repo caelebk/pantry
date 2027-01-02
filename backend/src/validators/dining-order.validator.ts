@@ -130,6 +130,10 @@ export function isValidDiningOrderInput(value: unknown): value is DiningOrderInp
   if (!isOptionalNonEmptyId(value.restaurantId)) return false;
   if (!isValidDiningName(value.restaurantName)) return false;
   if (!isValidOrderType(value.orderType)) return false;
+  if (!isOptionalNonEmptyId(value.deliveryProviderId)) return false;
+  if (value.isDirectDelivery !== undefined && typeof value.isDirectDelivery !== 'boolean') {
+    return false;
+  }
 
   if (value.items !== undefined) {
     if (!Array.isArray(value.items) || value.items.length > DINING_MAX_ITEMS) return false;

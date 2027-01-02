@@ -11,7 +11,12 @@ import {
   OrderType,
 } from '../models/data-models/dining.model.ts';
 import { APP_CURRENCY, computeTotals } from '../utils/money.ts';
-import { upsertDishByName, upsertDishPrice } from './restaurant-dish.service.ts';
+import { upsertLastPaidProviderFee } from './delivery-provider.service.ts';
+import {
+  upsertDishByName,
+  upsertDishPrice,
+  upsertDishProviderPrice,
+} from './restaurant-dish.service.ts';
 import { restaurantService } from './restaurant.service.ts';
 
 export interface DiningOrderRow {
@@ -21,6 +26,9 @@ export interface DiningOrderRow {
   restaurant_id: string | null;
   restaurant_name: string;
   order_type: OrderType;
+  delivery_provider_id: string | null;
+  delivery_provider_name?: string | null;
+  is_direct_delivery: number;
   ordered_on: string;
   subtotal_cents: number;
   charges_cents: number;
@@ -128,6 +136,9 @@ export function mapDiningOrderRow(
     restaurantId: row.restaurant_id,
     restaurantName: row.restaurant_name,
     orderType: row.order_type,
+    deliveryProviderId: row.delivery_provider_id ?? null,
+    deliveryProviderName: row.delivery_provider_name ?? null,
+    isDirectDelivery: Boolean(row.is_direct_delivery),
     orderedOn: row.ordered_on,
     items,
     charges,
@@ -242,6 +253,24 @@ export class DiningOrderService {
     const source: DiningOrderSource = input.source ?? 'manual';
     const notes = input.notes ?? null;
 
+    let deliveryProviderId: string | null = null;
+    let deliveryProviderName: string | null = null;
+    let isDirectDelivery = false;
+
+    if (input.orderType === 'delivery') {
+      isDirectDelivery = Boolean(input.isDirectDelivery);
+      if (!isDirectDelivery && input.deliveryProviderId) {
+        const provider = db.prepare(
+          'SELECT id, name FROM delivery_providers WHERE id = ? AND kitchen_id = ?',
+        ).get(input.deliveryProviderId, kitchenId) as { id: string; name: string } | undefined;
+        if (!provider) {
+          throw new AppError(404, 'Delivery provider not found.');
+        }
+        deliveryProviderId = provider.id;
+        deliveryProviderName = provider.name;
+      }
+    }
+
     const existingOrder = db.prepare(
       'SELECT id FROM dining_orders WHERE meal_plan_id = ? AND kitchen_id = ?',
     ).get(mealPlanId, kitchenId) as { id: string } | undefined;
@@ -251,15 +280,18 @@ export class DiningOrderService {
     if (existingOrder) {
       db.prepare(
         `UPDATE dining_orders
-         SET restaurant_id = ?, restaurant_name = ?, order_type = ?, ordered_on = ?,
-             subtotal_cents = ?, charges_cents = ?, total_cents = ?, is_total_manual = ?,
-             currency = ?, receipt_photo_id = ?, source = ?, notes = ?,
+         SET restaurant_id = ?, restaurant_name = ?, order_type = ?,
+             delivery_provider_id = ?, is_direct_delivery = ?,
+             ordered_on = ?, subtotal_cents = ?, charges_cents = ?, total_cents = ?,
+             is_total_manual = ?, currency = ?, receipt_photo_id = ?, source = ?, notes = ?,
              updated_by = ?, updated_at = datetime('now')
          WHERE id = ? AND kitchen_id = ?`,
       ).run(
         restaurantId,
         restaurantNameSnapshot,
         input.orderType,
+        deliveryProviderId,
+        isDirectDelivery ? 1 : 0,
         plannedDate,
         totals.subtotalCents,
         totals.chargesCents,
@@ -277,10 +309,11 @@ export class DiningOrderService {
       db.prepare(
         `INSERT INTO dining_orders (
            id, kitchen_id, meal_plan_id, restaurant_id, restaurant_name, order_type,
+           delivery_provider_id, is_direct_delivery,
            ordered_on, subtotal_cents, charges_cents, total_cents, is_total_manual,
            currency, receipt_photo_id, source, notes, created_by, updated_by
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         orderId,
         kitchenId,
@@ -288,6 +321,8 @@ export class DiningOrderService {
         restaurantId,
         restaurantNameSnapshot,
         input.orderType,
+        deliveryProviderId,
+        isDirectDelivery ? 1 : 0,
         plannedDate,
         totals.subtotalCents,
         totals.chargesCents,
@@ -350,10 +385,48 @@ export class DiningOrderService {
       });
     }
 
-    // Update last-paid price memory for this order type only when price > 0
+    // Update last-paid price memory for this order type (and provider if applicable) when price > 0
     for (const item of resolvedItems) {
       if (item.unitPriceCents > 0) {
         upsertDishPrice(db, item.dishId, input.orderType, item.unitPriceCents);
+        if (input.orderType === 'delivery' && deliveryProviderId) {
+          upsertDishProviderPrice(db, item.dishId, deliveryProviderId, item.unitPriceCents);
+        }
+      }
+    }
+
+    // Update last-paid delivery fee memory when saving a delivery order with a positive fee
+    if (input.orderType === 'delivery') {
+      const deliveryFeeCharge = resolvedCharges.find(
+        (c) => c.kind === 'delivery_fee' && c.amountCents > 0,
+      );
+      if (deliveryProviderId && deliveryFeeCharge) {
+        upsertLastPaidProviderFee(
+          db,
+          restaurantId,
+          deliveryProviderId,
+          kitchenId,
+          deliveryFeeCharge.amountCents,
+        );
+      } else if (isDirectDelivery) {
+        if (deliveryFeeCharge) {
+          db.prepare(
+            `UPDATE restaurants
+             SET offers_direct_delivery = 1,
+                 direct_delivery_fee_cents = ?,
+                 updated_by = ?,
+                 updated_at = datetime('now')
+             WHERE id = ? AND kitchen_id = ?`,
+          ).run(deliveryFeeCharge.amountCents, userId, restaurantId, kitchenId);
+        } else {
+          db.prepare(
+            `UPDATE restaurants
+             SET offers_direct_delivery = 1,
+                 updated_by = ?,
+                 updated_at = datetime('now')
+             WHERE id = ? AND kitchen_id = ?`,
+          ).run(userId, restaurantId, kitchenId);
+        }
       }
     }
 
@@ -362,6 +435,9 @@ export class DiningOrderService {
       restaurantId,
       restaurantName: restaurantNameSnapshot,
       orderType: input.orderType,
+      deliveryProviderId,
+      deliveryProviderName,
+      isDirectDelivery,
       orderedOn: plannedDate,
       items: resolvedItems.map((item) => ({
         id: item.id,
@@ -414,8 +490,10 @@ export class DiningOrderService {
       const chunk = mealPlanIds.slice(i, i + CHUNK_SIZE);
       const placeholders = chunk.map(() => '?').join(', ');
       const rows = db.prepare(
-        `SELECT * FROM dining_orders
-         WHERE kitchen_id = ? AND meal_plan_id IN (${placeholders})`,
+        `SELECT o.*, dp.name AS delivery_provider_name
+         FROM dining_orders o
+         LEFT JOIN delivery_providers dp ON dp.id = o.delivery_provider_id AND dp.kitchen_id = o.kitchen_id
+         WHERE o.kitchen_id = ? AND o.meal_plan_id IN (${placeholders})`,
       ).all(kitchenId, ...chunk) as DiningOrderRow[];
       orderRows.push(...rows);
     }

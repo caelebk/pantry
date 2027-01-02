@@ -35,6 +35,19 @@ function createTestDB(): Database {
       updated_at TEXT DEFAULT (datetime('now')),
       UNIQUE (restaurant_id, name_normalized)
     );
+    CREATE TABLE delivery_providers (
+      id TEXT PRIMARY KEY,
+      kitchen_id TEXT NOT NULL REFERENCES kitchens(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      name_normalized TEXT NOT NULL
+    );
+    CREATE TABLE restaurant_dish_provider_prices (
+      dish_id TEXT NOT NULL REFERENCES restaurant_dishes(id) ON DELETE CASCADE,
+      provider_id TEXT NOT NULL REFERENCES delivery_providers(id) ON DELETE CASCADE,
+      price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
+      updated_at TEXT DEFAULT (datetime('now')),
+      PRIMARY KEY (dish_id, provider_id)
+    );
     CREATE TABLE restaurant_dish_prices (
       dish_id TEXT NOT NULL REFERENCES restaurant_dishes(id) ON DELETE CASCADE,
       order_type TEXT NOT NULL CHECK (order_type IN ('restaurant','takeout','delivery')),
@@ -99,6 +112,22 @@ Deno.test('RestaurantDishService - CRUD, prices per order type, duplicate 409, a
     });
     assertEquals(updated.name, 'Khao Soi Chicken');
     assertEquals(updated.prices, { restaurant: 1650, delivery: 1850, takeout: 1700 });
+
+    // Clear order-type and provider prices via null
+    db.prepare(
+      "INSERT INTO delivery_providers (id, kitchen_id, name, name_normalized) VALUES ('p1', 'k1', 'Uber Eats', 'uber eats')",
+    ).run();
+    const withProvider = await restaurantDishService.updateDish(created.id, 'r1', 'k1', {
+      providerPrices: { p1: 1999 },
+    });
+    assertEquals(withProvider.providerPrices, { p1: 1999 });
+
+    const cleared = await restaurantDishService.updateDish(created.id, 'r1', 'k1', {
+      prices: { takeout: null },
+      providerPrices: { p1: null },
+    });
+    assertEquals(cleared.prices, { restaurant: 1650, delivery: 1850 });
+    assertEquals(cleared.providerPrices, {});
 
     // Hard delete when unreferenced
     const tempDish = await restaurantDishService.createDish('r1', 'k1', { name: 'Tea' });

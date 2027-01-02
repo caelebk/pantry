@@ -35,6 +35,9 @@ export interface DiningOrderDTO {
   restaurantId: string | null;
   restaurantName: string;
   orderType: OrderType;
+  deliveryProviderId?: string | null;
+  deliveryProviderName?: string | null;
+  isDirectDelivery?: boolean;
   orderedOn: string;
   items: DiningOrderItemDTO[];
   charges: DiningOrderChargeDTO[];
@@ -52,6 +55,8 @@ export interface DiningOrderInput {
   restaurantId?: string | null;
   restaurantName: string;
   orderType: OrderType;
+  deliveryProviderId?: string | null;
+  isDirectDelivery?: boolean;
   items?: DiningOrderItemDTO[];
   charges?: DiningOrderChargeDTO[];
   totalCents?: number | null;

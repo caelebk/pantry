@@ -21,6 +21,12 @@ interface RestaurantDishPriceRow {
   price_cents: number;
 }
 
+interface RestaurantDishProviderPriceRow {
+  dish_id: string;
+  provider_id: string;
+  price_cents: number;
+}
+
 const CHUNK_SIZE = 500;
 
 function normalizeName(raw: string): string {
@@ -66,9 +72,44 @@ function loadPricesByDishIds(
   return map;
 }
 
+function assertProviderInKitchen(db: Database, providerId: string, kitchenId: string): void {
+  const row = db.prepare(
+    'SELECT id FROM delivery_providers WHERE id = ? AND kitchen_id = ?',
+  ).get(providerId, kitchenId) as { id: string } | undefined;
+  if (!row) {
+    throw new AppError(404, 'Delivery provider not found.');
+  }
+}
+
+function loadProviderPricesByDishIds(
+  db: Database,
+  dishIds: string[],
+): Map<string, Record<string, number>> {
+  const map = new Map<string, Record<string, number>>();
+  if (dishIds.length === 0) return map;
+
+  for (let i = 0; i < dishIds.length; i += CHUNK_SIZE) {
+    const chunk = dishIds.slice(i, i + CHUNK_SIZE);
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = db.prepare(
+      `SELECT dish_id, provider_id, price_cents
+       FROM restaurant_dish_provider_prices
+       WHERE dish_id IN (${placeholders})`,
+    ).all(...chunk) as RestaurantDishProviderPriceRow[];
+
+    for (const row of rows) {
+      const prices = map.get(row.dish_id) ?? {};
+      prices[row.provider_id] = row.price_cents;
+      map.set(row.dish_id, prices);
+    }
+  }
+  return map;
+}
+
 function mapDishRowToDTO(
   row: RestaurantDishRow,
   prices: Partial<Record<OrderType, number>> = {},
+  providerPrices: Record<string, number> = {},
 ): RestaurantDishDTO {
   return {
     id: row.id,
@@ -76,6 +117,7 @@ function mapDishRowToDTO(
     name: row.name,
     archived: row.archived_at !== null,
     prices,
+    providerPrices,
   };
 }
 
@@ -92,6 +134,37 @@ export function upsertDishPrice(
      ON CONFLICT(dish_id, order_type)
      DO UPDATE SET price_cents = excluded.price_cents, updated_at = datetime('now')`,
   ).run(dishId, orderType, priceCents);
+}
+
+/** Deletes the saved price for a dish and specific order type. */
+export function deleteDishPrice(db: Database, dishId: string, orderType: OrderType): void {
+  db.prepare(
+    `DELETE FROM restaurant_dish_prices
+     WHERE dish_id = ? AND order_type = ?`,
+  ).run(dishId, orderType);
+}
+
+/** Upserts the last-paid price for a dish on a specific delivery provider. */
+export function upsertDishProviderPrice(
+  db: Database,
+  dishId: string,
+  providerId: string,
+  priceCents: number,
+): void {
+  db.prepare(
+    `INSERT INTO restaurant_dish_provider_prices (dish_id, provider_id, price_cents, updated_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(dish_id, provider_id)
+     DO UPDATE SET price_cents = excluded.price_cents, updated_at = datetime('now')`,
+  ).run(dishId, providerId, priceCents);
+}
+
+/** Deletes the saved price for a dish on a specific delivery provider. */
+export function deleteDishProviderPrice(db: Database, dishId: string, providerId: string): void {
+  db.prepare(
+    `DELETE FROM restaurant_dish_provider_prices
+     WHERE dish_id = ? AND provider_id = ?`,
+  ).run(dishId, providerId);
 }
 
 /**
@@ -157,9 +230,17 @@ export class RestaurantDishService {
            WHERE restaurant_id = ? AND kitchen_id = ? AND archived_at IS NULL
            ORDER BY name COLLATE NOCASE ASC`;
       const rows = db.prepare(sql).all(restaurantId, kitchenId) as RestaurantDishRow[];
-      const pricesByDish = loadPricesByDishIds(db, rows.map((row) => row.id));
+      const dishIds = rows.map((row) => row.id);
+      const pricesByDish = loadPricesByDishIds(db, dishIds);
+      const providerPricesByDish = loadProviderPricesByDishIds(db, dishIds);
       return Promise.resolve(
-        rows.map((row) => mapDishRowToDTO(row, pricesByDish.get(row.id) ?? {})),
+        rows.map((row) =>
+          mapDishRowToDTO(
+            row,
+            pricesByDish.get(row.id) ?? {},
+            providerPricesByDish.get(row.id) ?? {},
+          )
+        ),
       );
     } catch (error) {
       return Promise.reject(error);
@@ -202,6 +283,12 @@ export class RestaurantDishService {
             }
           }
         }
+        if (dto.providerPrices) {
+          for (const [providerId, priceCents] of Object.entries(dto.providerPrices)) {
+            assertProviderInKitchen(db, providerId, kitchenId);
+            upsertDishProviderPrice(db, id, providerId, priceCents);
+          }
+        }
         db.exec('COMMIT');
       } catch (error) {
         db.exec('ROLLBACK');
@@ -212,12 +299,14 @@ export class RestaurantDishService {
       }
 
       const pricesByDish = loadPricesByDishIds(db, [id]);
+      const providerPricesByDish = loadProviderPricesByDishIds(db, [id]);
       return Promise.resolve({
         id,
         restaurantId,
         name,
         archived: false,
         prices: pricesByDish.get(id) ?? {},
+        providerPrices: providerPricesByDish.get(id) ?? {},
       });
     } catch (error) {
       return Promise.reject(error);
@@ -277,8 +366,20 @@ export class RestaurantDishService {
 
         if (dto.prices) {
           for (const [orderType, priceCents] of Object.entries(dto.prices)) {
-            if (priceCents !== undefined) {
+            if (priceCents === null) {
+              deleteDishPrice(db, dishId, orderType as OrderType);
+            } else if (priceCents !== undefined) {
               upsertDishPrice(db, dishId, orderType as OrderType, priceCents);
+            }
+          }
+        }
+        if (dto.providerPrices) {
+          for (const [providerId, priceCents] of Object.entries(dto.providerPrices)) {
+            if (priceCents === null) {
+              deleteDishProviderPrice(db, dishId, providerId);
+            } else {
+              assertProviderInKitchen(db, providerId, kitchenId);
+              upsertDishProviderPrice(db, dishId, providerId, priceCents);
             }
           }
         }
@@ -297,7 +398,14 @@ export class RestaurantDishService {
          WHERE id = ? AND restaurant_id = ? AND kitchen_id = ?`,
       ).get(dishId, restaurantId, kitchenId) as RestaurantDishRow;
       const pricesByDish = loadPricesByDishIds(db, [dishId]);
-      return Promise.resolve(mapDishRowToDTO(updated, pricesByDish.get(dishId) ?? {}));
+      const providerPricesByDish = loadProviderPricesByDishIds(db, [dishId]);
+      return Promise.resolve(
+        mapDishRowToDTO(
+          updated,
+          pricesByDish.get(dishId) ?? {},
+          providerPricesByDish.get(dishId) ?? {},
+        ),
+      );
     } catch (error) {
       return Promise.reject(error);
     }

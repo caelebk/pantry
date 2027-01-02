@@ -1,17 +1,20 @@
 import { Context, Hono } from 'hono';
 import { ContentfulStatusCode } from 'hono/utils/http-status';
+import { UpsertRestaurantDeliveryProviderDTO } from '../models/data-models/delivery-provider.model.ts';
 import {
   CreateRestaurantDishDTO,
   CreateRestaurantDTO,
   UpdateRestaurantDishDTO,
   UpdateRestaurantDTO,
 } from '../models/data-models/restaurant.model.ts';
+import { deliveryProviderService } from '../services/delivery-provider.service.ts';
 import { restaurantDishService } from '../services/restaurant-dish.service.ts';
 import { restaurantService } from '../services/restaurant.service.ts';
 import { authMiddleware } from '../middleware/auth.ts';
 import { AppError } from '../middleware/errorHandler.ts';
 import { requireEditorForMutations } from '../middleware/rbac.ts';
 import { errorResponse, HttpStatusCode, successResponse } from '../utils/response.ts';
+import { isValidUpsertRestaurantDeliveryProviderDTO } from '../validators/delivery-provider.validator.ts';
 import {
   isValidCreateRestaurantDishDTO,
   isValidCreateRestaurantDTO,
@@ -85,7 +88,7 @@ restaurants.put('/:id', async (c: Context) => {
     const body = await c.req.json<UpdateRestaurantDTO>();
     if (!isValidUpdateRestaurantDTO(body)) {
       return c.json(
-        errorResponse('Valid restaurant name (1-120 characters) is required.'),
+        errorResponse('Invalid restaurant update payload.'),
         HttpStatusCode.BAD_REQUEST,
       );
     }
@@ -208,6 +211,61 @@ restaurants.delete('/:id/dishes/:dishId', async (c: Context) => {
     return c.json(successResponse(result), HttpStatusCode.OK);
   } catch (error) {
     return handleRouteError(c, error, 'Failed to delete restaurant dish.');
+  }
+});
+
+restaurants.get('/:id/delivery-providers', async (c: Context) => {
+  try {
+    const kitchenId = c.get('activeKitchenId') || '';
+    const providers = await deliveryProviderService.listForRestaurant(
+      c.req.param('id')!,
+      kitchenId,
+    );
+    return c.json(successResponse(providers), HttpStatusCode.OK);
+  } catch (error) {
+    return handleRouteError(c, error, 'Failed to fetch restaurant delivery providers.');
+  }
+});
+
+restaurants.put('/:id/delivery-providers/:providerId', async (c: Context) => {
+  try {
+    const body = await c.req.json<UpsertRestaurantDeliveryProviderDTO>();
+    if (!isValidUpsertRestaurantDeliveryProviderDTO(body)) {
+      return c.json(
+        errorResponse('Invalid restaurant delivery provider payload.'),
+        HttpStatusCode.BAD_REQUEST,
+      );
+    }
+    const kitchenId = c.get('activeKitchenId') || '';
+    const linked = await deliveryProviderService.upsertForRestaurant(
+      c.req.param('id')!,
+      c.req.param('providerId')!,
+      kitchenId,
+      body,
+    );
+    return c.json(successResponse(linked), HttpStatusCode.OK);
+  } catch (error) {
+    return handleRouteError(c, error, 'Failed to link delivery provider to restaurant.');
+  }
+});
+
+restaurants.delete('/:id/delivery-providers/:providerId', async (c: Context) => {
+  try {
+    const kitchenId = c.get('activeKitchenId') || '';
+    const removed = await deliveryProviderService.removeFromRestaurant(
+      c.req.param('id')!,
+      c.req.param('providerId')!,
+      kitchenId,
+    );
+    if (!removed) {
+      return c.json(
+        errorResponse('Delivery provider link not found.'),
+        HttpStatusCode.NOT_FOUND,
+      );
+    }
+    return c.json(successResponse({ removed: true }), HttpStatusCode.OK);
+  } catch (error) {
+    return handleRouteError(c, error, 'Failed to remove delivery provider from restaurant.');
   }
 });
 

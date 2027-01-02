@@ -1,4 +1,18 @@
+import { RestaurantDeliveryProviderDTO } from './delivery-provider.model.ts';
 import { DiningOrderDTO, OrderType } from './dining.model.ts';
+
+export type FulfillmentStatus = 'available' | 'unavailable' | 'unspecified';
+
+export interface FulfillmentOptionDTO {
+  status: FulfillmentStatus;
+  inferred: boolean;
+}
+
+export interface RestaurantFulfillmentDTO {
+  restaurant: FulfillmentOptionDTO;
+  takeout: FulfillmentOptionDTO;
+  delivery: FulfillmentOptionDTO;
+}
 
 export interface RestaurantDTO {
   id: string;
@@ -7,6 +21,13 @@ export interface RestaurantDTO {
   dishCount: number;
   orderCount: number;
   lastOrderedOn: string | null;
+  fulfillment: RestaurantFulfillmentDTO;
+  offersDirectDelivery: boolean;
+  directDeliveryFeeCents: number | null;
+  directDeliveryUrl: string | null;
+  deliveryProviders: RestaurantDeliveryProviderDTO[];
+  lastDeliveryProviderId: string | null;
+  lastDeliveryWasDirect: boolean;
 }
 
 export interface RestaurantDishDTO {
@@ -15,6 +36,7 @@ export interface RestaurantDishDTO {
   name: string;
   archived: boolean;
   prices: Partial<Record<OrderType, number>>;
+  providerPrices: Record<string, number>;
 }
 
 export interface CreateRestaurantDTO {
@@ -22,17 +44,25 @@ export interface CreateRestaurantDTO {
 }
 
 export interface UpdateRestaurantDTO {
-  name: string;
+  name?: string;
+  offersDineIn?: boolean | null;
+  offersTakeout?: boolean | null;
+  offersDelivery?: boolean | null;
+  offersDirectDelivery?: boolean;
+  directDeliveryFeeCents?: number | null;
+  directDeliveryUrl?: string | null;
 }
 
 export interface CreateRestaurantDishDTO {
   name: string;
   prices?: Partial<Record<OrderType, number>>;
+  providerPrices?: Record<string, number>;
 }
 
 export interface UpdateRestaurantDishDTO {
   name?: string;
-  prices?: Partial<Record<OrderType, number>>;
+  prices?: Partial<Record<OrderType, number | null>>;
+  providerPrices?: Record<string, number | null>;
 }
 
 export interface RestaurantOrderSummaryDTO extends DiningOrderDTO {

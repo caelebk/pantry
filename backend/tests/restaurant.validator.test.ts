@@ -71,4 +71,27 @@ Deno.test('restaurant.validator - create and update restaurant dish', () => {
   assertEquals(isValidUpdateRestaurantDishDTO({ name: 'D'.repeat(121) }), false);
   assertEquals(isValidUpdateRestaurantDishDTO({ prices: { other: 500 } }), false);
   assertEquals(isValidUpdateRestaurantDishDTO(null), false);
+
+  // Null values clear saved prices on update, but remain rejected on create
+  assertEquals(
+    isValidUpdateRestaurantDishDTO({
+      prices: { restaurant: null },
+      providerPrices: { 'prov-1': null },
+    }),
+    true,
+  );
+  assertEquals(
+    isValidCreateRestaurantDishDTO({
+      name: 'Khao soi',
+      prices: { restaurant: null as unknown as number },
+    }),
+    false,
+  );
+  assertEquals(
+    isValidCreateRestaurantDishDTO({
+      name: 'Khao soi',
+      providerPrices: { 'prov-1': null as unknown as number },
+    }),
+    false,
+  );
 });
