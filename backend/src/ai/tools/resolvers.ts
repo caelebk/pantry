@@ -5,9 +5,11 @@
  */
 
 import { AppError } from '../../middleware/errorHandler.ts';
+import { deliveryProviderService } from '../../services/delivery-provider.service.ts';
 import { ingredientGroupService } from '../../services/ingredient-group.service.ts';
 import { ingredientService } from '../../services/ingredients.service.ts';
 import { locationService } from '../../services/location.service.ts';
+import { restaurantService } from '../../services/restaurant.service.ts';
 import { storeService } from '../../services/store.service.ts';
 import { unitService } from '../../services/units.service.ts';
 import { calculateStringSimilarity } from '../../utils/similarity.ts';
@@ -240,15 +242,147 @@ export async function resolveStore(
   return {};
 }
 
+interface NamedEntity {
+  id: string;
+  name: string;
+  archived: boolean;
+}
+
+function matchNamedEntity<T extends NamedEntity>(
+  entities: T[],
+  rawName: string,
+  label: string,
+  nameField: string,
+): T | undefined {
+  const query = normalize(rawName);
+  const exact = entities.find((e) => normalize(e.name) === query);
+  if (exact) return exact;
+
+  const ranked = entities
+    .map((e) => ({ entity: e, score: calculateStringSimilarity(query, e.name) }))
+    .filter((r) => r.score >= 0.72)
+    .sort((a, b) => b.score - a.score);
+
+  if (ranked.length === 1 || (ranked.length > 1 && ranked[0].score - ranked[1].score >= 0.15)) {
+    return ranked[0].entity;
+  }
+  if (ranked.length > 1) {
+    throw new AppError(
+      400,
+      `Ambiguous ${nameField} "${rawName}". Closest ${label} matches: ${
+        ranked.slice(0, 4).map((r) => `${r.entity.name} (id=${r.entity.id})`).join(', ')
+      }.`,
+    );
+  }
+  return undefined;
+}
+
+function resolveNamedEntityId<T extends NamedEntity>(
+  entities: T[],
+  input: { id?: unknown; name?: unknown },
+  idField: string,
+  nameField: string,
+  label: string,
+  required: boolean,
+): string | undefined {
+  if (typeof input.id === 'string' && input.id.trim()) {
+    const id = input.id.trim();
+    if (!isValidUUID(id)) {
+      throw new AppError(400, `Invalid ${idField} UUID: "${input.id}".`);
+    }
+    const existing = entities.find((e) => e.id === id);
+    if (!existing) {
+      throw new AppError(404, `${label} "${id}" not found in this kitchen.`);
+    }
+    return existing.id;
+  }
+
+  if (typeof input.name === 'string' && input.name.trim()) {
+    const query = normalize(input.name);
+    const active = entities.filter((e) => !e.archived);
+    const archived = entities.filter((e) => e.archived);
+
+    const exactActive = active.find((e) => normalize(e.name) === query);
+    if (exactActive) return exactActive.id;
+
+    const exactArchived = archived.find((e) => normalize(e.name) === query);
+    if (exactArchived) return exactArchived.id;
+
+    const activeMatch = active.length > 0
+      ? matchNamedEntity(active, input.name, label, nameField)
+      : undefined;
+    if (activeMatch) return activeMatch.id;
+
+    const archivedMatch = archived.length > 0
+      ? matchNamedEntity(archived, input.name, label, nameField)
+      : undefined;
+    if (archivedMatch) return archivedMatch.id;
+
+    if (required) {
+      throw new AppError(404, `${label} "${input.name}" not found in this kitchen.`);
+    }
+    return undefined;
+  }
+
+  if (required) {
+    throw new AppError(400, `Either ${idField} or ${nameField} is required.`);
+  }
+  return undefined;
+}
+
+export async function resolveRestaurantId(
+  kitchenId: string,
+  input: { restaurantId?: unknown; restaurantName?: unknown },
+  required = true,
+): Promise<string | undefined> {
+  const restaurants = await restaurantService.list(kitchenId, { includeArchived: true });
+  return resolveNamedEntityId(
+    restaurants,
+    { id: input.restaurantId, name: input.restaurantName },
+    'restaurantId',
+    'restaurantName',
+    'Restaurant',
+    required,
+  );
+}
+
+export async function resolveDeliveryProviderId(
+  kitchenId: string,
+  input: { providerId?: unknown; providerName?: unknown },
+  required = true,
+): Promise<string | undefined> {
+  const providers = await deliveryProviderService.list(kitchenId, { includeArchived: true });
+  return resolveNamedEntityId(
+    providers,
+    { id: input.providerId, name: input.providerName },
+    'providerId',
+    'providerName',
+    'Delivery provider',
+    required,
+  );
+}
+
+const REFERENCE_LIST_CAP = 25;
+
+function formatCappedList(items: Array<{ id: string; name: string }>): string {
+  if (items.length === 0) return 'none configured yet';
+  const shown = items.slice(0, REFERENCE_LIST_CAP).map((item) => `${item.name} (${item.id})`);
+  const remainder = items.length - shown.length;
+  return remainder > 0 ? `${shown.join(', ')} (+${remainder} more)` : shown.join(', ');
+}
+
 /**
- * Builds a compact kitchen reference snippet (locations, units, stores, today's date)
- * injected into the AI system prompt so local models don't waste tool round-trips.
+ * Builds a compact kitchen reference snippet (locations, units, stores, restaurants,
+ * delivery providers, today's date) injected into the AI system prompt so local models
+ * don't waste tool round-trips.
  */
 export async function buildKitchenReferencePrompt(kitchenId: string): Promise<string> {
-  const [locations, units, stores] = await Promise.all([
+  const [locations, units, stores, restaurants, deliveryProviders] = await Promise.all([
     locationService.getAllLocations(),
     unitService.getAllUnits(),
     storeService.list(kitchenId),
+    restaurantService.list(kitchenId),
+    deliveryProviderService.list(kitchenId),
   ]);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -257,12 +391,16 @@ export async function buildKitchenReferencePrompt(kitchenId: string): Promise<st
   const storeList = stores.length > 0
     ? stores.map((s) => `${s.name} (${s.id})`).join(', ')
     : 'none configured yet';
+  const restaurantList = formatCappedList(restaurants);
+  const providerList = formatCappedList(deliveryProviders);
 
   return [
     `Today's date: ${today}.`,
     `Storage Locations: ${locList}.`,
     `Measurement Units: ${unitList}.`,
     `Kitchen Stores: ${storeList}.`,
+    `Restaurants: ${restaurantList}.`,
+    `Delivery Providers: ${providerList}.`,
     `Strict 4-tier domain taxonomy: Ingredient Category (Tier 1) -> Ingredient Group (Tier 2) -> Ingredient (Tier 3) -> Ingredient Item (Tier 4, physical stock). Always use these exact terms.`,
   ].join('\n');
 }

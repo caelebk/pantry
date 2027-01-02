@@ -12,7 +12,7 @@ import {
   LlmStreamRequest,
 } from './provider.types.ts';
 
-function toOpenAiMessages(messages: LlmMessage[]) {
+export function toOpenAiMessages(messages: LlmMessage[]) {
   return messages.map((m) => {
     if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0) {
       return {
@@ -34,6 +34,25 @@ function toOpenAiMessages(messages: LlmMessage[]) {
         tool_call_id: m.toolCallId,
         name: m.toolName,
         content: m.content,
+      };
+    }
+    if (m.role === 'user' && m.images && m.images.length > 0) {
+      const parts: Array<
+        | { type: 'text'; text: string }
+        | { type: 'image_url'; image_url: { url: string } }
+      > = [];
+      if (m.content) {
+        parts.push({ type: 'text', text: m.content });
+      }
+      for (const img of m.images) {
+        parts.push({
+          type: 'image_url',
+          image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
+        });
+      }
+      return {
+        role: 'user',
+        content: parts,
       };
     }
     return {
@@ -147,10 +166,16 @@ export class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       const toolsUnsupported = response.status === 400 &&
         (lower.includes('does not support tools') || lower.includes('tool_choice') ||
           lower.includes('tools is not supported'));
+      const visionUnsupported = response.status === 400 &&
+        (lower.includes('does not support image') ||
+          lower.includes('does not support vision') ||
+          lower.includes('image_url') ||
+          lower.includes('multimodal'));
       yield {
         type: 'error',
         message: `Model endpoint error (HTTP ${response.status}): ${errText.slice(0, 300)}`,
         toolsUnsupported,
+        visionUnsupported,
       };
       return;
     }

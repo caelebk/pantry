@@ -10,7 +10,7 @@ import {
   LlmStreamRequest,
 } from './provider.types.ts';
 
-function toAnthropicPayload(messages: LlmMessage[]) {
+export function toAnthropicPayload(messages: LlmMessage[]) {
   const systemParts: string[] = [];
   const converted: Array<{ role: 'user' | 'assistant'; content: unknown }> = [];
 
@@ -55,14 +55,40 @@ function toAnthropicPayload(messages: LlmMessage[]) {
     }
 
     const prev = converted[converted.length - 1];
+    const hasImages = Boolean(m.images && m.images.length > 0);
     if (prev && prev.role === 'user') {
       const existingBlocks = Array.isArray(prev.content)
         ? prev.content
         : (prev.content ? [{ type: 'text', text: prev.content }] : []);
+      if (hasImages) {
+        for (const img of m.images!) {
+          existingBlocks.push({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: img.mimeType,
+              data: img.base64,
+            },
+          });
+        }
+      }
       if (m.content) {
         existingBlocks.push({ type: 'text', text: m.content });
       }
       prev.content = existingBlocks;
+    } else if (hasImages) {
+      const blocks: unknown[] = m.images!.map((img) => ({
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: img.mimeType,
+          data: img.base64,
+        },
+      }));
+      if (m.content) {
+        blocks.push({ type: 'text', text: m.content });
+      }
+      converted.push({ role: 'user', content: blocks });
     } else {
       converted.push({ role: 'user', content: m.content });
     }

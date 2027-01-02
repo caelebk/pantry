@@ -295,7 +295,12 @@ aiRoutes.post('/chat', rateLimitMiddleware(60, 15), async (c) => {
     return c.json(errorResponse('Active kitchen workspace required.'), HttpStatusCode.BAD_REQUEST);
   }
 
-  let body: { message: string; conversationId?: string; providerConfigId?: string };
+  let body: {
+    message?: string;
+    mediaIds?: string[];
+    conversationId?: string;
+    providerConfigId?: string;
+  };
   try {
     body = await c.req.json();
   } catch {
@@ -320,7 +325,8 @@ aiRoutes.post('/chat', rateLimitMiddleware(60, 15), async (c) => {
 
   return createSseResponse(() =>
     aiChatService.streamChat({
-      message: body.message,
+      message: body.message ?? '',
+      mediaIds: body.mediaIds,
       conversationId: body.conversationId,
       providerConfigId: body.providerConfigId,
       ctx,

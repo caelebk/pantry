@@ -7,6 +7,7 @@ import { isValidUUID } from '../utils/validators.ts';
 
 const VALID_PROVIDER_TYPES: readonly AiProviderType[] = ['openai_compatible', 'anthropic'];
 const VALID_VISION_SUPPORT: readonly VisionSupport[] = ['yes', 'no', 'unknown'];
+export const MAX_CHAT_ATTACHMENTS = 4;
 
 export interface ValidationResult {
   isValid: boolean;
@@ -228,15 +229,49 @@ export function validateDiscoverModelsRequest(body: unknown): ValidationResult {
 
 export function validateChatRequest(body: unknown): ValidationResult {
   const errors: string[] = [];
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { isValid: false, errors: ['Request body must be an object.'] };
   }
   const rec = body as Record<string, unknown>;
 
-  if (typeof rec.message !== 'string' || rec.message.trim().length === 0) {
-    errors.push('message is required.');
-  } else if (rec.message.length > 20_000) {
-    errors.push('message exceeds 20,000 character limit.');
+  let message = '';
+  if (rec.message !== undefined) {
+    if (typeof rec.message !== 'string') {
+      errors.push('message must be a string.');
+    } else {
+      message = rec.message;
+      if (message.length > 20_000) {
+        errors.push('message exceeds 20,000 character limit.');
+      }
+    }
+  }
+
+  let validMediaCount = 0;
+  if (rec.mediaIds !== undefined) {
+    if (!Array.isArray(rec.mediaIds)) {
+      errors.push('mediaIds must be an array of UUID strings.');
+    } else if (rec.mediaIds.length > MAX_CHAT_ATTACHMENTS) {
+      errors.push(`A maximum of ${MAX_CHAT_ATTACHMENTS} images can be attached per message.`);
+    } else {
+      const seen = new Set<string>();
+      for (const item of rec.mediaIds) {
+        if (typeof item !== 'string' || !item.trim() || !isValidUUID(item.trim())) {
+          errors.push('Each mediaId must be a valid UUID string.');
+          break;
+        }
+        const normalized = item.trim().toLowerCase();
+        if (seen.has(normalized)) {
+          errors.push('mediaIds must not contain duplicate IDs.');
+          break;
+        }
+        seen.add(normalized);
+      }
+      validMediaCount = seen.size;
+    }
+  }
+
+  if (message.trim().length === 0 && validMediaCount === 0 && errors.length === 0) {
+    errors.push('message or at least one image attachment is required.');
   }
 
   if (rec.providerConfigId !== undefined && typeof rec.providerConfigId !== 'string') {

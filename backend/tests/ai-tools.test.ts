@@ -5,6 +5,7 @@ import {
   pantryToolRegistry,
   ToolExecutionContext,
 } from '../src/ai/tools/index.ts';
+import { diningTools } from '../src/ai/tools/dining.tools.ts';
 import { inventoryTools } from '../src/ai/tools/inventory.tools.ts';
 import { planningTools } from '../src/ai/tools/planning.tools.ts';
 import { recipeTools } from '../src/ai/tools/recipes.tools.ts';
@@ -81,15 +82,23 @@ Deno.test('AI Tools - ensureToolsRegistered() registers all domain tools idempot
   const second = ensureToolsRegistered();
   assertEquals(registry, second);
 
-  const expectedCount = inventoryTools.length + recipeTools.length + planningTools.length;
+  const expectedCount = inventoryTools.length + recipeTools.length + planningTools.length +
+    diningTools.length;
   assertEquals(registry.list().length, expectedCount);
-  assertEquals(expectedCount, 37);
+  assertEquals(expectedCount, 78);
 
   assertEquals(registry.get('list_ingredient_items')?.accessLevel, 'read');
   assertEquals(registry.get('log_ingredient_item')?.accessLevel, 'write');
   assertEquals(registry.get('delete_ingredient_item')?.accessLevel, 'destructive');
   assertEquals(registry.get('add_shopping_list_items')?.accessLevel, 'write');
   assertEquals(registry.get('restock_purchased_items')?.accessLevel, 'write');
+  assertEquals(registry.get('list_restaurants')?.accessLevel, 'read');
+  assertEquals(registry.get('create_restaurant')?.accessLevel, 'write');
+  assertEquals(registry.get('archive_or_delete_restaurant')?.accessLevel, 'destructive');
+  assertEquals(registry.get('cook_recipe')?.accessLevel, 'write');
+  assertEquals(registry.get('get_low_stock_ingredients')?.accessLevel, 'read');
+  assertEquals(registry.get('get_meal_plan_shopping_diff')?.accessLevel, 'read');
+  assertEquals(registry.get('get_kitchen_digest')?.accessLevel, 'read');
 });
 
 Deno.test('AI Tools - name-to-ID resolution for log_ingredient_item, add_shopping_list_items, restock_purchased_items', async () => {
