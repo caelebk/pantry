@@ -1,0 +1,107 @@
+<section pantryCard [attr.aria-label]="'home.todayMeals.title' | transloco">
+  @if (sortedMeals().length === 0) {
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
+        <h2 class="type-section-title text-surface-900 dark:text-white">
+          {{ 'home.todayMeals.title' | transloco }}
+        </h2>
+        <p class="type-meta text-surface-500 dark:text-surface-400">
+          {{ 'home.todayMeals.emptyHint' | transloco }}
+        </p>
+      </div>
+      <a
+        [routerLink]="canEdit() ? ['/meal-planner/new'] : ['/meal-planner']"
+        class="btn-ghost shrink-0">
+        {{ (canEdit() ? 'home.todayMeals.planMeal' : 'home.todayMeals.openPlanner') | transloco }}
+        <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
+      </a>
+    </div>
+  } @else {
+    <div class="flex flex-wrap items-center justify-between gap-3 min-h-[42px] mb-3">
+      <h2 class="type-section-title text-surface-900 dark:text-white">
+        {{ 'home.todayMeals.title' | transloco }}
+      </h2>
+      <a routerLink="/meal-planner" class="btn-ghost shrink-0">
+        {{ 'home.todayMeals.openPlanner' | transloco }}
+        <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      @for (meal of sortedMeals(); track meal.id) {
+        @let order = meal.diningOrder;
+        @let missing = missingCount(meal);
+        <a
+          [routerLink]="
+            order
+              ? ['/meal-planner/plan']
+              : meal.recipeId
+                ? ['/recipes', meal.recipeId]
+                : ['/meal-planner']
+          "
+          [queryParams]="order ? { mealId: meal.id } : null"
+          class="meal-card sub-card sub-card-hover group flex flex-col gap-2 min-h-[42px] rounded-xl p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+          <div class="flex items-center justify-between gap-2">
+            <span class="type-meta font-medium text-surface-500 dark:text-surface-400">
+              {{ meal.mealType }}
+            </span>
+            @if (order) {
+              <pantry-badge variant="neutral" size="sm">
+                {{ orderTypeKey(order.orderType) | transloco }}
+              </pantry-badge>
+            } @else if (meal.cooked) {
+              <pantry-badge variant="fresh" size="sm" icon="pi pi-check">
+                {{ 'home.todayMeals.cooked' | transloco }}
+              </pantry-badge>
+            } @else if (missing !== null && missing > 0) {
+              <pantry-badge variant="expiring" size="sm">
+                {{
+                  (missing === 1 ? 'home.todayMeals.missingOne' : 'home.todayMeals.missingOther')
+                    | transloco: { count: missing }
+                }}
+              </pantry-badge>
+            } @else if (missing === 0) {
+              <pantry-badge variant="fresh" size="sm">
+                {{ 'home.todayMeals.ready' | transloco }}
+              </pantry-badge>
+            }
+          </div>
+
+          <div class="min-w-0">
+            <h3 class="type-label text-surface-900 dark:text-white truncate">
+              {{ order ? order.restaurantName : meal.recipeName }}
+            </h3>
+            @if (order) {
+              <p
+                class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5 truncate">
+                @if (order.deliveryProviderName) {
+                  <span>{{ order.deliveryProviderName }} · </span>
+                }
+                <span>{{ formatTotal(order.totalCents) }}</span>
+              </p>
+            } @else if (
+              (meal.prepTimeMinutes !== null && meal.prepTimeMinutes !== undefined) ||
+              (meal.servings !== null && meal.servings !== undefined)
+            ) {
+              <div
+                class="type-meta flex flex-wrap items-center gap-x-3 gap-y-0.5 text-surface-500 dark:text-surface-400 mt-0.5">
+                @if (meal.prepTimeMinutes !== null && meal.prepTimeMinutes !== undefined) {
+                  <span class="flex items-center gap-1 tabular-nums">
+                    <i class="pi pi-clock text-xs" aria-hidden="true"></i>
+                    {{ 'home.recipe.minutes' | transloco: { count: meal.prepTimeMinutes } }}
+                  </span>
+                }
+                @if (meal.servings !== null && meal.servings !== undefined) {
+                  <span class="flex items-center gap-1 tabular-nums">
+                    <i class="pi pi-users text-xs" aria-hidden="true"></i>
+                    {{ 'home.recipe.servings' | transloco: { count: meal.servings } }}
+                  </span>
+                }
+              </div>
+            }
+          </div>
+        </a>
+      }
+    </div>
+  }
+</section>

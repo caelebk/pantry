@@ -79,17 +79,46 @@ describe('toast lifetimes', () => {
     });
   });
 
-  it('auto-dismisses both errors and successes after 10 seconds', async () => {
+  it('uses per-type default lifetimes and keeps errors persistent', async () => {
     vi.useFakeTimers();
     try {
       const service = TestBed.inject(ToastService);
       service.showError('Save failed');
+      service.showWarning('Heads up');
+      service.showInfo('Notice');
       service.showSuccess('Saved');
-      vi.advanceTimersByTime(9999);
-      const stillVisible = await firstValueFrom(service.getToasts());
-      expect(stillVisible.map((toast) => toast.type)).toEqual(['error', 'success']);
+      service.show({
+        type: 'info',
+        message: 'Removed',
+        action: { label: 'Undo', onClick: vi.fn() },
+      });
+
+      // Success & plain info dismiss at 4000ms
+      vi.advanceTimersByTime(3999);
+      expect((await firstValueFrom(service.getToasts())).length).toBe(5);
       vi.advanceTimersByTime(1);
-      expect(await firstValueFrom(service.getToasts())).toEqual([]);
+      expect((await firstValueFrom(service.getToasts())).map((t) => t.message)).toEqual([
+        'Save failed',
+        'Heads up',
+        'Removed',
+      ]);
+
+      // Action toast dismisses at 5000ms
+      vi.advanceTimersByTime(1000);
+      expect((await firstValueFrom(service.getToasts())).map((t) => t.message)).toEqual([
+        'Save failed',
+        'Heads up',
+      ]);
+
+      // Warning dismisses at 6000ms
+      vi.advanceTimersByTime(1000);
+      expect((await firstValueFrom(service.getToasts())).map((t) => t.message)).toEqual([
+        'Save failed',
+      ]);
+
+      // Error persists until manually dismissed
+      vi.advanceTimersByTime(60000);
+      expect((await firstValueFrom(service.getToasts())).map((t) => t.type)).toEqual(['error']);
     } finally {
       vi.useRealTimers();
     }

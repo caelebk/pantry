@@ -40,7 +40,7 @@ export const routes: Routes = [
   {
     path: 'profile',
     canActivate: [authGuard],
-    data: { animation: 'ProfilePage', depth: 0, tabOrder: 6 },
+    data: { animation: 'ProfilePage', depth: 0, tabOrder: 7 },
     loadComponent: () =>
       import('./pages/profile/profile.component').then((m) => m.ProfileComponent),
   },
@@ -54,19 +54,11 @@ export const routes: Routes = [
   { path: 'dashboard', redirectTo: Tab.Home, pathMatch: 'full' },
 
   // Inventory Sub-Routes & Dedicated Pages (Protected)
-  {
-    path: 'inventory',
-    canActivate: [authGuard],
-    data: { animation: 'InventoryOverviewPage', depth: 0, tabOrder: 1 },
-    loadComponent: () =>
-      import('./pages/inventory/inventory-overview-page/inventory-overview-page.component').then(
-        (m) => m.InventoryOverviewPageComponent,
-      ),
-  },
+  { path: 'inventory', redirectTo: 'inventory/items', pathMatch: 'full' },
   {
     path: 'inventory/items',
     canActivate: [authGuard],
-    data: { animation: 'InventoryItemsPage', depth: 1, tabOrder: 1 },
+    data: { animation: 'InventoryItemsPage', depth: 0, tabOrder: 1 },
     loadComponent: () =>
       import('./pages/inventory/inventory.component').then((m) => m.InventoryComponent),
   },
@@ -323,29 +315,104 @@ export const routes: Routes = [
   },
   {
     path: 'meal-planner/restaurants',
+    redirectTo: 'dining',
+    pathMatch: 'full',
+  },
+  {
+    path: 'meal-planner/restaurants/:id',
+    redirectTo: 'dining/:id',
+    pathMatch: 'full',
+  },
+  { path: 'meal-planner/add', redirectTo: 'meal-planner/new', pathMatch: 'full' },
+
+  // Dining Routes (Protected)
+  {
+    path: 'dining',
     canActivate: [authGuard],
-    data: { animation: 'RestaurantsPage', depth: 1, tabOrder: 4 },
+    data: { animation: 'RestaurantsPage', depth: 0, tabOrder: 5 },
     loadComponent: () =>
       import('./pages/meal-planner/restaurants-page/restaurants-page.component').then(
         (m) => m.RestaurantsPageComponent,
       ),
   },
   {
-    path: 'meal-planner/restaurants/:id',
+    path: 'dining/providers',
     canActivate: [authGuard],
-    data: { animation: 'RestaurantDetailPage', depth: 2, tabOrder: 4 },
+    data: { animation: 'DeliveryProvidersPage', depth: 1, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/delivery-providers/delivery-providers-page.component').then(
+        (m) => m.DeliveryProvidersPageComponent,
+      ),
+  },
+  {
+    path: 'dining/providers/new',
+    canActivate: [authGuard],
+    data: { animation: 'DeliveryProviderFormPage', depth: 2, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/delivery-providers/delivery-provider-form-page.component').then(
+        (m) => m.DeliveryProviderFormPageComponent,
+      ),
+  },
+  {
+    path: 'dining/providers/:id/edit',
+    canActivate: [authGuard],
+    data: { animation: 'DeliveryProviderFormPage', depth: 2, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/delivery-providers/delivery-provider-form-page.component').then(
+        (m) => m.DeliveryProviderFormPageComponent,
+      ),
+  },
+  {
+    path: 'dining/new',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantFormPage', depth: 1, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/restaurant-form-page/restaurant-form-page.component').then(
+        (m) => m.RestaurantFormPageComponent,
+      ),
+  },
+  {
+    path: 'dining/:id',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantDetailPage', depth: 1, tabOrder: 5 },
     loadComponent: () =>
       import('./pages/meal-planner/restaurant-detail-page/restaurant-detail-page.component').then(
         (m) => m.RestaurantDetailPageComponent,
       ),
   },
-  { path: 'meal-planner/add', redirectTo: 'meal-planner/new', pathMatch: 'full' },
+  {
+    path: 'dining/:id/edit',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantFormPage', depth: 2, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/restaurant-form-page/restaurant-form-page.component').then(
+        (m) => m.RestaurantFormPageComponent,
+      ),
+  },
+  {
+    path: 'dining/:id/dishes/new',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantDishFormPage', depth: 2, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/restaurant-dish-form-page/restaurant-dish-form-page.component').then(
+        (m) => m.RestaurantDishFormPageComponent,
+      ),
+  },
+  {
+    path: 'dining/:id/dishes/:dishId/edit',
+    canActivate: [authGuard],
+    data: { animation: 'RestaurantDishFormPage', depth: 2, tabOrder: 5 },
+    loadComponent: () =>
+      import('./pages/meal-planner/restaurant-dish-form-page/restaurant-dish-form-page.component').then(
+        (m) => m.RestaurantDishFormPageComponent,
+      ),
+  },
 
   // AI Assistant Route (Protected)
   {
     path: Tab.Assistant,
     canActivate: [authGuard],
-    data: { animation: 'AssistantPage', depth: 0, tabOrder: 5 },
+    data: { animation: 'AssistantPage', depth: 0, tabOrder: 6 },
     loadComponent: () =>
       import('./pages/assistant/assistant.component').then((m) => m.AssistantComponent),
   },
@@ -354,7 +421,7 @@ export const routes: Routes = [
   {
     path: 'design-system',
     canActivate: [devOnlyGuard],
-    data: { animation: 'DesignSystemPage', depth: 0, tabOrder: 7 },
+    data: { animation: 'DesignSystemPage', depth: 0, tabOrder: 8 },
     loadComponent: () =>
       import('./pages/design-system/design-system-page.component').then(
         (m) => m.DesignSystemPageComponent,

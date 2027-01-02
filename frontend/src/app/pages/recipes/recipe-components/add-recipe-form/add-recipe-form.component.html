@@ -11,30 +11,6 @@
         {{ (isEditMode ? 'addRecipeForm.editTitle' : 'addRecipeForm.createTitle') | transloco }}
       </h1>
     </div>
-
-    <!-- Header Actions -->
-    <div class="page-header__actions shrink-0">
-      <button type="button" (click)="goBack()" class="btn-secondary">
-        {{ 'addRecipeForm.cancelButton' | transloco }}
-      </button>
-      <button
-        type="button"
-        (click)="submitForm()"
-        [disabled]="isSubmitting || isLoadingRecipe()"
-        class="btn-primary">
-        @if (isSubmitting) {
-          <pantry-spinner [announce]="false" size="xs" color="white" />
-          <span>{{ 'addRecipeForm.saving' | transloco }}</span>
-        } @else {
-          <i class="pi pi-check text-sm" aria-hidden="true"></i>
-          <span>{{
-            isEditMode
-              ? ('addRecipeForm.updateRecipe' | transloco)
-              : ('addRecipeForm.saveRecipe' | transloco)
-          }}</span>
-        }
-      </button>
-    </div>
   </header>
 
   <!-- Validation Error Callout Banner -->

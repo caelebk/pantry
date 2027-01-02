@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { effect, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -7,6 +7,7 @@ import { AuthService } from '../core/services/auth.service';
 import {
   AiConversationDetailDTO,
   AiConversationDTO,
+  AiMessageAttachmentDTO,
   AiPendingToolCallDTO,
   AiProviderConfigDTO,
   AiProviderType,
@@ -22,6 +23,7 @@ import { IngredientGroupService } from './inventory/ingredient-group.service';
 import { IngredientService } from './inventory/ingredient.service';
 import { ItemService } from './inventory/item.service';
 import { MealPlannerService } from './meal-planner.service';
+import { MediaService } from './media.service';
 import { RecipeService } from './recipe.service';
 import { ShoppingListService } from './shopping-list.service';
 import { ToastService } from './toast.service';
@@ -39,14 +41,32 @@ export interface ToolActivityPill {
   summary: string;
 }
 
+export const MAX_CHAT_ATTACHMENTS = 4;
+
+const ALLOWED_CHAT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+export interface DraftChatAttachment {
+  localId: string;
+  previewUrl: string;
+  mediaId: string | null;
+  url: string | null;
+  mimeType: string;
+  uploading: boolean;
+  error: string | null;
+}
+
 export interface ChatTurnView {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  attachments?: AiMessageAttachmentDTO[];
   tools: ToolActivityPill[];
 }
 
 const TAXONOMY_MUTATION_TOOLS = new Set([
+  'create_ingredient_category',
+  'update_ingredient_category',
+  'delete_ingredient_category',
   'create_ingredient',
   'update_ingredient',
   'delete_ingredient',
@@ -63,6 +83,7 @@ const STOCK_MUTATION_TOOLS = new Set([
   'bulk_clear_stock',
   'bulk_delete_ingredient_items',
   'restock_purchased_items',
+  'cook_recipe',
 ]);
 
 const RECIPE_MUTATION_TOOLS = new Set(['create_recipe', 'update_recipe', 'delete_recipe']);
@@ -71,15 +92,19 @@ const MEAL_PLAN_MUTATION_TOOLS = new Set([
   'create_meal_plan',
   'update_meal_plan',
   'delete_meal_plan',
+  'cook_recipe',
 ]);
 
 const SHOPPING_MUTATION_TOOLS = new Set([
   'add_shopping_list_items',
   'update_shopping_list_item',
   'mark_shopping_items_bought',
+  'set_shopping_items_checked',
   'delete_shopping_list_item',
+  'bulk_delete_shopping_list_items',
   'clear_checked_shopping_items',
   'restock_purchased_items',
+  'sync_meal_plan_to_shopping_list',
 ]);
 
 @Injectable({
@@ -96,6 +121,7 @@ export class AiAssistantService {
   private readonly recipeService = inject(RecipeService);
   private readonly shoppingListService = inject(ShoppingListService);
   private readonly mealPlannerService = inject(MealPlannerService);
+  private readonly mediaService = inject(MediaService, { optional: true });
 
   private readonly apiBase = '/api/v1';
 
@@ -111,9 +137,15 @@ export class AiAssistantService {
   readonly streaming = signal(false);
   readonly warningBanner = signal<string | null>(null);
   readonly draftMessage = signal('');
+  readonly draftAttachments = signal<DraftChatAttachment[]>([]);
+  readonly hasUploadingAttachments = computed(() =>
+    this.draftAttachments().some((a) => a.uploading),
+  );
 
   private loadedKitchenId: string | null = null;
+  private nextLocalAttachmentId = 0;
   private activeAbortController: AbortController | null = null;
+  private readonly turnsNeedingParagraphBreak = new Set<string>();
   private providersSub?: Subscription;
   private conversationsSub?: Subscription;
   private detailSub?: Subscription;
@@ -152,10 +184,11 @@ export class AiAssistantService {
     this.conversations.set([]);
     this.activeConversationId.set(null);
     this.turns.set([]);
+    this.turnsNeedingParagraphBreak.clear();
     this.pendingApprovals.set([]);
     this.warningBanner.set(null);
-    this.pendingApprovals.set([]);
     this.draftMessage.set('');
+    this.clearDraftAttachments();
     this.loadingWorkspace.set(false);
     this.loadingConversation.set(false);
   }
@@ -168,6 +201,7 @@ export class AiAssistantService {
     this.loadingWorkspace.set(true);
     this.activeConversationId.set(null);
     this.turns.set([]);
+    this.turnsNeedingParagraphBreak.clear();
     this.pendingApprovals.set([]);
     this.warningBanner.set(null);
 
@@ -209,8 +243,128 @@ export class AiAssistantService {
     this.stopStreaming();
     this.activeConversationId.set(null);
     this.turns.set([]);
+    this.turnsNeedingParagraphBreak.clear();
     this.pendingApprovals.set([]);
     this.warningBanner.set(null);
+    this.clearDraftAttachments();
+  }
+
+  attachImageFiles(files: FileList | File[]): void {
+    const incoming = Array.from(files);
+    if (incoming.length === 0) return;
+
+    const valid: File[] = [];
+    let hadUnsupported = false;
+    for (const file of incoming) {
+      if (ALLOWED_CHAT_IMAGE_TYPES.has(file.type)) {
+        valid.push(file);
+      } else {
+        hadUnsupported = true;
+      }
+    }
+
+    if (hadUnsupported) {
+      this.toast.showError(this.transloco.translate('assistant.unsupportedImageTypeError'));
+    }
+
+    const remaining = MAX_CHAT_ATTACHMENTS - this.draftAttachments().length;
+    if (valid.length > remaining) {
+      this.toast.showError(
+        this.transloco.translate('assistant.maxImagesError', { max: MAX_CHAT_ATTACHMENTS }),
+      );
+    }
+
+    const toUpload = valid.slice(0, Math.max(0, remaining));
+    if (toUpload.length === 0) return;
+
+    if (!this.mediaService) {
+      this.toast.showError(this.transloco.translate('assistant.imageUploadError'));
+      return;
+    }
+
+    const uploadKitchenId = this.authService.activeKitchen()?.id ?? null;
+
+    for (const file of toUpload) {
+      const localId = `att-${Date.now()}-${++this.nextLocalAttachmentId}`;
+      const previewUrl =
+        typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+          ? URL.createObjectURL(file)
+          : '';
+
+      this.draftAttachments.update((list) => [
+        ...list,
+        {
+          localId,
+          previewUrl,
+          mediaId: null,
+          url: null,
+          mimeType: file.type,
+          uploading: true,
+          error: null,
+        },
+      ]);
+
+      this.mediaService.uploadPhoto(file).subscribe({
+        next: (res) => {
+          const stillAttached = this.draftAttachments().some((a) => a.localId === localId);
+          if (!stillAttached) {
+            if (this.authService.activeKitchen()?.id === uploadKitchenId) {
+              this.mediaService?.deletePhoto(res.id).subscribe({ error: () => undefined });
+            }
+            return;
+          }
+          this.draftAttachments.update((list) =>
+            list.map((a) =>
+              a.localId === localId
+                ? {
+                    ...a,
+                    mediaId: res.id,
+                    url: res.url,
+                    mimeType: res.mimeType,
+                    uploading: false,
+                    error: null,
+                  }
+                : a,
+            ),
+          );
+        },
+        error: () => {
+          const target = this.draftAttachments().find((a) => a.localId === localId);
+          if (!target) return;
+          this.revokePreviewUrl(target.previewUrl);
+          this.draftAttachments.update((list) => list.filter((a) => a.localId !== localId));
+          this.toast.showError(this.transloco.translate('assistant.imageUploadError'));
+        },
+      });
+    }
+  }
+
+  removeDraftAttachment(localId: string): void {
+    const target = this.draftAttachments().find((a) => a.localId === localId);
+    if (!target) return;
+    this.revokePreviewUrl(target.previewUrl);
+    this.draftAttachments.update((list) => list.filter((a) => a.localId !== localId));
+    if (target.mediaId) {
+      this.mediaService?.deletePhoto(target.mediaId).subscribe({ error: () => undefined });
+    }
+  }
+
+  private clearDraftAttachments(): void {
+    for (const att of this.draftAttachments()) {
+      this.revokePreviewUrl(att.previewUrl);
+    }
+    this.draftAttachments.set([]);
+  }
+
+  private revokePreviewUrl(url: string): void {
+    if (!url) return;
+    try {
+      if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      // Ignore cleanup failures in test environments
+    }
   }
 
   selectConversation(conv: AiConversationDTO): void {
@@ -222,17 +376,57 @@ export class AiAssistantService {
 
     this.detailSub = this.getConversation(conv.id).subscribe({
       next: (detail) => {
+        const toolResultsByCallId = new Map<
+          string,
+          { status: 'done' | 'error'; summary: string }
+        >();
+        for (const m of detail.messages) {
+          if (m.role !== 'tool' || !m.toolCallId) continue;
+          const toolName = m.toolName ?? '';
+          let status: 'done' | 'error' = 'done';
+          let summary = toolName;
+          try {
+            const parsed = JSON.parse(m.content) as Record<string, unknown> | null;
+            if (parsed && typeof parsed === 'object') {
+              const errorMsg = typeof parsed['error'] === 'string' ? parsed['error'].trim() : '';
+              const reasonMsg = typeof parsed['reason'] === 'string' ? parsed['reason'].trim() : '';
+              if (errorMsg || parsed['rejected'] === true) {
+                status = 'error';
+                summary = errorMsg || reasonMsg || toolName;
+              } else if (typeof parsed['name'] === 'string' && parsed['name'].trim()) {
+                summary = `${toolName}: ${parsed['name'].trim()}`;
+              } else if (typeof parsed['label'] === 'string' && parsed['label'].trim()) {
+                summary = `${toolName}: ${parsed['label'].trim()}`;
+              } else if (typeof parsed['count'] === 'number') {
+                summary = `${toolName} (${parsed['count']})`;
+              }
+            }
+          } catch {
+            // Non-JSON tool content defaults to done with tool name
+          }
+          toolResultsByCallId.set(m.toolCallId, { status, summary });
+        }
+
         const rebuilt: ChatTurnView[] = [];
         for (const m of detail.messages) {
           if (m.role === 'user') {
-            rebuilt.push({ id: m.id, role: 'user', content: m.content, tools: [] });
+            rebuilt.push({
+              id: m.id,
+              role: 'user',
+              content: m.content,
+              attachments: m.attachments,
+              tools: [],
+            });
           } else if (m.role === 'assistant') {
-            const tools: ToolActivityPill[] = (m.toolCalls ?? []).map((tc) => ({
-              toolCallId: tc.id,
-              toolName: tc.name,
-              status: 'done',
-              summary: tc.name,
-            }));
+            const tools: ToolActivityPill[] = (m.toolCalls ?? []).map((tc) => {
+              const resolved = toolResultsByCallId.get(tc.id);
+              return {
+                toolCallId: tc.id,
+                toolName: tc.name,
+                status: resolved?.status ?? 'done',
+                summary: resolved?.summary || tc.name,
+              };
+            });
             const last = rebuilt[rebuilt.length - 1];
             if (last && last.role === 'assistant') {
               last.content = [last.content, m.content].filter(Boolean).join('\n\n');
@@ -242,6 +436,7 @@ export class AiAssistantService {
             }
           }
         }
+        this.turnsNeedingParagraphBreak.clear();
         this.turns.set(rebuilt);
         this.pendingApprovals.set(detail.pendingToolCalls);
         this.loadingConversation.set(false);
@@ -275,20 +470,33 @@ export class AiAssistantService {
 
   async sendActiveMessage(textOverride?: string): Promise<boolean> {
     const text = (textOverride ?? this.draftMessage()).trim();
-    if (!text || this.streaming()) return false;
+    const readyDrafts = this.draftAttachments().filter(
+      (a): a is DraftChatAttachment & { mediaId: string; url: string } =>
+        Boolean(a.mediaId && a.url && !a.uploading),
+    );
+    if (this.streaming() || this.hasUploadingAttachments()) return false;
+    if (!text && readyDrafts.length === 0) return false;
 
     if (this.providers().length === 0) {
       return false;
     }
 
+    const attachments: AiMessageAttachmentDTO[] = readyDrafts.map((a) => ({
+      mediaId: a.mediaId,
+      url: a.url,
+      mimeType: a.mimeType,
+    }));
+
     this.warningBanner.set(null);
     this.pendingApprovals.set([]);
     this.draftMessage.set('');
+    this.clearDraftAttachments();
 
     const userTurn: ChatTurnView = {
       id: `user-${Date.now()}`,
       role: 'user',
       content: text,
+      ...(attachments.length > 0 ? { attachments } : {}),
       tools: [],
     };
     const assistantTurnId = `assistant-${Date.now()}`;
@@ -309,6 +517,7 @@ export class AiAssistantService {
       await this.streamChat(
         {
           message: text,
+          ...(attachments.length > 0 ? { mediaIds: attachments.map((a) => a.mediaId) } : {}),
           conversationId: this.activeConversationId() ?? undefined,
           providerConfigId: this.selectedProviderId() ?? undefined,
         },
@@ -398,34 +607,52 @@ export class AiAssistantService {
         this.activeConversationId.set(event.conversationId);
         break;
 
-      case 'text_delta':
+      case 'text_delta': {
+        const shouldInsertBreak =
+          this.turnsNeedingParagraphBreak.has(assistantTurnId) && event.text.trim().length > 0;
+        if (shouldInsertBreak) {
+          this.turnsNeedingParagraphBreak.delete(assistantTurnId);
+        }
         this.turns.update((list) =>
-          list.map((t) =>
-            t.id === assistantTurnId ? { ...t, content: t.content + event.text } : t,
-          ),
+          list.map((t) => {
+            if (t.id !== assistantTurnId) return t;
+            const separator =
+              shouldInsertBreak &&
+              t.content.length > 0 &&
+              !t.content.endsWith('\n\n') &&
+              !event.text.startsWith('\n\n')
+                ? t.content.endsWith('\n')
+                  ? '\n'
+                  : '\n\n'
+                : '';
+            return { ...t, content: t.content + separator + event.text };
+          }),
         );
         break;
+      }
 
       case 'tool_start':
         this.turns.update((list) =>
-          list.map((t) =>
-            t.id === assistantTurnId
-              ? {
-                  ...t,
-                  tools: [
-                    ...t.tools,
-                    {
-                      toolCallId: event.toolCallId,
-                      toolName: event.toolName,
-                      status: 'running',
-                      summary: this.transloco.translate('assistant.toolRunning', {
-                        name: event.toolName,
-                      }),
-                    },
-                  ],
-                }
-              : t,
-          ),
+          list.map((t) => {
+            if (t.id !== assistantTurnId) return t;
+            if (t.content.trim().length > 0) {
+              this.turnsNeedingParagraphBreak.add(assistantTurnId);
+            }
+            return {
+              ...t,
+              tools: [
+                ...t.tools,
+                {
+                  toolCallId: event.toolCallId,
+                  toolName: event.toolName,
+                  status: 'running',
+                  summary: this.transloco.translate('assistant.toolRunning', {
+                    name: event.toolName,
+                  }),
+                },
+              ],
+            };
+          }),
         );
         break;
 
@@ -433,6 +660,9 @@ export class AiAssistantService {
         this.turns.update((list) =>
           list.map((t) => {
             if (t.id !== assistantTurnId) return t;
+            if (t.content.trim().length > 0) {
+              this.turnsNeedingParagraphBreak.add(assistantTurnId);
+            }
             const exists = t.tools.some((p) => p.toolCallId === event.toolCallId);
             const updated: ToolActivityPill = {
               toolCallId: event.toolCallId,
@@ -466,6 +696,7 @@ export class AiAssistantService {
         break;
 
       case 'done':
+        this.turnsNeedingParagraphBreak.delete(assistantTurnId);
         if (event.conversationId) {
           this.activeConversationId.set(event.conversationId);
         }
@@ -605,7 +836,12 @@ export class AiAssistantService {
   // --- SSE Streaming Chat & Destructive Tool Approval ---
 
   async streamChat(
-    payload: { message: string; conversationId?: string; providerConfigId?: string },
+    payload: {
+      message: string;
+      mediaIds?: string[];
+      conversationId?: string;
+      providerConfigId?: string;
+    },
     onEvent: (event: AiSseEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {

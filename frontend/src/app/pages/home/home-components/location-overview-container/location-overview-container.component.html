@@ -1,11 +1,9 @@
-<pantry-card>
-  <div class="flex items-center justify-between mb-5">
-    <div>
-      <h3 class="type-section-title text-surface-900 dark:text-white flex items-center gap-2">
-        <i class="pi pi-building text-surface-500 dark:text-surface-400" aria-hidden="true"></i>
-        {{ 'home.locations.title' | transloco }}
-      </h3>
-    </div>
+<section pantryCard class="h-full flex flex-col">
+  <div class="flex items-center justify-between gap-3 min-h-[42px] mb-3 shrink-0">
+    <h2 class="type-section-title text-surface-900 dark:text-white flex items-center gap-2">
+      <i class="pi pi-building text-surface-500 dark:text-surface-400" aria-hidden="true"></i>
+      {{ 'home.locations.title' | transloco }}
+    </h2>
     <pantry-badge variant="neutral" size="sm">
       {{
         (items().length === 1 ? 'home.locations.items_one' : 'home.locations.items')
@@ -14,7 +12,7 @@
     </pantry-badge>
   </div>
 
-  <div class="space-y-2">
+  <div class="space-y-2 flex-1">
     @for (stat of locationStats(); track stat.location.id) {
       <a
         routerLink="/inventory/items"
@@ -57,4 +55,4 @@
       <pantry-empty-state variant="plain" [title]="'home.locations.noDistribution' | transloco" />
     }
   </div>
-</pantry-card>
+</section>

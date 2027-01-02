@@ -620,7 +620,7 @@ export class RestockReviewPageComponent implements OnInit {
           this.transloco.translate('restockReview.toasts.successTitle'),
         );
 
-        this.router.navigate(['/inventory']);
+        this.router.navigate(['/inventory/items']);
       },
       error: () => {
         this.isSubmitting.set(false);

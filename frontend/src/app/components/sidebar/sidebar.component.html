@@ -278,7 +278,7 @@
         [class.sidebar-nav-active]="isInventoryActive()"
         class="sidebar-nav-item active:scale-[0.98] motion-reduce:active:scale-100 w-full flex items-center justify-between rounded-xl text-sm group/item relative">
         <a
-          routerLink="/inventory"
+          routerLink="/inventory/items"
           (click)="onNavigationClick($event)"
           [attr.title]="'nav.inventory' | transloco"
           [class.justify-center]="desktopCollapsed()"
@@ -286,7 +286,11 @@
           [class.gap-3]="!desktopCollapsed()"
           [class.gap-0]="desktopCollapsed()"
           class="min-h-[42px] w-full flex items-center min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-lg"
-          [attr.aria-current]="isCurrentPage('/inventory') ? 'page' : null">
+          [attr.aria-current]="
+            (desktopCollapsed() || !inventoryExpanded()) && isCurrentPage('/inventory/items')
+              ? 'page'
+              : null
+          ">
           <svg
             xmlns="http://www.w3.org/2000/svg"
             fill="none"
@@ -481,6 +485,96 @@
       >
       <span class="whitespace-nowrap md:hidden">{{ 'nav.mealPlanner' | transloco }}</span>
     </a>
+
+    <!-- Dining Group (With Subpages) -->
+    <div>
+      <div
+        [class.justify-center]="desktopCollapsed()"
+        [class.px-2.5]="desktopCollapsed()"
+        [class.px-3.5]="!desktopCollapsed()"
+        [class.sidebar-nav-active]="isDiningActive()"
+        class="sidebar-nav-item active:scale-[0.98] motion-reduce:active:scale-100 w-full flex items-center justify-between rounded-xl text-sm group/item relative">
+        <a
+          routerLink="/dining"
+          (click)="onNavigationClick($event)"
+          [attr.title]="'nav.dining' | transloco"
+          [class.justify-center]="desktopCollapsed()"
+          [class.w-full]="desktopCollapsed()"
+          [class.gap-3]="!desktopCollapsed()"
+          [class.gap-0]="desktopCollapsed()"
+          class="min-h-[42px] w-full flex items-center min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-lg"
+          [attr.aria-current]="isCurrentPage('/dining') ? 'page' : null">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.75"
+            stroke="currentColor"
+            class="w-5 h-5 shrink-0 transition-transform duration-200"
+            aria-hidden="true">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7" />
+          </svg>
+          <span
+            [class.opacity-0]="desktopCollapsed()"
+            [class.max-w-0]="desktopCollapsed()"
+            [class.max-w-48]="!desktopCollapsed()"
+            [class.overflow-hidden]="desktopCollapsed()"
+            [attr.aria-hidden]="desktopCollapsed() ? 'true' : null"
+            class="whitespace-nowrap hidden md:inline-block transition-[opacity,max-width] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+            >{{ 'nav.dining' | transloco }}</span
+          >
+          <span class="whitespace-nowrap md:hidden">{{ 'nav.dining' | transloco }}</span>
+        </a>
+        @if (!desktopCollapsed()) {
+          <button
+            type="button"
+            (click)="toggleDiningExpanded($event)"
+            [attr.aria-expanded]="diningExpanded()"
+            [attr.aria-label]="
+              diningExpanded()
+                ? ('sidebar.collapseDining' | transloco)
+                : ('sidebar.expandDining' | transloco)
+            "
+            class="h-[42px] w-[42px] flex items-center justify-center text-surface-500 dark:text-surface-400 hover:text-surface-900 dark:hover:text-primary-300 rounded transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 shrink-0">
+            <svg
+              [class.rotate-90]="diningExpanded()"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke-width="2"
+              stroke="currentColor"
+              class="w-3.5 h-3.5 transition-transform duration-200">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+        }
+      </div>
+
+      <!-- Nested Dining Sub-Navigation Links -->
+      @if (!desktopCollapsed() && diningExpanded()) {
+        <div @disclosureMotion class="pl-8 pr-2 py-1 space-y-1">
+          <a
+            routerLink="/dining"
+            (click)="onNavigationClick($event)"
+            [class.sidebar-subnav-active]="isRestaurantsActive()"
+            class="sidebar-subnav-item active:scale-[0.98] motion-reduce:active:scale-100 min-h-[42px] w-full flex items-center gap-2 px-3 py-1.5 rounded-xl type-label cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            [attr.aria-current]="isCurrentPage('/dining') ? 'page' : null">
+            <span>{{ 'nav.restaurants' | transloco }}</span>
+          </a>
+          <a
+            routerLink="/dining/providers"
+            (click)="onNavigationClick($event)"
+            [class.sidebar-subnav-active]="isDeliveryProvidersActive()"
+            class="sidebar-subnav-item active:scale-[0.98] motion-reduce:active:scale-100 min-h-[42px] w-full flex items-center gap-2 px-3 py-1.5 rounded-xl type-label cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            [attr.aria-current]="isCurrentPage('/dining/providers') ? 'page' : null">
+            <span>{{ 'nav.deliveryProviders' | transloco }}</span>
+          </a>
+        </div>
+      }
+    </div>
 
     <!-- Kitchen Assistant Link -->
     <a

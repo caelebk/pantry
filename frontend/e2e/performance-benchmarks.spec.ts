@@ -257,8 +257,7 @@ test.describe('Pantry Application Performance Benchmarks', () => {
 
     const routesToTest = [
       { path: '/home', name: 'Dashboard / Home', selector: 'main h1' },
-      { path: '/inventory', name: 'Inventory Overview', selector: 'main h2' },
-      { path: '/inventory/items', name: 'Inventory Items Table', selector: 'main h2' },
+      { path: '/inventory/items', name: 'Inventory Items Table', selector: 'main h1' },
       { path: '/recipes', name: 'Recipes', selector: 'main h1' },
       { path: '/meal-planner', name: 'Meal Planner', selector: 'main h1' },
     ];
@@ -335,8 +334,7 @@ test.describe('Pantry Application Performance Benchmarks', () => {
     const initialHeapMB = parseFloat(bytesToMB(initialHeap));
 
     const routes = [
-      { path: '/inventory', selector: 'main h2' },
-      { path: '/inventory/items', selector: 'main h2' },
+      { path: '/inventory/items', selector: 'main h1' },
       { path: '/recipes', selector: 'main h1' },
       { path: '/meal-planner', selector: 'main h1' },
       { path: '/home', selector: 'main h1' },
@@ -555,7 +553,7 @@ test.describe('Pantry Application Performance Benchmarks', () => {
     const client = await page.context().newCDPSession(page);
     await client.send('Performance.enable');
 
-    await page.goto('/inventory');
+    await page.goto('/inventory/items');
     await page.waitForLoadState('networkidle');
 
     const baselineMetrics = await getCDPMetrics(client);

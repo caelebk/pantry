@@ -32,13 +32,15 @@ describe('InventoryComponent', () => {
   let ingredients$: Subject<Ingredient[]>;
   let confirmSpy: jasmine.Spy;
 
+  const daysFromToday = (days: number): Date => new Date(Date.now() + days * 86_400_000);
+
   const mockItem1: Item = {
     id: '123e4567-e89b-12d3-a456-426614174001',
     name: 'Milk',
     quantity: 2,
     unit: { id: 1, name: 'Liters', shortName: 'L', type: UnitType.Volume, toBaseFactor: 1 },
-    purchaseDate: new Date('2026-08-01'),
-    expirationDate: new Date('2026-12-31'),
+    purchaseDate: daysFromToday(-30),
+    expirationDate: daysFromToday(60),
     location: { id: 1, name: 'Fridge' },
     notes: '',
   };
@@ -48,8 +50,8 @@ describe('InventoryComponent', () => {
     name: 'Expired Cheese',
     quantity: 1,
     unit: { id: 2, name: 'Pounds', shortName: 'lbs', type: UnitType.Weight, toBaseFactor: 1 },
-    purchaseDate: new Date('2026-07-01'),
-    expirationDate: new Date('2026-07-15'),
+    purchaseDate: daysFromToday(-60),
+    expirationDate: daysFromToday(-30),
     location: { id: 1, name: 'Fridge' },
     notes: '',
   };
@@ -59,8 +61,8 @@ describe('InventoryComponent', () => {
     name: 'Empty Eggs',
     quantity: 0,
     unit: { id: 3, name: 'Pieces', shortName: 'pcs', type: UnitType.Count, toBaseFactor: 1 },
-    purchaseDate: new Date('2026-07-01'),
-    expirationDate: new Date('2026-08-20'),
+    purchaseDate: daysFromToday(-45),
+    expirationDate: daysFromToday(-15),
     location: { id: 1, name: 'Fridge' },
     notes: '',
   };

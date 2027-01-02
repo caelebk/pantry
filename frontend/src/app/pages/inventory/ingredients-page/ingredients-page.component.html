@@ -245,7 +245,9 @@
                     @if (getConnectedItems(ing.id).length > 0) {
                       <span
                         class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                        <span
+                          class="w-1.5 h-1.5 rounded-full bg-emerald-500"
+                          aria-hidden="true"></span>
                         {{
                           'ingredientsCatalog.inStock'
                             | transloco: { count: getConnectedItems(ing.id).length }
@@ -254,7 +256,9 @@
                     } @else {
                       <span
                         class="inline-flex items-center gap-1.5 text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
-                        <span class="w-1.5 h-1.5 rounded-full bg-surface-400" aria-hidden="true"></span>
+                        <span
+                          class="w-1.5 h-1.5 rounded-full bg-surface-400"
+                          aria-hidden="true"></span>
                         {{ 'ingredientsCatalog.outOfStock' | transloco }}
                       </span>
                     }

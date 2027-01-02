@@ -29,14 +29,21 @@
 
       <div
         #scrollContainer
-        class="flex-1 min-w-0 flex flex-col overflow-y-auto"
+        class="flex-1 min-w-0 min-h-0 flex flex-col"
+        [class.overflow-y-auto]="currentTab() !== Tab.Assistant"
+        [class.overflow-hidden]="currentTab() === Tab.Assistant"
         [attr.inert]="mobileNavigationOpen() ? '' : null">
         <main
           #main
           id="main"
           tabindex="-1"
-          class="flex-1 flex flex-col w-full px-4 sm:px-6 lg:px-8 py-6 focus:outline-none">
-          <pantry-breadcrumbs></pantry-breadcrumbs>
+          class="flex-1 min-h-0 flex flex-col w-full focus:outline-none"
+          [ngClass]="
+            currentTab() === Tab.Assistant ? 'p-0 overflow-hidden' : 'px-4 sm:px-6 lg:px-8 py-6'
+          ">
+          @if (currentTab() !== Tab.Assistant) {
+            <pantry-breadcrumbs></pantry-breadcrumbs>
+          }
           <div
             [@routeTransition]="routeTransitionState()"
             class="relative w-full flex-1 flex flex-col min-h-0">

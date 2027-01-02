@@ -164,7 +164,7 @@ export class ShoppingListComponent {
       },
       {
         label: this.transloco.translate('shoppingList.actions.syncMealPlan'),
-        icon: 'pi pi-sync',
+        icon: 'pi pi-calendar',
         command: () => this.autoFillFromMealPlanner(),
       },
     ];

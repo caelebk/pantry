@@ -48,14 +48,18 @@ export class BreadcrumbsComponent implements OnInit {
     const segments = rawUrl.split(/[?#]/)[0].split('/').filter(Boolean);
     const items: BreadcrumbItem[] = [{ label: 'nav.home', url: '/home' }];
     const add = (label: string, url?: string) => items.push({ label, url });
-    const [section, collection, entity, action] = segments;
+    const [section, collection, entity, action, subAction] = segments;
 
     if (!section || section === 'home' || section === 'dashboard') {
       items[0].url = undefined;
     } else if (section === 'profile') {
       add('nav.profile');
     } else if (section === 'inventory') {
-      add('nav.inventory', collection ? '/inventory' : undefined);
+      if (!collection) {
+        add('nav.inventory');
+      } else if (collection !== 'items') {
+        add('nav.inventory', '/inventory/items');
+      }
       const collections: Record<
         string,
         { label: string; path: string; create: string; edit: string }
@@ -103,6 +107,26 @@ export class BreadcrumbsComponent implements OnInit {
     } else if (section === 'meal-planner') {
       add('nav.mealPlanner', collection ? '/meal-planner' : undefined);
       if (collection === 'new') add('breadcrumbs.planMeal');
+    } else if (section === 'dining') {
+      add('nav.dining', collection ? '/dining' : undefined);
+      if (collection === 'new') {
+        add('breadcrumbs.addRestaurant');
+      } else if (collection === 'providers') {
+        add('breadcrumbs.deliveryProviders', entity ? '/dining/providers' : undefined);
+        if (entity === 'new') add('breadcrumbs.addDeliveryProvider');
+        else if (entity) add('breadcrumbs.editDeliveryProvider');
+      } else if (collection) {
+        add(
+          'dining.restaurants.title',
+          entity === 'edit' || entity === 'dishes' ? `/dining/${collection}` : undefined,
+        );
+        if (entity === 'edit') {
+          add('breadcrumbs.editRestaurant');
+        } else if (entity === 'dishes') {
+          if (action === 'new') add('breadcrumbs.addDish');
+          else if (subAction === 'edit') add('breadcrumbs.editDish');
+        }
+      }
     } else if (section === 'shopping-list') {
       add('nav.shoppingList', collection ? '/shopping-list' : undefined);
       if (collection === 'new') add('breadcrumbs.addShoppingItem');

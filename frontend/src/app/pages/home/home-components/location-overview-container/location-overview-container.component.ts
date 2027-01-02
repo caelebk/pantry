@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { TranslocoModule } from '@jsverse/transloco';
 import { Item } from '@models/items.model';
 import { Location } from '@models/location.model';
-import { BadgeComponent, CardComponent, EmptyStateComponent } from '@ui';
+import { BadgeComponent, CardSurfaceDirective, EmptyStateComponent } from '@ui';
 
 export interface LocationStat {
   location: Location;
@@ -21,11 +21,11 @@ export interface LocationStat {
     RouterLink,
     TranslocoModule,
     BadgeComponent,
-    CardComponent,
+    CardSurfaceDirective,
     EmptyStateComponent,
   ],
   templateUrl: './location-overview-container.component.html',
-  host: { class: 'block' },
+  host: { class: 'block h-full' },
 })
 export class LocationOverviewContainerComponent {
   items = input.required<Item[]>();

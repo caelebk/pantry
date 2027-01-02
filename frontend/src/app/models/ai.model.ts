@@ -104,11 +104,18 @@ export interface AiToolCallRecord {
   arguments: Record<string, unknown>;
 }
 
+export interface AiMessageAttachmentDTO {
+  mediaId: string;
+  url: string;
+  mimeType: string;
+}
+
 export interface AiMessageDTO {
   id: string;
   conversationId: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  attachments?: AiMessageAttachmentDTO[];
   toolCalls?: AiToolCallRecord[];
   toolCallId?: string;
   toolName?: string;

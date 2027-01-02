@@ -645,7 +645,12 @@ describe('AddRecipeFormComponent', () => {
     }
 
     const headerActions = root?.querySelector('.page-header .page-header__actions');
-    expect(headerActions).toBeTruthy();
+    expect(headerActions).toBeFalsy();
+
+    const footerCancel = form?.querySelector('button.btn-secondary[type="button"]');
+    const footerSubmit = form?.querySelector('button.btn-primary[type="submit"]');
+    expect(footerCancel).toBeTruthy();
+    expect(footerSubmit).toBeTruthy();
 
     const optionalBadge = root?.querySelector('pantry-form-field pantry-badge');
     expect(optionalBadge).toBeTruthy();

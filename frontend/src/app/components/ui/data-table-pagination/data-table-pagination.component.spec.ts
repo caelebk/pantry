@@ -175,4 +175,9 @@ describe('DataTablePaginationComponent', () => {
     expect(footer?.classList.contains('sm:py-1.5')).toBe(true);
     expect(footer?.classList.contains('py-3')).toBe(false);
   });
+
+  it('applies the borderless pagination select variant class', () => {
+    const select = (fixture.nativeElement as HTMLElement).querySelector('.p-select');
+    expect(select?.classList.contains('pantry-pagination-select')).toBe(true);
+  });
 });

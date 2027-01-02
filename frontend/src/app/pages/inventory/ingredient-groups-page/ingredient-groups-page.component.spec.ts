@@ -339,7 +339,9 @@ describe('IngredientGroupsPageComponent', () => {
     );
     const proteinCollapsed = sectionsCollapsed.find((s) => s.textContent?.includes('Protein'))!;
     expect(proteinCollapsed.querySelector('a[href="/inventory/categories/1/edit"]')).toBeNull();
-    expect(proteinCollapsed.querySelector('button[aria-label="Delete category Protein"]')).toBeNull();
+    expect(
+      proteinCollapsed.querySelector('button[aria-label="Delete category Protein"]'),
+    ).toBeNull();
 
     expandCategories();
     const sections = Array.from<HTMLElement>(
