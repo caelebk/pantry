@@ -127,8 +127,8 @@
         <ul
           class="divide-y divide-surface-200/80 dark:divide-surface-700/70 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50/70 dark:bg-surface-900/40 max-h-80 overflow-y-auto">
           @for (row of rows(); track rowKey(row)) {
-            <li class="flex flex-col md:flex-row md:items-center justify-between gap-3 px-3 py-2.5">
-              <div class="flex items-start gap-2 min-w-0 flex-1">
+            <li class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
                 <label
                   class="flex h-[42px] w-[42px] -ml-1.5 -my-1 shrink-0 cursor-pointer items-center justify-center rounded-xl">
                   <p-checkbox
@@ -141,71 +141,75 @@
                     " />
                 </label>
 
-                <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="type-label text-surface-900 dark:text-white break-words">
-                      {{ row.ingredientName }}
-                    </span>
-                    @if (row.ingredientGroupName) {
-                      <pantry-badge variant="neutral" size="sm">
-                        {{ row.ingredientGroupName }}
-                      </pantry-badge>
-                    }
-                  </div>
-                  <p class="type-meta text-surface-500 dark:text-surface-400 tabular-nums">
-                    {{
-                      'MEAL_PLAN_SYNC.ITEM_BREAKDOWN'
-                        | transloco
-                          : {
-                              required: row.requiredQuantity | number: '1.0-3',
-                              unit: row.unitShortName || row.unitName,
-                              onHand: row.onHandQuantity | number: '1.0-3',
-                              onList: row.alreadyOnListQuantity | number: '1.0-3',
-                            }
-                    }}
-                  </p>
+                <div class="min-w-0 flex-1">
+                  <span class="block type-label text-surface-900 dark:text-white truncate">
+                    {{ row.ingredientName }}
+                  </span>
+                  @if (row.onHandQuantity > 0 || row.alreadyOnListQuantity > 0) {
+                    <p
+                      class="type-meta text-surface-500 dark:text-surface-400 tabular-nums truncate">
+                      @if (row.onHandQuantity > 0) {
+                        <span>{{
+                          'MEAL_PLAN_SYNC.ON_HAND_SHORT'
+                            | transloco: { count: (row.onHandQuantity | number: '1.0-3') }
+                        }}</span>
+                      }
+                      @if (row.onHandQuantity > 0 && row.alreadyOnListQuantity > 0) {
+                        <span> · </span>
+                      }
+                      @if (row.alreadyOnListQuantity > 0) {
+                        <span>{{
+                          'MEAL_PLAN_SYNC.ON_LIST_SHORT'
+                            | transloco: { count: (row.alreadyOnListQuantity | number: '1.0-3') }
+                        }}</span>
+                      }
+                    </p>
+                  }
                 </div>
               </div>
 
-              <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 pl-9 md:pl-0">
-                <div class="flex items-center gap-1.5">
-                  <p-inputnumber
-                    [inputId]="'sync-qty-' + row.ingredientId"
-                    [ngModel]="row.quantityToBuy"
-                    (ngModelChange)="updateRowQuantity(row.ingredientId, $event)"
-                    [disabled]="!row.selected || isSubmitting()"
-                    [min]="0.01"
-                    [maxFractionDigits]="3"
-                    [ariaLabel]="
-                      'MEAL_PLAN_SYNC.QUANTITY_ARIA' | transloco: { name: row.ingredientName }
-                    "
-                    class="w-24 sm:w-28"
-                    styleClass="w-full"
-                    inputStyleClass="w-full text-right tabular-nums" />
+              <div class="flex items-center gap-2 shrink-0 pl-9 sm:pl-0">
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <div class="w-20 shrink-0">
+                    <p-inputnumber
+                      [inputId]="'sync-qty-' + row.ingredientId"
+                      [ngModel]="row.quantityToBuy"
+                      (ngModelChange)="updateRowQuantity(row.ingredientId, $event)"
+                      [disabled]="!row.selected || isSubmitting()"
+                      [min]="0.01"
+                      [maxFractionDigits]="3"
+                      [ariaLabel]="
+                        'MEAL_PLAN_SYNC.QUANTITY_ARIA' | transloco: { name: row.ingredientName }
+                      "
+                      styleClass="w-full"
+                      inputStyleClass="w-full text-right tabular-nums" />
+                  </div>
                   <span
-                    class="type-meta text-surface-600 dark:text-surface-300 w-10 truncate"
+                    class="type-meta text-surface-500 dark:text-surface-400 w-8 truncate"
                     aria-hidden="true">
                     {{ row.unitShortName || row.unitName }}
                   </span>
                 </div>
 
-                <p-select
-                  [options]="stores()"
-                  [ngModel]="row.storeId"
-                  (ngModelChange)="updateRowStore(row.ingredientId, $event)"
-                  optionLabel="name"
-                  optionValue="id"
-                  [showClear]="true"
-                  [filter]="true"
-                  filterBy="name"
-                  [filterPlaceholder]="'MEAL_PLAN_SYNC.STORE_FILTER_PLACEHOLDER' | transloco"
-                  [placeholder]="'MEAL_PLAN_SYNC.STORE_PLACEHOLDER' | transloco"
-                  [ariaLabel]="
-                    'MEAL_PLAN_SYNC.STORE_ARIA' | transloco: { name: row.ingredientName }
-                  "
-                  [disabled]="!row.selected || isSubmitting()"
-                  class="w-full sm:w-44"
-                  appendTo="body" />
+                <div class="flex-1 sm:flex-none sm:w-40 min-w-0">
+                  <p-select
+                    [options]="stores()"
+                    [ngModel]="row.storeId"
+                    (ngModelChange)="updateRowStore(row.ingredientId, $event)"
+                    optionLabel="name"
+                    optionValue="id"
+                    [showClear]="true"
+                    [filter]="true"
+                    filterBy="name"
+                    [filterPlaceholder]="'MEAL_PLAN_SYNC.STORE_FILTER_PLACEHOLDER' | transloco"
+                    [placeholder]="'MEAL_PLAN_SYNC.STORE_PLACEHOLDER' | transloco"
+                    [ariaLabel]="
+                      'MEAL_PLAN_SYNC.STORE_ARIA' | transloco: { name: row.ingredientName }
+                    "
+                    [disabled]="!row.selected || isSubmitting()"
+                    styleClass="w-full"
+                    appendTo="body" />
+                </div>
               </div>
             </li>
           }

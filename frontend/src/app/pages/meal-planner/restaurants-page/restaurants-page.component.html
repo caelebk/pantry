@@ -1,34 +1,64 @@
 <div class="page-layout">
   <pantry-page-header
-    [title]="'dining.restaurants.title' | transloco"
-    [backLabel]="'nav.back' | transloco"
-    backLink="/meal-planner">
+    [title]="'nav.dining' | transloco"
+    [subtitle]="'dining.restaurants.subtitle' | transloco">
     @if (canEdit()) {
-      <button headerActions type="button" class="btn-primary" (click)="openAddDialog()">
+      <a headerActions routerLink="/dining/new" class="btn-primary">
         <i class="pi pi-plus text-xs" aria-hidden="true"></i>
         <span>{{ 'dining.restaurants.addRestaurant' | transloco }}</span>
-      </button>
+      </a>
     }
   </pantry-page-header>
 
-  <div class="flex flex-wrap items-center gap-3">
-    <div class="w-full sm:w-72 sm:min-w-[240px]">
-      <pantry-search-input
-        [(value)]="searchQuery"
-        [placeholder]="'dining.restaurants.searchPlaceholder' | transloco"
-        [ariaLabel]="'dining.restaurants.searchAria' | transloco" />
+  <div class="relative z-20">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex-1 min-w-[240px]">
+        <pantry-search-input
+          [(value)]="searchQuery"
+          [placeholder]="'dining.restaurants.searchPlaceholder' | transloco"
+          [ariaLabel]="'dining.restaurants.searchAria' | transloco"
+          [clearAriaLabel]="'dining.restaurants.clearSearchAria' | transloco" />
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="max-w-full overflow-x-auto">
+          <pantry-segmented-control
+            [options]="statusOptions()"
+            [value]="statusFilter()"
+            (valueChange)="onStatusFilterChange($any($event))"
+            [ariaLabel]="'dining.restaurants.statusFilterAria' | transloco" />
+        </div>
+        <pantry-filter-select
+          [label]="'dining.restaurants.fulfillment.filterLabel' | transloco"
+          [options]="fulfillmentFilterOptions()"
+          [(value)]="fulfillmentFilter"
+          [defaultValue]="'all'"
+          [ariaLabel]="'dining.restaurants.fulfillment.filterLabel' | transloco" />
+      </div>
     </div>
-    <pantry-checkbox-row
-      [checked]="showArchived()"
-      (checkedChange)="onShowArchivedChange($event)"
-      [label]="'dining.restaurants.showArchived' | transloco"
-      inputId="show-archived-restaurants" />
   </div>
 
+  <ng-template #sortHeader let-field="field" let-label="label">
+    <button
+      type="button"
+      (click)="toggleSort(field)"
+      class="type-label inline-flex items-center gap-1.5 min-h-[42px] whitespace-nowrap rounded-lg cursor-pointer hover:text-primary-700 dark:hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+      <span>{{ label }}</span>
+      @if (sortBy() === field) {
+        <i
+          class="pi text-xs"
+          aria-hidden="true"
+          [class.pi-sort-up-fill]="sortDirection() === 'asc'"
+          [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
+      } @else {
+        <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
+      }
+    </button>
+  </ng-template>
+
   @if (isLoading()) {
-    <pantry-card padding="sm">
-      <pantry-skeleton variant="row" [count]="4" />
-    </pantry-card>
+    <div role="status" [attr.aria-label]="'dining.restaurants.loading' | transloco">
+      <pantry-skeleton variant="row" [count]="6" />
+    </div>
   } @else if (loadFailed()) {
     <pantry-empty-state
       icon="pi pi-exclamation-circle"
@@ -36,96 +66,215 @@
       [description]="'dining.restaurants.loadErrorDescription' | transloco"
       [actionText]="'dining.restaurants.retry' | transloco"
       (actionClick)="load()" />
-  } @else if (restaurants().length === 0) {
-    <pantry-empty-state
-      icon="pi pi-shop"
-      [title]="'dining.restaurants.emptyTitle' | transloco"
-      [description]="'dining.restaurants.emptyDescription' | transloco"
-      [actionText]="canEdit() ? ('dining.restaurants.addRestaurant' | transloco) : undefined"
-      [actionIcon]="canEdit() ? 'pi pi-plus text-xs' : undefined"
-      (actionClick)="openAddDialog()" />
   } @else if (filteredRestaurants().length === 0) {
-    <pantry-empty-state
-      icon="pi pi-search"
-      [title]="'dining.restaurants.noResultsTitle' | transloco"
-      [description]="'dining.restaurants.noResultsDescription' | transloco"
-      [actionText]="'dining.restaurants.clearSearch' | transloco"
-      (actionClick)="clearSearch()" />
+    @if (searchQuery().trim()) {
+      <pantry-empty-state
+        icon="pi pi-search"
+        [title]="'dining.restaurants.noResultsTitle' | transloco"
+        [description]="'dining.restaurants.noResultsDescription' | transloco"
+        [actionText]="'dining.restaurants.clearSearch' | transloco"
+        (actionClick)="clearSearch()" />
+    } @else if (statusFilter() === 'archived') {
+      <pantry-empty-state
+        icon="pi pi-inbox"
+        [title]="'dining.restaurants.noArchivedTitle' | transloco"
+        [description]="'dining.restaurants.noArchivedDescription' | transloco">
+        <div actions class="pt-2 flex items-center justify-center">
+          <button type="button" class="btn-secondary" (click)="resetFilters()">
+            {{ 'dining.restaurants.resetFilters' | transloco }}
+          </button>
+        </div>
+      </pantry-empty-state>
+    } @else {
+      <pantry-empty-state
+        icon="pi pi-shop"
+        [title]="'dining.restaurants.emptyTitle' | transloco"
+        [description]="'dining.restaurants.emptyDescription' | transloco">
+        @if (canEdit()) {
+          <div actions class="pt-2 flex items-center justify-center">
+            <a routerLink="/dining/new" class="btn-primary">
+              <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+              <span>{{ 'dining.restaurants.addRestaurant' | transloco }}</span>
+            </a>
+          </div>
+        }
+      </pantry-empty-state>
+    }
   } @else {
-    <pantry-card padding="none">
-      <ul>
-        @for (restaurant of filteredRestaurants(); track restaurant.id) {
-          <li class="border-surface-100 dark:border-white/[0.08]" [class.border-t]="!$first">
-            <a
-              [routerLink]="['/meal-planner/restaurants', restaurant.id]"
-              [attr.aria-label]="
-                'dining.restaurants.viewDetails' | transloco: { name: restaurant.name }
-              "
-              class="flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] hover:bg-surface-50 dark:hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-primary-500 transition-colors motion-reduce:transition-none">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2 min-w-0">
-                  <span
-                    class="type-body font-semibold text-surface-900 dark:text-white truncate"
-                    [attr.title]="restaurant.name">
+    <div
+      class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr
+              class="type-label bg-surface-200/60 dark:bg-surface-800/80 border-b border-surface-300/60 dark:border-surface-700/60 text-surface-600 dark:text-surface-400 select-none">
+              <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('name')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'name',
+                    label: 'dining.restaurants.colRestaurant' | transloco,
+                  }"></ng-container>
+              </th>
+              <th scope="col" class="type-label py-3.5 px-4 whitespace-nowrap">
+                {{ 'dining.restaurants.fulfillment.colOptions' | transloco }}
+              </th>
+              <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('dishes')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'dishes',
+                    label: 'dining.restaurants.colDishes' | transloco,
+                  }"></ng-container>
+              </th>
+              <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('orders')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'orders',
+                    label: 'dining.restaurants.colOrders' | transloco,
+                  }"></ng-container>
+              </th>
+              <th
+                scope="col"
+                class="type-label py-1 px-4"
+                [attr.aria-sort]="ariaSort('lastOrdered')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'lastOrdered',
+                    label: 'dining.restaurants.colLastOrdered' | transloco,
+                  }"></ng-container>
+              </th>
+              <th scope="col" class="type-label py-3.5 px-4 whitespace-nowrap">
+                {{ 'dining.restaurants.colStatus' | transloco }}
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            class="divide-y divide-surface-200/60 dark:divide-surface-800/60 text-sm font-normal">
+            @for (restaurant of displayedRestaurants(); track restaurant.id) {
+              <tr
+                (click)="openRestaurant($event, restaurant)"
+                [class.opacity-70]="restaurant.archived"
+                class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors motion-reduce:transition-none group cursor-pointer">
+                <td class="type-label py-1 px-4 align-middle text-surface-900 dark:text-white">
+                  <a
+                    [routerLink]="['/dining', restaurant.id]"
+                    (click)="$event.stopPropagation()"
+                    [attr.aria-label]="
+                      'dining.restaurants.viewDetails' | transloco: { name: restaurant.name }
+                    "
+                    class="type-label inline-flex min-h-[42px] items-center rounded-lg max-w-xs hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                     {{ restaurant.name }}
-                  </span>
+                  </a>
+                </td>
+                <td class="py-3 px-4 align-middle">
+                  <div class="flex items-center gap-2">
+                    @for (type of orderTypes; track type) {
+                      @let opt = restaurant.fulfillment?.[type];
+                      @if (opt?.status === 'available') {
+                        <pantry-tooltip
+                          [text]="fulfillmentTooltip(restaurant, type)"
+                          position="top">
+                          <i
+                            [class]="'pi ' + orderTypeIcon(type) + ' text-sm'"
+                            [class.text-surface-700]="!opt?.inferred"
+                            [class.dark:text-surface-200]="!opt?.inferred"
+                            [class.text-surface-400]="opt?.inferred"
+                            [class.dark:text-surface-500]="opt?.inferred"
+                            [attr.aria-label]="fulfillmentTooltip(restaurant, type)"
+                            role="img"></i>
+                        </pantry-tooltip>
+                      }
+                    }
+                  </div>
+                </td>
+                <td
+                  class="py-3 px-4 align-middle tabular-nums"
+                  [class]="
+                    restaurant.dishCount > 0
+                      ? 'text-surface-700 dark:text-surface-300'
+                      : 'text-surface-500 dark:text-surface-400'
+                  ">
+                  {{ restaurant.dishCount }}
+                </td>
+                <td
+                  class="py-3 px-4 align-middle tabular-nums"
+                  [class]="
+                    restaurant.orderCount > 0
+                      ? 'text-surface-700 dark:text-surface-300'
+                      : 'text-surface-500 dark:text-surface-400'
+                  ">
+                  {{ restaurant.orderCount }}
+                </td>
+                <td class="py-3 px-4 align-middle tabular-nums">
+                  @if (restaurant.lastOrderedOn) {
+                    <span class="text-surface-700 dark:text-surface-300">
+                      {{ formatLastOrdered(restaurant.lastOrderedOn) }}
+                    </span>
+                  } @else {
+                    <span class="type-meta italic text-surface-500 dark:text-surface-400">
+                      {{ formatLastOrdered(null) }}
+                    </span>
+                  }
+                </td>
+                <td class="py-3 px-4 align-middle">
                   @if (restaurant.archived) {
                     <pantry-badge variant="neutral" size="sm">
                       {{ 'dining.restaurants.archived' | transloco }}
                     </pantry-badge>
+                  } @else {
+                    <span class="type-meta font-medium text-surface-600 dark:text-surface-300">
+                      {{ 'dining.restaurants.statusActive' | transloco }}
+                    </span>
                   }
-                </div>
-                <p class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5">
-                  {{ orderMeta(restaurant) }}
-                </p>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="md:hidden divide-y divide-surface-200/60 dark:divide-surface-800/60">
+        @for (restaurant of displayedRestaurants(); track restaurant.id) {
+          <li
+            (click)="openRestaurant($event, restaurant)"
+            [class.opacity-70]="restaurant.archived"
+            class="flex items-center justify-between gap-3 px-4 py-3 min-h-[56px] cursor-pointer hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors motion-reduce:transition-none">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                <a
+                  [routerLink]="['/dining', restaurant.id]"
+                  (click)="$event.stopPropagation()"
+                  [attr.aria-label]="
+                    'dining.restaurants.viewDetails' | transloco: { name: restaurant.name }
+                  "
+                  class="type-label inline-flex min-h-[42px] items-center rounded-lg truncate max-w-full text-surface-900 dark:text-white hover:underline hover:text-primary-700 dark:hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                  {{ restaurant.name }}
+                </a>
+                @if (restaurant.archived) {
+                  <pantry-badge variant="neutral" size="sm">
+                    {{ 'dining.restaurants.archived' | transloco }}
+                  </pantry-badge>
+                }
               </div>
-              <i
-                class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400 shrink-0"
-                aria-hidden="true"></i>
-            </a>
+              <p class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5">
+                {{ orderMeta(restaurant) }} · {{ dishMeta(restaurant) }}
+              </p>
+            </div>
+            <i
+              class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400 shrink-0"
+              aria-hidden="true"></i>
           </li>
         }
       </ul>
-    </pantry-card>
-  }
 
-  <pantry-dialog
-    [header]="'dining.restaurants.addDialog.title' | transloco"
-    [visible]="addDialogVisible()"
-    (visibleChange)="addDialogVisible.set($event)"
-    size="sm"
-    [closeAriaLabel]="'common.cancel' | transloco">
-    <form id="add-restaurant-form" (ngSubmit)="createRestaurant()" class="flex flex-col gap-4">
-      @if (addError()) {
-        <pantry-alert variant="danger">{{ addError() }}</pantry-alert>
-      }
-      <pantry-form-field
-        [label]="'dining.restaurants.addDialog.nameLabel' | transloco"
-        forId="dialog-new-restaurant-name"
-        [required]="true">
-        <input
-          id="dialog-new-restaurant-name"
-          pInputText
-          type="text"
-          name="newRestaurantName"
-          maxlength="120"
-          [ngModel]="newRestaurantName()"
-          (ngModelChange)="newRestaurantName.set($event)"
-          [placeholder]="'dining.restaurants.addDialog.namePlaceholder' | transloco"
-          class="w-full" />
-      </pantry-form-field>
-    </form>
-    <ng-container dialogFooter>
-      <button type="button" class="btn-secondary" (click)="closeAddDialog()">
-        {{ 'dining.restaurants.addDialog.cancel' | transloco }}
-      </button>
-      <button
-        type="submit"
-        form="add-restaurant-form"
-        class="btn-primary"
-        [disabled]="!newRestaurantName().trim() || isCreating()">
-        {{ 'dining.restaurants.addDialog.submit' | transloco }}
-      </button>
-    </ng-container>
-  </pantry-dialog>
+      <pantry-data-table-pagination
+        [totalItems]="filteredRestaurants().length"
+        [(currentPage)]="currentPage"
+        [(pageSize)]="pageSize"
+        [itemLabel]="'pagination.restaurantsLabel' | transloco" />
+    </div>
+  }
 </div>

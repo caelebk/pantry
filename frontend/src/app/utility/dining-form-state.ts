@@ -49,12 +49,15 @@ export interface DiningFormItemRow {
   priceHint?: DiningDishPriceHint | null;
 }
 
+export type ChargeAmountMode = 'amount' | 'percent';
+
 export interface DiningFormChargeRow {
   key: number;
   kind: ChargeKind;
   label: string;
   amountDollars: number | null;
   ratePercent: number | null;
+  amountMode?: ChargeAmountMode;
   suggested: boolean;
 }
 
@@ -63,6 +66,8 @@ export interface DiningFormState {
   restaurantName: string;
   orderType: OrderType;
   orderTypeTouched: boolean;
+  deliveryProviderId?: string | null;
+  isDirectDelivery?: boolean;
   items: DiningFormItemRow[];
   /** Non-tip charges. Tip is stored explicitly in tipMode / tipPercent / tipAmountDollars. */
   charges: DiningFormChargeRow[];
@@ -81,6 +86,8 @@ export interface DiningFormSnapshot {
   restaurantName: string;
   orderType: OrderType;
   orderTypeTouched: boolean;
+  deliveryProviderId?: string | null;
+  isDirectDelivery?: boolean;
   items: DiningFormItemRow[];
   charges: DiningFormChargeRow[];
   tipMode: TipMode;
@@ -123,6 +130,7 @@ export function createBlankChargeRow(kind: ChargeKind, suggested: boolean): Dini
     label: '',
     amountDollars: null,
     ratePercent: null,
+    amountMode: 'amount',
     suggested,
   };
 }
@@ -145,6 +153,8 @@ export function createEmptyDiningFormState(orderType: OrderType = 'restaurant'):
     restaurantName: '',
     orderType,
     orderTypeTouched: false,
+    deliveryProviderId: null,
+    isDirectDelivery: false,
     items: [],
     charges: nonTipSuggestedKinds(orderType).map((kind) => createBlankChargeRow(kind, true)),
     tipMode: 'none',
@@ -159,10 +169,18 @@ export function createEmptyDiningFormState(orderType: OrderType = 'restaurant'):
 }
 
 export function findDishPriceHint(
-  dish: Pick<RestaurantDishDTO, 'prices'> | undefined,
+  dish: Pick<RestaurantDishDTO, 'prices' | 'providerPrices'> | undefined,
   orderType: OrderType,
+  deliveryProviderId?: string | null,
 ): DiningDishPriceHint | null {
-  if (!dish?.prices) return null;
+  if (!dish) return null;
+  if (orderType === 'delivery' && deliveryProviderId && dish.providerPrices) {
+    const providerPrice = dish.providerPrices[deliveryProviderId];
+    if (typeof providerPrice === 'number' && Number.isFinite(providerPrice)) {
+      return { priceCents: providerPrice, orderType: 'delivery', sameType: true };
+    }
+  }
+  if (!dish.prices) return null;
   const currentPrice = dish.prices[orderType];
   if (typeof currentPrice === 'number' && Number.isFinite(currentPrice)) {
     return { priceCents: currentPrice, orderType, sameType: true };
@@ -224,6 +242,10 @@ export function fromDiningOrder(order: DiningOrderDTO): DiningFormState {
       label: charge.label ?? '',
       amountDollars: fromCents(charge.amountCents),
       ratePercent: charge.ratePercent ?? null,
+      amountMode:
+        charge.ratePercent !== null && charge.ratePercent !== undefined && charge.ratePercent > 0
+          ? 'percent'
+          : 'amount',
       suggested: false,
     });
   }
@@ -233,6 +255,8 @@ export function fromDiningOrder(order: DiningOrderDTO): DiningFormState {
     restaurantName: order.restaurantName ?? '',
     orderType: order.orderType,
     orderTypeTouched: true,
+    deliveryProviderId: order.deliveryProviderId ?? null,
+    isDirectDelivery: Boolean(order.isDirectDelivery),
     items,
     charges: nonTipCharges,
     tipMode,
@@ -291,6 +315,10 @@ export function fromDiningOrderInput(input: DiningOrderInput): DiningFormState {
       label: charge.label ?? '',
       amountDollars: fromCents(charge.amountCents),
       ratePercent: charge.ratePercent ?? null,
+      amountMode:
+        charge.ratePercent !== null && charge.ratePercent !== undefined && charge.ratePercent > 0
+          ? 'percent'
+          : 'amount',
       suggested: false,
     });
   }
@@ -307,6 +335,8 @@ export function fromDiningOrderInput(input: DiningOrderInput): DiningFormState {
     restaurantName: input.restaurantName ?? '',
     orderType: input.orderType,
     orderTypeTouched: true,
+    deliveryProviderId: input.deliveryProviderId ?? null,
+    isDirectDelivery: Boolean(input.isDirectDelivery),
     items,
     charges:
       nonTipCharges.length > 0
@@ -334,20 +364,46 @@ function activeItemsFromState(state: DiningFormState): DiningOrderItemDTO[] {
     }));
 }
 
-function activeNonTipChargesFromState(state: DiningFormState): DiningOrderChargeDTO[] {
+export function computeChargeAmountCents(
+  row: Pick<DiningFormChargeRow, 'amountDollars' | 'ratePercent' | 'amountMode'>,
+  subtotalCents: number,
+): number {
+  if (row.amountMode === 'percent') {
+    const pct = row.ratePercent ?? 0;
+    if (pct <= 0 || subtotalCents <= 0) return 0;
+    return Math.round((subtotalCents * pct) / 100);
+  }
+  return Math.max(0, toCents(row.amountDollars));
+}
+
+function activeNonTipChargesFromState(
+  state: DiningFormState,
+  subtotalCents: number,
+): DiningOrderChargeDTO[] {
   return state.charges
-    .filter((row) => row.amountDollars !== null && row.amountDollars > 0)
-    .map((row) => ({
+    .map((row) => {
+      const amountCents = computeChargeAmountCents(row, subtotalCents);
+      return {
+        row,
+        amountCents,
+      };
+    })
+    .filter(({ amountCents }) => amountCents > 0)
+    .map(({ row, amountCents }) => ({
       kind: row.kind,
       label: row.label.trim() || null,
-      amountCents: Math.max(0, toCents(row.amountDollars)),
-      ratePercent: row.ratePercent ?? null,
+      amountCents,
+      ratePercent: row.amountMode === 'percent' ? (row.ratePercent ?? null) : null,
     }));
 }
 
 export function computeDiningFormTotals(state: DiningFormState): DiningFormComputedTotals {
   const activeItems = activeItemsFromState(state);
-  const nonTipCharges = activeNonTipChargesFromState(state);
+  const itemsSubtotalCents = activeItems.reduce(
+    (sum, item) => sum + item.unitPriceCents * item.quantity,
+    0,
+  );
+  const nonTipCharges = activeNonTipChargesFromState(state, itemsSubtotalCents);
 
   const basisCents = tipBasisCents(activeItems, nonTipCharges);
   let tipCents = 0;
@@ -410,7 +466,11 @@ export function computeDiningFormTotals(state: DiningFormState): DiningFormCompu
 
 export function toDiningOrderInput(state: DiningFormState): DiningOrderInput {
   const items = activeItemsFromState(state);
-  const nonTipCharges = activeNonTipChargesFromState(state);
+  const itemsSubtotalCents = items.reduce(
+    (sum, item) => sum + item.unitPriceCents * item.quantity,
+    0,
+  );
+  const nonTipCharges = activeNonTipChargesFromState(state, itemsSubtotalCents);
   const totals = computeDiningFormTotals(state);
 
   const charges: DiningOrderChargeDTO[] =
@@ -433,6 +493,11 @@ export function toDiningOrderInput(state: DiningFormState): DiningOrderInput {
     restaurantId: state.restaurantId ?? null,
     restaurantName: state.restaurantName.trim(),
     orderType: state.orderType,
+    deliveryProviderId:
+      state.orderType === 'delivery' && !state.isDirectDelivery
+        ? (state.deliveryProviderId ?? null)
+        : null,
+    isDirectDelivery: state.orderType === 'delivery' ? Boolean(state.isDirectDelivery) : false,
     items,
     charges,
     receiptPhotoId: state.receiptPhotoId ?? null,
@@ -531,6 +596,8 @@ export function snapshotDiningForm(state: DiningFormState): DiningFormSnapshot {
     restaurantName: state.restaurantName,
     orderType: state.orderType,
     orderTypeTouched: state.orderTypeTouched,
+    deliveryProviderId: state.deliveryProviderId ?? null,
+    isDirectDelivery: Boolean(state.isDirectDelivery),
     items: state.items.map((item) => ({
       ...item,
       priceHint: item.priceHint ? { ...item.priceHint } : item.priceHint,
@@ -553,6 +620,8 @@ export function restoreDiningForm(snapshot: DiningFormSnapshot): DiningFormState
     restaurantName: snapshot.restaurantName,
     orderType: snapshot.orderType,
     orderTypeTouched: snapshot.orderTypeTouched,
+    deliveryProviderId: snapshot.deliveryProviderId ?? null,
+    isDirectDelivery: Boolean(snapshot.isDirectDelivery),
     items: snapshot.items.map((item) => ({
       ...item,
       priceHint: item.priceHint ? { ...item.priceHint } : item.priceHint,

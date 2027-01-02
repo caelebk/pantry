@@ -17,6 +17,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import { DeliveryProviderDTO } from '@models/delivery-provider.model';
 import {
   ChargeKind,
   DiningOrderInput,
@@ -25,6 +26,7 @@ import {
   OrderType,
 } from '@models/dining.model';
 import { RestaurantDishDTO, RestaurantDTO } from '@models/restaurant.model';
+import { DeliveryProviderService } from '@services/delivery-provider.service';
 import { RestaurantService } from '@services/restaurant.service';
 import {
   AuthImageComponent,
@@ -35,6 +37,7 @@ import {
   QuantityStepperComponent,
   SegmentedControlComponent,
   SegmentedOption,
+  TooltipComponent,
 } from '@ui';
 import {
   formatCents,
@@ -49,6 +52,8 @@ import {
   allocateDiningRowKey,
   applyDiningSuggestion,
   ApplyDiningSuggestionResult,
+  ChargeAmountMode,
+  computeChargeAmountCents,
   computeDiningFormTotals,
   createBlankChargeRow,
   createBlankDishRow,
@@ -65,15 +70,15 @@ import {
   switchFormOrderType,
   toDiningOrderInput,
 } from '@utility/dining-form-state';
-import { MenuItem } from 'primeng/api';
 import {
+  AutoComplete,
   AutoCompleteCompleteEvent,
   AutoCompleteModule,
   AutoCompleteSelectEvent,
 } from 'primeng/autocomplete';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
-import { MenuModule } from 'primeng/menu';
+import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { of } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
@@ -104,6 +109,11 @@ type TipSelectionKey =
   | 'custom';
 type CustomTipUnit = 'amount' | 'percent';
 
+export interface FeeKindOption {
+  value: ChargeKind;
+  label: string;
+}
+
 const ADDABLE_FEE_KINDS: ChargeKind[] = [
   'tax',
   'delivery_fee',
@@ -128,7 +138,7 @@ const ORDER_TYPES: OrderType[] = ['restaurant', 'takeout', 'delivery'];
     AutoCompleteModule,
     InputNumberModule,
     InputTextModule,
-    MenuModule,
+    SelectModule,
     TextareaModule,
     AuthImageComponent,
     CardComponent,
@@ -137,6 +147,7 @@ const ORDER_TYPES: OrderType[] = ['restaurant', 'takeout', 'delivery'];
     ImageLightboxComponent,
     QuantityStepperComponent,
     SegmentedControlComponent,
+    TooltipComponent,
   ],
   templateUrl: './dining-order-form.component.html',
   styleUrl: './dining-order-form.component.scss',
@@ -145,10 +156,12 @@ const ORDER_TYPES: OrderType[] = ['restaurant', 'takeout', 'delivery'];
 export class DiningOrderFormComponent implements OnInit {
   private readonly transloco = inject(TranslocoService);
   private readonly restaurantService = inject(RestaurantService, { optional: true });
+  private readonly deliveryProviderService = inject(DeliveryProviderService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private readonly addDishBtn = viewChild<ElementRef<HTMLButtonElement>>('addDishBtn');
+  private readonly restaurantAutoComplete = viewChild<AutoComplete>('restaurantAutoComplete');
 
   readonly APP_CURRENCY = APP_CURRENCY;
   readonly NEGATIVE_CHARGE_KINDS = NEGATIVE_CHARGE_KINDS;
@@ -165,6 +178,8 @@ export class DiningOrderFormComponent implements OnInit {
   readonly receiptPhotoUrl = input<string | null>(null);
   /** Triggers inline validation messages when the parent attempts to submit. */
   readonly showValidation = input<boolean>(false);
+  /** Optional step badge number shown in the card header. */
+  readonly stepNumber = input<number | null>(null);
 
   readonly valueChange = output<DiningOrderInput>();
   readonly totalCentsChange = output<number>();
@@ -174,21 +189,27 @@ export class DiningOrderFormComponent implements OnInit {
     this.transloco.langChanges$.pipe(switchMap((lang) => this.transloco.load(lang))),
   );
 
-  readonly state = signal<DiningFormState>(createEmptyDiningFormState('restaurant'));
+  readonly state = signal<DiningFormState>(
+    this.ensureAtLeastOneDish(createEmptyDiningFormState('restaurant')),
+  );
   private readonly loadedRestaurants = signal<RestaurantDTO[]>([]);
   private readonly restaurantDishes = signal<RestaurantDishDTO[]>([]);
+  private readonly loadedDeliveryProviders = signal<DeliveryProviderDTO[]>([]);
 
   readonly restaurantSuggestions = signal<RestaurantAutoCompleteOption[]>([]);
   readonly dishSuggestions = signal<DishAutoCompleteOption[]>([]);
   readonly restaurantQuery = signal<string>('');
   readonly creatingRestaurant = signal<boolean>(false);
   readonly restaurantCreateError = signal<string | null>(null);
+  readonly newlyCreatedRestaurantId = signal<string | null>(null);
   readonly newlyCreatedRestaurantName = signal<string | null>(null);
+  readonly undoingRestaurant = signal<boolean>(false);
   readonly detailsOpen = signal<boolean>(false);
   readonly lightboxVisible = signal<boolean>(false);
 
   readonly customTipOpen = signal<boolean>(false);
   readonly customTipUnit = signal<CustomTipUnit>('amount');
+  readonly editingChargeLabelKey = signal<number | null>(null);
 
   /** Debounced polite live region text for total updates (500ms). */
   readonly liveTotalAnnouncement = signal<string>('');
@@ -227,6 +248,33 @@ export class DiningOrderFormComponent implements OnInit {
   readonly totals = computed(() => computeDiningFormTotals(this.state()));
   readonly isTotalOnlyMode = computed(() => this.totals().isTotalOnlyMode);
 
+  /** Shared auto-sized width for dish & fee money inputs so they stay compact and aligned. */
+  readonly moneyColumnWidth = computed<string>(() => {
+    const s = this.state();
+    let maxChars = 6; // e.g. "$0.00" + breathing room
+    for (const item of s.items) {
+      if (item.unitPriceDollars !== null && item.unitPriceDollars > 0) {
+        const len = this.formatCurrency(toCents(item.unitPriceDollars)).length;
+        if (len > maxChars) maxChars = len;
+      }
+    }
+    for (const charge of s.charges) {
+      if (charge.amountMode === 'percent') {
+        const pct = charge.ratePercent;
+        if (pct !== null && pct > 0) {
+          const len = `${pct}%`.length + 1;
+          if (len > maxChars) maxChars = len;
+        }
+      } else if (charge.amountDollars !== null && charge.amountDollars > 0) {
+        const len = this.formatCurrency(toCents(charge.amountDollars)).length;
+        if (len > maxChars) maxChars = len;
+      }
+    }
+    // Account for "US$" prefix if browser locale differs from currency symbol
+    const rem = Math.min(11, Math.max(6.25, maxChars * 0.62 + 2.25));
+    return `${rem.toFixed(2)}rem`;
+  });
+
   readonly effectiveReceiptPhotoUrl = computed<string | null>(() => {
     const explicit = this.receiptPhotoUrl();
     if (explicit) return explicit;
@@ -234,12 +282,77 @@ export class DiningOrderFormComponent implements OnInit {
     return photoId ? `/api/v1/media/${photoId}` : null;
   });
 
+  readonly selectedRestaurant = computed<RestaurantDTO | null>(() => {
+    const id = this.state().restaurantId;
+    if (!id) return null;
+    return this.availableRestaurants().find((r) => r.id === id) ?? null;
+  });
+
+  readonly selectedDeliveryProviderKey = computed<string | null>(() => {
+    const s = this.state();
+    if (s.isDirectDelivery) return 'direct';
+    return s.deliveryProviderId ?? null;
+  });
+
+  readonly deliveryProviderSelectOptions = computed<{ value: string; label: string }[]>(() => {
+    this.translationsReady();
+    const rest = this.selectedRestaurant();
+    const options: { value: string; label: string }[] = [];
+    const seen = new Set<string>();
+
+    if (rest) {
+      for (const link of rest.deliveryProviders ?? []) {
+        seen.add(link.providerId);
+        let suffix = '';
+        if (link.waivedBySubscription && link.subscriptionActive) {
+          suffix = link.subscriptionName ? ` · $0 (${link.subscriptionName})` : ' · $0';
+        } else if (link.effectiveDeliveryFeeCents !== null) {
+          suffix = ` · ${formatCents(link.effectiveDeliveryFeeCents, APP_CURRENCY)}`;
+        }
+        options.push({
+          value: link.providerId,
+          label: `${link.providerName}${suffix}`,
+        });
+      }
+      if (rest.offersDirectDelivery) {
+        const feeSuffix =
+          rest.directDeliveryFeeCents !== null && rest.directDeliveryFeeCents !== undefined
+            ? ` · ${formatCents(rest.directDeliveryFeeCents, APP_CURRENCY)}`
+            : '';
+        options.push({
+          value: 'direct',
+          label: `${this.transloco.translate('dining.form.deliveryProviderDirectOption', {
+            name: rest.name,
+          })}${feeSuffix}`,
+        });
+      }
+    }
+
+    for (const provider of this.loadedDeliveryProviders()) {
+      if (provider.archived || seen.has(provider.id)) continue;
+      const feeSuffix =
+        provider.defaultDeliveryFeeCents !== null
+          ? ` · ${formatCents(provider.defaultDeliveryFeeCents, APP_CURRENCY)}`
+          : '';
+      options.push({
+        value: provider.id,
+        label: `${provider.name}${feeSuffix}`,
+      });
+    }
+
+    return options;
+  });
+
   readonly orderTypeOptions = computed<SegmentedOption<OrderType>[]>(() => {
     this.translationsReady();
+    const rest = this.selectedRestaurant();
+    const isNewlyCreated = Boolean(rest) && this.newlyCreatedRestaurantId() === rest!.id;
     return ORDER_TYPES.map((type) => ({
       value: type,
       label: this.transloco.translate(`dining.common.orderTypes.${type}`),
       icon: `pi ${ORDER_TYPE_ICON[type]}`,
+      disabled:
+        Boolean(rest) && !isNewlyCreated && rest?.fulfillment?.[type]?.status === 'unavailable',
     }));
   });
 
@@ -256,10 +369,16 @@ export class DiningOrderFormComponent implements OnInit {
           label: this.transloco.translate('dining.form.noTip'),
         };
       }
-      const preview = formatCents(tipFromPercent(basis, pct), APP_CURRENCY);
+      if (basis > 0) {
+        const preview = formatCents(tipFromPercent(basis, pct), APP_CURRENCY);
+        return {
+          value: `preset-${pct}` as TipSelectionKey,
+          label: `${pct}% · ${preview}`,
+        };
+      }
       return {
         value: `preset-${pct}` as TipSelectionKey,
-        label: `${pct}% · ${preview}`,
+        label: `${pct}%`,
       };
     });
 
@@ -301,12 +420,14 @@ export class DiningOrderFormComponent implements OnInit {
     ];
   });
 
-  readonly addFeeMenuItems = computed<MenuItem[]>(() => {
+  readonly feeKindOptions = computed<FeeKindOption[]>(() => {
     this.translationsReady();
     return ADDABLE_FEE_KINDS.map((kind) => ({
-      label: this.transloco.translate(`dining.common.chargeKinds.${kind}`),
-      icon: kind === 'discount' ? 'pi pi-minus' : 'pi pi-plus',
-      command: () => this.addChargeRow(kind),
+      value: kind,
+      label:
+        kind === 'other'
+          ? this.transloco.translate('dining.form.customFeeOption')
+          : this.transloco.translate(`dining.common.chargeKinds.${kind}`),
     }));
   });
 
@@ -321,17 +442,27 @@ export class DiningOrderFormComponent implements OnInit {
     return undefined;
   });
 
+  readonly showRestaurantAddedHint = computed<boolean>(() => {
+    if (this.restaurantError()) return false;
+    const createdName = this.newlyCreatedRestaurantName();
+    return Boolean(
+      createdName &&
+      createdName.toLocaleLowerCase() === this.state().restaurantName.trim().toLocaleLowerCase(),
+    );
+  });
+
+  readonly canUndoCreatedRestaurant = computed<boolean>(
+    () =>
+      !this.readonly() &&
+      !this.undoingRestaurant() &&
+      this.showRestaurantAddedHint() &&
+      Boolean(this.newlyCreatedRestaurantId()),
+  );
+
   readonly restaurantHint = computed<string | undefined>(() => {
     this.translationsReady();
     if (this.lowConfidenceSet().has('restaurant')) {
       return this.transloco.translate('dining.form.lowConfidenceHint');
-    }
-    const createdName = this.newlyCreatedRestaurantName();
-    if (
-      createdName &&
-      createdName.toLocaleLowerCase() === this.state().restaurantName.trim().toLocaleLowerCase()
-    ) {
-      return this.transloco.translate('dining.form.restaurantAddedHint');
     }
     return undefined;
   });
@@ -339,8 +470,12 @@ export class DiningOrderFormComponent implements OnInit {
   readonly isValid = computed<boolean>(() => {
     const s = this.state();
     if (s.restaurantName.trim().length === 0) return false;
+    const subtotalCents = this.totals().subtotalCents;
     const missingOtherLabel = s.charges.some(
-      (c) => c.kind === 'other' && (c.amountDollars ?? 0) > 0 && c.label.trim().length === 0,
+      (c) =>
+        c.kind === 'other' &&
+        computeChargeAmountCents(c, subtotalCents) > 0 &&
+        c.label.trim().length === 0,
     );
     return !missingOtherLabel;
   });
@@ -351,7 +486,7 @@ export class DiningOrderFormComponent implements OnInit {
       if (incoming && incoming !== this.lastHydratedRef && !this.isEmitting) {
         this.lastHydratedRef = incoming;
         untracked(() => {
-          const hydrated = fromDiningOrderInput(incoming);
+          const hydrated = this.ensureAtLeastOneDish(fromDiningOrderInput(incoming));
           this.state.set(hydrated);
           this.restaurantQuery.set(hydrated.restaurantName);
           this.customTipOpen.set(
@@ -400,6 +535,13 @@ export class DiningOrderFormComponent implements OnInit {
     if (this.restaurants() === null) {
       this.fetchRestaurants();
     }
+    this.deliveryProviderService
+      ?.list(false)
+      .pipe(
+        catchError(() => of([])),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((providers) => this.loadedDeliveryProviders.set(providers));
     const currentId = this.state().restaurantId;
     if (currentId) {
       this.loadDishesForRestaurant(currentId);
@@ -413,18 +555,19 @@ export class DiningOrderFormComponent implements OnInit {
     mode: 'fillEmpty' | 'replace',
   ): ApplyDiningSuggestionResult {
     const result = applyDiningSuggestion(this.state(), suggestion, mode);
-    this.state.set(result.next);
-    this.restaurantQuery.set(result.next.restaurantName);
+    const nextState = this.ensureAtLeastOneDish(result.next);
+    this.state.set(nextState);
+    this.restaurantQuery.set(nextState.restaurantName);
     this.customTipOpen.set(
-      result.next.tipMode === 'custom_amount' || result.next.tipMode === 'custom_percent',
+      nextState.tipMode === 'custom_amount' || nextState.tipMode === 'custom_percent',
     );
-    if (result.next.tipMode === 'custom_percent') {
+    if (nextState.tipMode === 'custom_percent') {
       this.customTipUnit.set('percent');
-    } else if (result.next.tipMode === 'custom_amount') {
+    } else if (nextState.tipMode === 'custom_amount') {
       this.customTipUnit.set('amount');
     }
-    if (result.next.restaurantId) {
-      this.loadDishesForRestaurant(result.next.restaurantId);
+    if (nextState.restaurantId) {
+      this.loadDishesForRestaurant(nextState.restaurantId);
     }
     this.emitChange();
     return result;
@@ -435,8 +578,9 @@ export class DiningOrderFormComponent implements OnInit {
   }
 
   restore(snapshot: DiningFormSnapshot): void {
-    const restored = restoreDiningForm(snapshot);
+    const restored = this.ensureAtLeastOneDish(restoreDiningForm(snapshot));
     this.state.set(restored);
+    this.editingChargeLabelKey.set(null);
     this.restaurantQuery.set(restored.restaurantName);
     this.customTipOpen.set(
       restored.tipMode === 'custom_amount' || restored.tipMode === 'custom_percent',
@@ -512,7 +656,96 @@ export class DiningOrderFormComponent implements OnInit {
     this.state.update((curr) =>
       switchFormOrderType(curr, orderType, this.restaurantDishes(), true),
     );
+    if (orderType === 'delivery' && !this.selectedDeliveryProviderKey()) {
+      this.applyDefaultDeliveryProviderForRestaurant(this.selectedRestaurant());
+    }
     this.emitChange();
+  }
+
+  onDeliveryProviderChange(key: string | null): void {
+    if (this.readonly()) return;
+    if (!key) {
+      this.state.update((curr) => ({
+        ...curr,
+        deliveryProviderId: null,
+        isDirectDelivery: false,
+        touched: true,
+      }));
+      this.emitChange();
+      return;
+    }
+
+    const isDirect = key === 'direct';
+    const rest = this.selectedRestaurant();
+    let feeCents: number | null = null;
+    let waivedLabel: string | null = null;
+
+    if (isDirect) {
+      feeCents = rest?.directDeliveryFeeCents ?? null;
+    } else {
+      const link = rest?.deliveryProviders?.find((p) => p.providerId === key);
+      if (link) {
+        feeCents = link.effectiveDeliveryFeeCents;
+        if (link.waivedBySubscription && link.subscriptionActive) {
+          waivedLabel = link.subscriptionName
+            ? this.transloco.translate('dining.form.deliveryProviderWaivedHint', {
+                name: link.subscriptionName,
+              })
+            : this.transloco.translate('dining.restaurants.detail.delivery.waived');
+        }
+      } else {
+        const provider = this.loadedDeliveryProviders().find((p) => p.id === key);
+        feeCents = provider?.defaultDeliveryFeeCents ?? null;
+      }
+    }
+
+    this.state.update((curr) => {
+      const nextCharges = [...curr.charges];
+      if (feeCents !== null) {
+        const existingIdx = nextCharges.findIndex((c) => c.kind === 'delivery_fee');
+        const nextRow: DiningFormChargeRow =
+          existingIdx >= 0
+            ? {
+                ...nextCharges[existingIdx],
+                amountDollars: fromCents(feeCents),
+                amountMode: 'amount',
+                ratePercent: null,
+                label: waivedLabel ?? nextCharges[existingIdx].label,
+                suggested: false,
+              }
+            : {
+                key: allocateDiningRowKey(),
+                kind: 'delivery_fee',
+                label: waivedLabel ?? '',
+                amountDollars: fromCents(feeCents),
+                ratePercent: null,
+                amountMode: 'amount',
+                suggested: false,
+              };
+        if (existingIdx >= 0) {
+          nextCharges[existingIdx] = nextRow;
+        } else {
+          nextCharges.push(nextRow);
+        }
+      }
+      return {
+        ...curr,
+        deliveryProviderId: isDirect ? null : key,
+        isDirectDelivery: isDirect,
+        charges: nextCharges,
+        touched: true,
+      };
+    });
+    this.emitChange();
+  }
+
+  private applyDefaultDeliveryProviderForRestaurant(rest: RestaurantDTO | null): void {
+    if (!rest) return;
+    if (rest.lastDeliveryWasDirect && rest.offersDirectDelivery) {
+      this.onDeliveryProviderChange('direct');
+    } else if (rest.lastDeliveryProviderId) {
+      this.onDeliveryProviderChange(rest.lastDeliveryProviderId);
+    }
   }
 
   // ---- Restaurant autocomplete ----
@@ -557,6 +790,7 @@ export class DiningOrderFormComponent implements OnInit {
       this.newlyCreatedRestaurantName() &&
       this.newlyCreatedRestaurantName()!.toLocaleLowerCase() !== name.trim().toLocaleLowerCase()
     ) {
+      this.newlyCreatedRestaurantId.set(null);
       this.newlyCreatedRestaurantName.set(null);
     }
     this.state.update((curr) => {
@@ -588,6 +822,79 @@ export class DiningOrderFormComponent implements OnInit {
     }
   }
 
+  onRestaurantEnter(event: Event): void {
+    if (this.readonly()) return;
+    const query = this.restaurantQuery().trim();
+    if (!query) return;
+    const lower = query.toLocaleLowerCase();
+    const hasExistingMatches = this.availableRestaurants().some((r) =>
+      r.name.toLocaleLowerCase().includes(lower),
+    );
+    const alreadySelectedExact =
+      Boolean(this.state().restaurantId) &&
+      this.state().restaurantName.trim().toLocaleLowerCase() === lower;
+    if (!hasExistingMatches && !alreadySelectedExact) {
+      event.preventDefault();
+      this.restaurantAutoComplete()?.hide();
+      this.selectRestaurant({
+        kind: 'new',
+        restaurant: null,
+        label: this.transloco.translate('dining.form.addRestaurantOption', { name: query }),
+        name: query,
+        isNew: true,
+      });
+    }
+  }
+
+  undoCreatedRestaurant(): void {
+    if (this.readonly() || this.undoingRestaurant()) return;
+    const id = this.newlyCreatedRestaurantId();
+    const clearState = () => {
+      if (id) {
+        this.loadedRestaurants.update((list) => list.filter((r) => r.id !== id));
+      }
+      this.newlyCreatedRestaurantId.set(null);
+      this.newlyCreatedRestaurantName.set(null);
+      this.restaurantQuery.set('');
+      this.restaurantCreateError.set(null);
+      this.state.update((curr) => ({
+        ...curr,
+        restaurantId: null,
+        restaurantName: '',
+        touched: true,
+      }));
+      this.restaurantDishes.set([]);
+      this.lastLoadedRestaurantId = null;
+      this.emitChange();
+      setTimeout(() => {
+        const inputEl = this.hostRef.nativeElement.querySelector<HTMLInputElement>(
+          '#dining-restaurant-input',
+        );
+        inputEl?.focus();
+      }, 0);
+    };
+
+    if (id && typeof this.restaurantService?.deleteOrArchive === 'function') {
+      this.undoingRestaurant.set(true);
+      this.restaurantService
+        .deleteOrArchive(id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: () => {
+            this.undoingRestaurant.set(false);
+            clearState();
+          },
+          error: () => {
+            this.undoingRestaurant.set(false);
+            clearState();
+          },
+        });
+      return;
+    }
+
+    clearState();
+  }
+
   selectRestaurant(option: RestaurantAutoCompleteOption): void {
     if (this.readonly()) return;
     const cleanName = option.name.trim();
@@ -596,6 +903,7 @@ export class DiningOrderFormComponent implements OnInit {
     this.restaurantSuggestions.set([]);
 
     if (option.isNew) {
+      this.newlyCreatedRestaurantId.set(null);
       this.newlyCreatedRestaurantName.set(null);
       this.state.update((curr) => ({
         ...curr,
@@ -626,6 +934,7 @@ export class DiningOrderFormComponent implements OnInit {
                 touched: true,
               }));
               this.restaurantQuery.set(created.name);
+              this.newlyCreatedRestaurantId.set(created.id);
               this.newlyCreatedRestaurantName.set(created.name);
               this.emitChange();
             },
@@ -655,15 +964,33 @@ export class DiningOrderFormComponent implements OnInit {
       return;
     }
 
+    this.newlyCreatedRestaurantId.set(null);
     this.newlyCreatedRestaurantName.set(null);
-    this.state.update((curr) => ({
-      ...curr,
-      restaurantId: option.restaurant?.id ?? null,
-      restaurantName: cleanName,
-      touched: true,
-    }));
-    if (option.restaurant?.id) {
-      this.loadDishesForRestaurant(option.restaurant.id);
+    const nextRest = option.restaurant;
+    this.state.update((curr) => {
+      let nextOrderType = curr.orderType;
+      if (nextRest?.fulfillment?.[curr.orderType]?.status === 'unavailable') {
+        const firstAvailable = ORDER_TYPES.find(
+          (t) => nextRest.fulfillment?.[t]?.status !== 'unavailable',
+        );
+        if (firstAvailable) nextOrderType = firstAvailable;
+      }
+      const nextState =
+        nextOrderType !== curr.orderType
+          ? switchFormOrderType(curr, nextOrderType, this.restaurantDishes(), false)
+          : curr;
+      return {
+        ...nextState,
+        restaurantId: nextRest?.id ?? null,
+        restaurantName: cleanName,
+        touched: true,
+      };
+    });
+    if (nextRest?.id) {
+      this.loadDishesForRestaurant(nextRest.id);
+      if (this.state().orderType === 'delivery' && !this.selectedDeliveryProviderKey()) {
+        this.applyDefaultDeliveryProviderForRestaurant(nextRest);
+      }
     } else {
       this.restaurantDishes.set([]);
       this.lastLoadedRestaurantId = null;
@@ -703,7 +1030,7 @@ export class DiningOrderFormComponent implements OnInit {
   }
 
   removeDishRow(key: number, index: number): void {
-    if (this.readonly()) return;
+    if (this.readonly() || this.state().items.length <= 1) return;
     this.state.update((curr) => ({
       ...curr,
       items: curr.items.filter((item) => item.key !== key),
@@ -738,7 +1065,9 @@ export class DiningOrderFormComponent implements OnInit {
   selectDish(key: number, option: DishAutoCompleteOption): void {
     if (this.readonly()) return;
     const orderType = this.state().orderType;
-    const hint = option.dish ? findDishPriceHint(option.dish, orderType) : null;
+    const hint = option.dish
+      ? findDishPriceHint(option.dish, orderType, this.state().deliveryProviderId)
+      : null;
     this.state.update((curr) => ({
       ...curr,
       items: curr.items.map((row) => {
@@ -822,8 +1151,12 @@ export class DiningOrderFormComponent implements OnInit {
     return formatCents(priceCents, APP_CURRENCY);
   }
 
+  unitPriceCents(row: DiningFormItemRow): number {
+    return toCents(row.unitPriceDollars);
+  }
+
   dishLineTotalCents(row: DiningFormItemRow): number {
-    return toCents(row.unitPriceDollars) * Math.max(1, row.quantity);
+    return this.unitPriceCents(row) * Math.max(1, row.quantity);
   }
 
   dishHint(row: DiningFormItemRow, index?: number): string | null {
@@ -842,24 +1175,87 @@ export class DiningOrderFormComponent implements OnInit {
 
   // ---- Fees & tax ----
 
-  addChargeRow(kind: ChargeKind): void {
+  addChargeRow(kind: ChargeKind = 'other'): void {
     if (this.readonly()) return;
+    const row = createBlankChargeRow(kind, false);
     this.state.update((curr) => ({
       ...curr,
-      charges: [...curr.charges, createBlankChargeRow(kind, false)],
+      charges: [...curr.charges, row],
       touched: true,
     }));
     this.emitChange();
+    if (kind === 'other') {
+      this.focusChargeLabel(row.key);
+    }
+  }
+
+  updateChargeKind(key: number, kind: ChargeKind | null | undefined): void {
+    if (this.readonly() || !kind) return;
+    this.state.update((curr) => ({
+      ...curr,
+      charges: curr.charges.map((c) => {
+        if (c.key !== key) return c;
+        return {
+          ...c,
+          kind,
+          label: kind === 'other' || kind === 'tax' ? c.label : '',
+          suggested: false,
+        };
+      }),
+      touched: true,
+    }));
+    this.emitChange();
+    if (kind === 'other') {
+      this.focusChargeLabel(key);
+    }
+  }
+
+  private focusChargeLabel(key: number): void {
+    setTimeout(() => {
+      const inputEl = this.hostRef.nativeElement.querySelector<HTMLInputElement>(
+        `[data-testid="dining-fee-label-input"][data-charge-key="${key}"]`,
+      );
+      inputEl?.focus();
+    }, 0);
+  }
+
+  private ensureAtLeastOneDish(state: DiningFormState): DiningFormState {
+    if (state.items.length > 0) return state;
+    return {
+      ...state,
+      items: [createBlankDishRow()],
+    };
   }
 
   removeChargeRow(key: number): void {
     if (this.readonly()) return;
+    if (this.editingChargeLabelKey() === key) {
+      this.editingChargeLabelKey.set(null);
+    }
     this.state.update((curr) => ({
       ...curr,
       charges: curr.charges.filter((c) => c.key !== key),
       touched: true,
     }));
     this.emitChange();
+  }
+
+  startEditingChargeLabel(key: number): void {
+    if (this.readonly()) return;
+    this.editingChargeLabelKey.set(key);
+    setTimeout(() => {
+      const inputEl = this.hostRef.nativeElement.querySelector<HTMLInputElement>(
+        `[data-testid="dining-fee-label-input"][data-charge-key="${key}"]`,
+      );
+      inputEl?.focus();
+      inputEl?.select();
+    }, 0);
+  }
+
+  stopEditingChargeLabel(key: number): void {
+    if (this.editingChargeLabelKey() === key) {
+      this.editingChargeLabelKey.set(null);
+    }
   }
 
   updateChargeLabel(key: number, label: string): void {
@@ -877,11 +1273,76 @@ export class DiningOrderFormComponent implements OnInit {
     this.state.update((curr) => ({
       ...curr,
       charges: curr.charges.map((c) =>
-        c.key === key ? { ...c, amountDollars, suggested: false } : c,
+        c.key === key
+          ? { ...c, amountDollars, ratePercent: null, amountMode: 'amount', suggested: false }
+          : c,
       ),
       touched: true,
     }));
     this.emitChange();
+  }
+
+  updateChargePercent(key: number, ratePercent: number | null): void {
+    if (this.readonly()) return;
+    const subtotalCents = this.totals().subtotalCents;
+    this.state.update((curr) => ({
+      ...curr,
+      charges: curr.charges.map((c) => {
+        if (c.key !== key) return c;
+        const calculatedCents =
+          ratePercent !== null && ratePercent > 0 && subtotalCents > 0
+            ? Math.round((subtotalCents * ratePercent) / 100)
+            : 0;
+        return {
+          ...c,
+          ratePercent,
+          amountDollars: calculatedCents > 0 ? fromCents(calculatedCents) : null,
+          amountMode: 'percent',
+          suggested: false,
+        };
+      }),
+      touched: true,
+    }));
+    this.emitChange();
+  }
+
+  setChargeAmountMode(key: number, mode: ChargeAmountMode): void {
+    if (this.readonly()) return;
+    const subtotalCents = this.totals().subtotalCents;
+    this.state.update((curr) => ({
+      ...curr,
+      charges: curr.charges.map((c) => {
+        if (c.key !== key || (c.amountMode ?? 'amount') === mode) return c;
+        if (mode === 'percent') {
+          const pct =
+            c.ratePercent !== null && c.ratePercent > 0
+              ? c.ratePercent
+              : c.amountDollars && c.amountDollars > 0 && subtotalCents > 0
+                ? Math.round(((c.amountDollars * 100) / subtotalCents) * 10000) / 100
+                : null;
+          return {
+            ...c,
+            amountMode: 'percent',
+            ratePercent: pct,
+            suggested: false,
+          };
+        }
+        const dollars = computeChargeAmountCents(c, subtotalCents);
+        return {
+          ...c,
+          amountMode: 'amount',
+          amountDollars: dollars > 0 ? fromCents(dollars) : null,
+          ratePercent: null,
+          suggested: false,
+        };
+      }),
+      touched: true,
+    }));
+    this.emitChange();
+  }
+
+  chargeCalculatedAmountCents(charge: DiningFormChargeRow): number {
+    return computeChargeAmountCents(charge, this.totals().subtotalCents);
   }
 
   isEditableChargeLabel(kind: ChargeKind): boolean {
@@ -899,7 +1360,7 @@ export class DiningOrderFormComponent implements OnInit {
     if (
       this.showValidation() &&
       charge.kind === 'other' &&
-      (charge.amountDollars ?? 0) > 0 &&
+      computeChargeAmountCents(charge, this.totals().subtotalCents) > 0 &&
       charge.label.trim().length === 0
     ) {
       return this.transloco.translate('dining.form.feeLabelRequired');

@@ -31,16 +31,10 @@
 
     @if (canEdit() || viewMode() === 'week') {
       <div class="page-header__actions">
-        @if (canEdit()) {
-          <a routerLink="/meal-planner/restaurants" class="btn-ghost">
-            <i class="pi pi-shop text-xs" aria-hidden="true"></i>
-            <span>{{ 'mealPlanner.restaurants' | transloco }}</span>
-          </a>
-        }
         @if (viewMode() === 'week') {
           <pantry-tooltip [text]="'MEAL_PLAN_SYNC.OPEN_TOOLTIP' | transloco" position="bottom">
             <button type="button" class="btn-ghost" (click)="openSyncDialog()">
-              <i class="pi pi-sync text-xs" aria-hidden="true"></i>
+              <i class="pi pi-shopping-cart text-xs" aria-hidden="true"></i>
               <span>{{ 'MEAL_PLAN_SYNC.OPEN_BUTTON' | transloco }}</span>
             </button>
           </pantry-tooltip>

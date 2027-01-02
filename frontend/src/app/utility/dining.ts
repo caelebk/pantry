@@ -21,8 +21,8 @@ export const TIP_PRESETS: Record<OrderType, number[]> = {
 };
 
 export const ORDER_TYPE_ICON: Record<OrderType, string> = {
-  restaurant: 'pi-building',
-  takeout: 'pi-shop',
+  restaurant: 'pantry-icon-utensils',
+  takeout: 'pi-shopping-bag',
   delivery: 'pi-truck',
 };
 

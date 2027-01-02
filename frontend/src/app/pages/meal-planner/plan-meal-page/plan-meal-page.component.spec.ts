@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { DiningOrderInput } from '@models/dining.model';
 import { PlannedMeal } from '@models/meal-planner.model';
+import { DeliveryProviderService } from '@services/delivery-provider.service';
 import { DiningReceiptService } from '@services/dining-receipt.service';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { MediaService } from '@services/media.service';
@@ -97,6 +98,10 @@ describe('PlanMealPageComponent', () => {
         {
           provide: RestaurantService,
           useValue: { list: () => of([]), listDishes: () => of([]) },
+        },
+        {
+          provide: DeliveryProviderService,
+          useValue: { list: () => of([]) },
         },
         {
           provide: DiningReceiptService,
@@ -255,6 +260,13 @@ describe('PlanMealPageComponent', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('pantry-dining-order-form')).not.toBeNull();
     expect(el.querySelector('[role="listbox"]')).toBeNull();
+    expect(el.querySelector('h2')?.textContent?.trim()).toMatch(/^1\b/);
+    expect(el.querySelector('[data-testid="dining-step-badge"]')?.textContent?.trim()).toBe('2');
+
+    // Source toggle lives in Card 2 header; Scan receipt sits on the Order type row
+    const orderCard = el.querySelector('pantry-dining-order-form')!;
+    expect(orderCard.querySelector('pantry-segmented-control[orderHeaderActions]')).not.toBeNull();
+    expect(orderCard.querySelector('pantry-dining-receipt-scan[orderTypeActions]')).not.toBeNull();
 
     const orderPayload: DiningOrderInput = {
       restaurantId: 'r1',
@@ -279,7 +291,7 @@ describe('PlanMealPageComponent', () => {
     expect(addDiningMealPlan).toHaveBeenCalledWith(
       component.selectedDateStr(),
       component.selectedMealType(),
-      orderPayload,
+      { ...orderPayload, deliveryProviderId: null, isDirectDelivery: false },
       { cooked: false },
     );
     expect(navigate).toHaveBeenCalledWith(['/meal-planner']);
@@ -363,6 +375,6 @@ describe('PlanMealPageComponent', () => {
     expect(scanEl).not.toBeNull();
     expect(alertsEl).not.toBeNull();
     expect(scanEl?.textContent).toContain('Scan receipt');
-    expect(scanEl?.textContent).toContain('Uses Ollama on this device');
+    expect(scanEl?.querySelector('#dining-scan-provider-disclosure')).toBeNull();
   });
 });

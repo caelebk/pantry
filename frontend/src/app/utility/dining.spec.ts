@@ -50,8 +50,8 @@ describe('dining utility', () => {
     });
 
     expect(ORDER_TYPE_ICON).toEqual({
-      restaurant: 'pi-building',
-      takeout: 'pi-shop',
+      restaurant: 'pantry-icon-utensils',
+      takeout: 'pi-shopping-bag',
       delivery: 'pi-truck',
     });
   });

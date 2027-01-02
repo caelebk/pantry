@@ -1,58 +1,62 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { OrderType } from '@models/dining.model';
 import { RestaurantDTO } from '@models/restaurant.model';
 import { RestaurantService } from '@services/restaurant.service';
-import { ToastService } from '@services/toast.service';
 import {
-  AlertComponent,
   BadgeComponent,
-  CardComponent,
-  CheckboxRowComponent,
-  DialogComponent,
+  DataTablePaginationComponent,
   EmptyStateComponent,
-  FormFieldComponent,
+  FilterSelectComponent,
+  FilterSelectOption,
   PageHeaderComponent,
   SearchInputComponent,
+  SegmentedControlComponent,
+  SegmentedOption,
   SkeletonComponent,
+  TooltipComponent,
 } from '@ui';
+import { ORDER_TYPE_ICON } from '@utility/dining';
 import { formatShortDate } from '@utility/meal-planner-dates';
-import { InputTextModule } from 'primeng/inputtext';
 import { AuthService } from '../../../core/services/auth.service';
+
+export type RestaurantStatusFilter = 'active' | 'all' | 'archived';
+export type RestaurantSortField = 'name' | 'dishes' | 'orders' | 'lastOrdered';
 
 @Component({
   selector: 'pantry-restaurants-page',
   standalone: true,
   imports: [
-    FormsModule,
+    NgTemplateOutlet,
     RouterLink,
-    InputTextModule,
     TranslocoPipe,
-    AlertComponent,
     BadgeComponent,
-    CardComponent,
-    CheckboxRowComponent,
-    DialogComponent,
+    DataTablePaginationComponent,
     EmptyStateComponent,
-    FormFieldComponent,
+    FilterSelectComponent,
     PageHeaderComponent,
     SearchInputComponent,
+    SegmentedControlComponent,
     SkeletonComponent,
+    TooltipComponent,
   ],
   templateUrl: './restaurants-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RestaurantsPageComponent implements OnInit {
+  private readonly router = inject(Router);
   private readonly service = inject(RestaurantService);
-  private readonly toast = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly authService = inject(AuthService, { optional: true });
 
@@ -63,20 +67,80 @@ export class RestaurantsPageComponent implements OnInit {
   readonly restaurants = signal<RestaurantDTO[]>([]);
   readonly isLoading = signal<boolean>(false);
   readonly loadFailed = signal<boolean>(false);
+  readonly orderTypes: readonly OrderType[] = ['restaurant', 'takeout', 'delivery'];
   readonly searchQuery = signal<string>('');
-  readonly showArchived = signal<boolean>(false);
+  readonly statusFilter = signal<RestaurantStatusFilter>('active');
+  readonly fulfillmentFilter = signal<'all' | OrderType>('all');
+  readonly sortBy = signal<RestaurantSortField>('lastOrdered');
+  readonly sortDirection = signal<'asc' | 'desc'>('desc');
+  readonly currentPage = signal<number>(1);
+  readonly pageSize = signal<number>(15);
 
-  readonly addDialogVisible = signal<boolean>(false);
-  readonly newRestaurantName = signal<string>('');
-  readonly isCreating = signal<boolean>(false);
-  readonly addError = signal<string>('');
+  readonly statusOptions = computed<SegmentedOption<RestaurantStatusFilter>[]>(() => [
+    { value: 'active', label: this.transloco.translate('dining.restaurants.filterActive') },
+    { value: 'all', label: this.transloco.translate('dining.restaurants.filterAll') },
+    { value: 'archived', label: this.transloco.translate('dining.restaurants.filterArchived') },
+  ]);
+
+  readonly fulfillmentFilterOptions = computed<FilterSelectOption<'all' | OrderType>[]>(() => [
+    { value: 'all', label: this.transloco.translate('common.all') },
+    { value: 'restaurant', label: this.transloco.translate('dining.common.orderTypes.restaurant') },
+    { value: 'takeout', label: this.transloco.translate('dining.common.orderTypes.takeout') },
+    { value: 'delivery', label: this.transloco.translate('dining.common.orderTypes.delivery') },
+  ]);
 
   readonly filteredRestaurants = computed<RestaurantDTO[]>(() => {
+    const status = this.statusFilter();
+    const fulfillment = this.fulfillmentFilter();
     const query = this.searchQuery().trim().toLocaleLowerCase();
-    const list = this.restaurants();
-    if (!query) return list;
-    return list.filter((r) => r.name.toLocaleLowerCase().includes(query));
+    const field = this.sortBy();
+    const dir = this.sortDirection() === 'asc' ? 1 : -1;
+
+    const filtered = this.restaurants().filter((r) => {
+      if (status === 'active' && r.archived) return false;
+      if (status === 'archived' && !r.archived) return false;
+      if (fulfillment !== 'all' && r.fulfillment?.[fulfillment]?.status !== 'available') {
+        return false;
+      }
+      if (query && !r.name.toLocaleLowerCase().includes(query)) return false;
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      switch (field) {
+        case 'name':
+          return a.name.localeCompare(b.name) * dir;
+        case 'dishes':
+          return (a.dishCount - b.dishCount) * dir || a.name.localeCompare(b.name);
+        case 'orders':
+          return (a.orderCount - b.orderCount) * dir || a.name.localeCompare(b.name);
+        case 'lastOrdered': {
+          if (a.lastOrderedOn && b.lastOrderedOn) {
+            const dateCmp = a.lastOrderedOn.localeCompare(b.lastOrderedOn) * dir;
+            if (dateCmp !== 0) return dateCmp;
+          } else if (a.lastOrderedOn && !b.lastOrderedOn) {
+            return -1;
+          } else if (!a.lastOrderedOn && b.lastOrderedOn) {
+            return 1;
+          }
+          return b.orderCount - a.orderCount || a.name.localeCompare(b.name);
+        }
+      }
+    });
   });
+
+  readonly displayedRestaurants = computed<RestaurantDTO[]>(() => {
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.filteredRestaurants().slice(start, start + this.pageSize());
+  });
+
+  constructor() {
+    effect(() => {
+      this.searchQuery();
+      this.fulfillmentFilter();
+      untracked(() => this.currentPage.set(1));
+    });
+  }
 
   ngOnInit(): void {
     this.load();
@@ -85,7 +149,7 @@ export class RestaurantsPageComponent implements OnInit {
   load(): void {
     this.isLoading.set(true);
     this.loadFailed.set(false);
-    this.service.list(this.showArchived()).subscribe({
+    this.service.list(this.statusFilter() !== 'active').subscribe({
       next: (restaurants) => {
         this.restaurants.set(restaurants);
         this.isLoading.set(false);
@@ -97,48 +161,75 @@ export class RestaurantsPageComponent implements OnInit {
     });
   }
 
-  onShowArchivedChange(checked: boolean): void {
-    this.showArchived.set(checked);
+  onStatusFilterChange(status: RestaurantStatusFilter): void {
+    this.statusFilter.set(status);
+    this.currentPage.set(1);
     this.load();
+  }
+
+  toggleSort(field: RestaurantSortField): void {
+    if (this.sortBy() === field) {
+      this.sortDirection.update((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      this.sortBy.set(field);
+      this.sortDirection.set(field === 'name' ? 'asc' : 'desc');
+    }
+    this.currentPage.set(1);
+  }
+
+  ariaSort(field: RestaurantSortField): 'ascending' | 'descending' | 'none' {
+    if (this.sortBy() !== field) return 'none';
+    return this.sortDirection() === 'asc' ? 'ascending' : 'descending';
+  }
+
+  openRestaurant(event: MouseEvent, restaurant: RestaurantDTO): void {
+    if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
+    if ((event.target as HTMLElement | null)?.closest('a, button, input, select')) return;
+    this.router.navigate(['/dining', restaurant.id]);
   }
 
   clearSearch(): void {
     this.searchQuery.set('');
   }
 
-  openAddDialog(): void {
-    this.newRestaurantName.set('');
-    this.addError.set('');
-    this.addDialogVisible.set(true);
+  resetFilters(): void {
+    this.searchQuery.set('');
+    this.fulfillmentFilter.set('all');
+    if (this.statusFilter() !== 'active') {
+      this.onStatusFilterChange('active');
+    } else {
+      this.currentPage.set(1);
+    }
   }
 
-  closeAddDialog(): void {
-    if (this.isCreating()) return;
-    this.addDialogVisible.set(false);
-    this.addError.set('');
+  orderTypeIcon(type: OrderType): string {
+    return ORDER_TYPE_ICON[type];
   }
 
-  createRestaurant(): void {
-    const name = this.newRestaurantName().trim();
-    if (!name || this.isCreating()) return;
+  fulfillmentTooltip(restaurant: RestaurantDTO, type: OrderType): string {
+    const opt = restaurant.fulfillment?.[type];
+    const typeLabel = this.transloco.translate(`dining.common.orderTypes.${type}`);
+    return this.transloco.translate(
+      opt?.inferred
+        ? 'dining.restaurants.fulfillment.inferredTooltip'
+        : 'dining.restaurants.fulfillment.availableTooltip',
+      { type: typeLabel },
+    );
+  }
 
-    this.isCreating.set(true);
-    this.addError.set('');
-    this.service.create({ name }).subscribe({
-      next: (created) => {
-        this.newRestaurantName.set('');
-        this.isCreating.set(false);
-        this.addDialogVisible.set(false);
-        this.toast.showSuccess(
-          this.transloco.translate('dining.restaurants.toasts.created', { name: created.name }),
-        );
-        this.load();
-      },
-      error: () => {
-        this.isCreating.set(false);
-        this.addError.set(this.transloco.translate('dining.restaurants.errors.create'));
-      },
-    });
+  formatLastOrdered(date: string | null): string {
+    return date
+      ? formatShortDate(date)
+      : this.transloco.translate('dining.restaurants.neverOrdered');
+  }
+
+  dishMeta(restaurant: RestaurantDTO): string {
+    return this.transloco.translate(
+      restaurant.dishCount === 1
+        ? 'dining.restaurants.dishCountOne'
+        : 'dining.restaurants.dishCountOther',
+      { count: restaurant.dishCount },
+    );
   }
 
   orderMeta(restaurant: RestaurantDTO): string {

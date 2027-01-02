@@ -29,13 +29,14 @@
       <!-- STEP 1: Select Schedule Slot (Date & Meal Type) -->
       <pantry-card class="w-full min-w-0">
         <div class="space-y-4">
-          <h3 class="type-label text-surface-900 dark:text-white flex items-center gap-2">
+          <h2
+            class="type-section-title text-surface-900 dark:text-white flex items-center gap-2.5 pb-3 border-b border-surface-200/70 dark:border-white/[0.08]">
             <span
-              class="w-6 h-6 rounded-full bg-surface-100 dark:bg-surface-700/70 border border-surface-200 dark:border-white/[0.12] text-surface-600 dark:text-surface-200 text-xs flex items-center justify-center font-semibold"
+              class="w-6 h-6 rounded-full bg-surface-100 dark:bg-surface-700/70 border border-surface-200 dark:border-white/[0.12] text-surface-600 dark:text-surface-200 text-xs flex items-center justify-center font-semibold shrink-0"
               >1</span
             >
             {{ 'mealPlanner.plan.selectSlot' | transloco }}
-          </h3>
+          </h2>
 
           <div class="w-full md:w-4/5 mx-auto space-y-4">
             <!-- Date Picker -->
@@ -104,18 +105,9 @@
         </div>
       </pantry-card>
 
-      <!-- Source selector -->
-      <div class="flex justify-center">
-        <pantry-segmented-control
-          [ariaLabel]="'mealPlanner.plan.sourceAria' | transloco"
-          [options]="sourceModeOptions()"
-          [value]="sourceMode()"
-          [disabled]="!canEdit()"
-          (valueChange)="selectSourceMode($event)" />
-      </div>
-
       @if (sourceMode() === 'dining') {
         <pantry-dining-order-form
+          [stepNumber]="2"
           [value]="diningOrderInitial()"
           [readonly]="!canEdit()"
           [lowConfidenceFields]="diningLowConfidenceFields()"
@@ -124,9 +116,16 @@
           (valueChange)="onDiningOrderChange($event)"
           (totalCentsChange)="onDiningTotalCentsChange($event)"
           (validityChange)="onDiningValidityChange($event)">
+          <pantry-segmented-control
+            orderHeaderActions
+            [ariaLabel]="'mealPlanner.plan.sourceAria' | transloco"
+            [options]="sourceModeOptions()"
+            [value]="sourceMode()"
+            [disabled]="!canEdit()"
+            (valueChange)="selectSourceMode($event)" />
           <pantry-dining-receipt-scan
             #receiptScan
-            orderHeaderActions
+            orderTypeActions
             [form]="diningOrderForm() ?? null"
             [readonly]="!canEdit()"
             [showAlerts]="false"
@@ -138,13 +137,22 @@
         <!-- STEP 2: Choose Recipe -->
         <pantry-card class="w-full min-w-0">
           <div class="space-y-4">
-            <h3 class="type-label text-surface-900 dark:text-white flex items-center gap-2">
-              <span
-                class="w-6 h-6 rounded-full bg-surface-100 dark:bg-surface-700/70 border border-surface-200 dark:border-white/[0.12] text-surface-600 dark:text-surface-200 text-xs flex items-center justify-center font-semibold"
-                >2</span
-              >
-              {{ 'mealPlanner.plan.selectRecipe' | transloco }}
-            </h3>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2
+                class="type-section-title text-surface-900 dark:text-white flex items-center gap-2.5 min-h-[42px]">
+                <span
+                  class="w-6 h-6 rounded-full bg-surface-100 dark:bg-surface-700/70 border border-surface-200 dark:border-white/[0.12] text-surface-600 dark:text-surface-200 text-xs flex items-center justify-center font-semibold shrink-0"
+                  >2</span
+                >
+                {{ 'mealPlanner.plan.selectRecipe' | transloco }}
+              </h2>
+              <pantry-segmented-control
+                [ariaLabel]="'mealPlanner.plan.sourceAria' | transloco"
+                [options]="sourceModeOptions()"
+                [value]="sourceMode()"
+                [disabled]="!canEdit()"
+                (valueChange)="selectSourceMode($event)" />
+            </div>
 
             <!-- Recipe Search -->
             <div class="w-full md:w-4/5 mx-auto">
@@ -257,13 +265,14 @@
         @if (selectedRecipe()) {
           <pantry-card class="w-full min-w-0">
             <div class="space-y-4">
-              <h3 class="type-label text-surface-900 dark:text-white flex items-center gap-2">
+              <h2
+                class="type-section-title text-surface-900 dark:text-white flex items-center gap-2.5 pb-3 border-b border-surface-200/70 dark:border-white/[0.08]">
                 <span
-                  class="w-6 h-6 rounded-full bg-surface-100 dark:bg-surface-700/70 border border-surface-200 dark:border-white/[0.12] text-surface-600 dark:text-surface-200 text-xs flex items-center justify-center font-semibold"
+                  class="w-6 h-6 rounded-full bg-surface-100 dark:bg-surface-700/70 border border-surface-200 dark:border-white/[0.12] text-surface-600 dark:text-surface-200 text-xs flex items-center justify-center font-semibold shrink-0"
                   >3</span
                 >
                 {{ 'mealPlanner.plan.customServings' | transloco }}
-              </h3>
+              </h2>
 
               <div class="w-full md:w-4/5 mx-auto">
                 <div class="w-44">

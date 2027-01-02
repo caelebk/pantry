@@ -26,7 +26,6 @@ import { StoreService } from '@services/store.service';
 import { ToastService } from '@services/toast.service';
 import {
   AlertComponent,
-  BadgeComponent,
   CheckboxRowComponent,
   EmptyStateComponent,
   FormFieldComponent,
@@ -65,7 +64,6 @@ export interface EditableSyncItemRow extends MealPlanShoppingDiffItem {
     InputNumberModule,
     SelectModule,
     AlertComponent,
-    BadgeComponent,
     CheckboxRowComponent,
     EmptyStateComponent,
     FormFieldComponent,

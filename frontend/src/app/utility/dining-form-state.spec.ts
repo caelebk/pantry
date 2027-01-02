@@ -5,6 +5,7 @@ import {
   applyDiningSuggestion,
   computeDiningFormTotals,
   createEmptyDiningFormState,
+  findDishPriceHint,
   fromDiningOrder,
   hasDiningUserEntries,
   restoreDiningForm,
@@ -170,6 +171,8 @@ describe('dining-form-state', () => {
       restaurantId: 'r1',
       restaurantName: 'Pai Northern Thai',
       orderType: 'delivery',
+      deliveryProviderId: null,
+      isDirectDelivery: false,
       items: [
         { dishId: 'd1', name: 'Khao soi', unitPriceCents: 1800, quantity: 2 },
         { name: 'Spring rolls', unitPriceCents: 900, quantity: 1 },
@@ -346,5 +349,31 @@ describe('dining-form-state', () => {
     expect(replaceResult.next.items).toHaveLength(2);
     expect(replaceResult.next.tipMode).toBe('preset');
     expect(replaceResult.next.tipPercent).toBe(15);
+  });
+
+  it('round-trips deliveryProviderId and isDirectDelivery and prefers providerPrices in price hints', () => {
+    const state = {
+      ...createEmptyDiningFormState('delivery'),
+      restaurantName: 'Pizza Place',
+      deliveryProviderId: 'prov-1',
+      isDirectDelivery: false,
+    };
+    const payload = toDiningOrderInput(state);
+    expect(payload.deliveryProviderId).toBe('prov-1');
+    expect(payload.isDirectDelivery).toBe(false);
+
+    const hint = findDishPriceHint(
+      { prices: { restaurant: 1400, delivery: 1600 }, providerPrices: { 'prov-1': 1750 } },
+      'delivery',
+      'prov-1',
+    );
+    expect(hint).toEqual({ priceCents: 1750, orderType: 'delivery', sameType: true });
+
+    const directPayload = toDiningOrderInput({
+      ...state,
+      isDirectDelivery: true,
+    });
+    expect(directPayload.isDirectDelivery).toBe(true);
+    expect(directPayload.deliveryProviderId).toBeNull();
   });
 });

@@ -14,18 +14,24 @@ import type { DiningReceiptScanComponent } from './dining-receipt-scan.component
       <div class="space-y-3" *transloco="let t">
         @if (scanner().state() === 'uploading') {
           <pantry-alert variant="info">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span>{{ t('dining.scan.uploadingAlert') }}</span>
-              <button type="button" class="btn-ghost" (click)="scanner().cancel()">
+            <div class="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
+              <span class="leading-5">{{ t('dining.scan.uploadingAlert') }}</span>
+              <button
+                type="button"
+                class="btn-ghost -my-1.5 -me-1 shrink-0"
+                (click)="scanner().cancel()">
                 {{ t('dining.scan.cancel') }}
               </button>
             </div>
           </pantry-alert>
         } @else if (scanner().state() === 'reading') {
           <pantry-alert variant="info">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span>{{ t('dining.scan.readingAlert') }}</span>
-              <button type="button" class="btn-ghost" (click)="scanner().cancel()">
+            <div class="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
+              <span class="leading-5">{{ t('dining.scan.readingAlert') }}</span>
+              <button
+                type="button"
+                class="btn-ghost -my-1.5 -me-1 shrink-0"
+                (click)="scanner().cancel()">
                 {{ t('dining.scan.cancel') }}
               </button>
             </div>
@@ -36,8 +42,8 @@ import type { DiningReceiptScanComponent } from './dining-receipt-scan.component
             [dismissible]="true"
             [dismissLabel]="t('dining.scan.dismiss')"
             (dismissed)="scanner().dismiss()">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span>
+            <div class="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
+              <span class="leading-5">
                 @if (scanner().filledCount() === 0) {
                   {{ t('dining.scan.filledAlertNone') }}
                 } @else if (scanner().filledCount() === 1) {
@@ -46,14 +52,14 @@ import type { DiningReceiptScanComponent } from './dining-receipt-scan.component
                   {{ t('dining.scan.filledAlert', { count: scanner().filledCount() }) }}
                 }
               </span>
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-1 -my-1.5 shrink-0">
                 @if (scanner().canReplaceEntries()) {
                   <button type="button" class="btn-ghost" (click)="scanner().replaceEntries()">
                     {{ t('dining.scan.replaceEntries') }}
                   </button>
                 }
                 <button type="button" class="btn-ghost" (click)="scanner().undo()">
-                  <i class="pi pi-undo" aria-hidden="true"></i>
+                  <i class="pi pi-undo text-xs" aria-hidden="true"></i>
                   <span>{{ t('dining.scan.undo') }}</span>
                 </button>
               </div>
@@ -107,10 +113,15 @@ import type { DiningReceiptScanComponent } from './dining-receipt-scan.component
             [dismissible]="true"
             [dismissLabel]="t('dining.scan.dismiss')"
             (dismissed)="scanner().dismiss()">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span>{{ scanner().errorMessage() || t('dining.scan.failedAlert') }}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2 min-h-[28px]">
+              <span class="leading-5">{{
+                scanner().errorMessage() || t('dining.scan.failedAlert')
+              }}</span>
               @if (scanner().canRetry()) {
-                <button type="button" class="btn-ghost" (click)="scanner().retry()">
+                <button
+                  type="button"
+                  class="btn-ghost -my-1.5 -me-1 shrink-0"
+                  (click)="scanner().retry()">
                   {{ t('dining.scan.retry') }}
                 </button>
               }

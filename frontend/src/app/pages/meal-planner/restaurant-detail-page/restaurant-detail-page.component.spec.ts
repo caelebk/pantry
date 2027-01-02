@@ -7,6 +7,7 @@ import {
   RestaurantDTO,
   RestaurantOrderSummaryDTO,
 } from '@models/restaurant.model';
+import { DeliveryProviderService } from '@services/delivery-provider.service';
 import { RestaurantService } from '@services/restaurant.service';
 import { ToastService } from '@services/toast.service';
 import { ConfirmDialogService } from '@ui';
@@ -15,100 +16,6 @@ import { vi } from 'vitest';
 import translations from '../../../../../public/i18n/en.json';
 import { AuthService } from '../../../core/services/auth.service';
 import { RestaurantDetailPageComponent } from './restaurant-detail-page.component';
-
-const mergedTranslations = {
-  ...translations,
-  dining: {
-    ...translations.dining,
-    restaurants: {
-      archived: 'Archived',
-      orderCountOne: '1 order',
-      orderCountOther: '{{count}} orders',
-      metaOrdersWithDate: '{{orders}} · last on {{date}}',
-      metaOrdersNoDate: '{{orders}}',
-      detail: {
-        back: 'Restaurants',
-        rename: 'Rename',
-        moreActions: 'Restaurant actions',
-        archive: 'Archive',
-        restore: 'Restore',
-        notFoundTitle: 'Restaurant not found',
-        notFoundDescription: 'This restaurant may have been deleted or belongs to another kitchen.',
-        renameDialog: {
-          title: 'Rename restaurant',
-          nameLabel: 'Restaurant name',
-          cancel: 'Cancel',
-          submit: 'Save',
-        },
-        archiveConfirm: {
-          title: 'Archive "{{name}}"?',
-          message:
-            'Archived restaurants are hidden from suggestions. Past meals keep their name and totals.',
-          accept: 'Archive',
-          cancel: 'Cancel',
-        },
-        dishes: {
-          title: 'Dishes',
-          addDish: 'Add dish',
-          emptyTitle: 'No saved dishes yet',
-          emptyDescription:
-            'Dishes and their last-paid prices are saved automatically when you log an order, or you can add one now.',
-          colDish: 'Dish',
-          colActions: 'Actions',
-          unknownPrice: '—',
-          priceAria: '{{type}} price for {{dish}}',
-          dishActions: 'Actions for {{dish}}',
-          rename: 'Rename',
-          archive: 'Archive',
-          addDialog: {
-            title: 'Add dish',
-            nameLabel: 'Dish name',
-            namePlaceholder: 'e.g. Khao soi',
-            cancel: 'Cancel',
-            submit: 'Add dish',
-          },
-          renameDialog: {
-            title: 'Rename dish',
-            nameLabel: 'Dish name',
-            cancel: 'Cancel',
-            submit: 'Save',
-          },
-          archiveConfirm: {
-            title: 'Archive "{{name}}"?',
-            message: 'Past meals keep this dish name and price. You can add it again anytime.',
-            accept: 'Archive',
-            cancel: 'Cancel',
-          },
-        },
-        orders: {
-          title: 'Recent orders',
-          emptyTitle: 'No orders yet',
-          emptyDescription: 'Orders planned or logged for this restaurant will appear here.',
-          openOrder: 'Edit order from {{date}}',
-        },
-      },
-      toasts: {
-        renamed: 'Renamed to {{name}}.',
-        archived: 'Archived {{name}}.',
-        deleted: 'Deleted {{name}}.',
-        restored: 'Restored {{name}}.',
-        dishAdded: 'Added {{name}}.',
-        dishUpdated: 'Updated {{name}}.',
-        dishArchived: 'Archived {{name}}.',
-        dishDeleted: 'Deleted {{name}}.',
-      },
-      errors: {
-        rename: 'Could not rename restaurant.',
-        archive: 'Could not archive restaurant.',
-        restore: 'Could not restore restaurant.',
-        dishCreate: 'Could not add dish.',
-        dishUpdate: 'Could not update dish.',
-        dishArchive: 'Could not archive dish.',
-        loadDetail: 'Could not load restaurant details.',
-      },
-    },
-  },
-};
 
 describe('RestaurantDetailPageComponent', () => {
   let fixture: ComponentFixture<RestaurantDetailPageComponent>;
@@ -205,7 +112,7 @@ describe('RestaurantDetailPageComponent', () => {
       imports: [
         RestaurantDetailPageComponent,
         TranslocoTestingModule.forRoot({
-          langs: { en: mergedTranslations },
+          langs: { en: translations },
           preloadLangs: true,
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
         }),
@@ -219,6 +126,14 @@ describe('RestaurantDetailPageComponent', () => {
         },
         { provide: AuthService, useValue: { isEditorOrOwner: () => true } },
         { provide: RestaurantService, useValue: mockService },
+        {
+          provide: DeliveryProviderService,
+          useValue: {
+            list: vi.fn().mockReturnValue(of([])),
+            upsertForRestaurant: vi.fn(),
+            removeFromRestaurant: vi.fn(),
+          },
+        },
         { provide: ConfirmDialogService, useValue: mockConfirm },
         { provide: ToastService, useValue: mockToast },
       ],
@@ -253,12 +168,12 @@ describe('RestaurantDetailPageComponent', () => {
     });
   });
 
-  it('renames the restaurant via dialog and update()', () => {
-    component.openRenameDialog();
-    component.renameValue.set('Pai Downtown');
-    component.saveRename();
-    expect(mockService.update).toHaveBeenCalledWith('r1', { name: 'Pai Downtown' });
-    expect(component.restaurant()?.name).toBe('Pai Downtown');
+  it('links Edit restaurant icon button to /dining/:id/edit', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const editLink = el.querySelector('a[href="/dining/r1/edit"]') as HTMLAnchorElement | null;
+    expect(editLink).not.toBeNull();
+    expect(editLink?.classList.contains('btn-icon')).toBe(true);
+    expect(editLink?.getAttribute('aria-label')).toBe('Edit restaurant');
   });
 
   it('archives after confirmation explaining past meals keep their name', async () => {
@@ -276,7 +191,7 @@ describe('RestaurantDetailPageComponent', () => {
   it('navigates back to list when deleteOrArchive returns deleted: true', async () => {
     mockService.deleteOrArchive.mockReturnValue(of({ deleted: true }));
     await component.confirmArchive();
-    expect(router.navigate).toHaveBeenCalledWith(['/meal-planner/restaurants']);
+    expect(router.navigate).toHaveBeenCalledWith(['/dining']);
   });
 
   it('restores an archived restaurant', () => {
@@ -286,18 +201,309 @@ describe('RestaurantDetailPageComponent', () => {
     expect(component.restaurant()?.archived).toBe(false);
   });
 
-  it('adds a new dish via dialog', () => {
-    component.openAddDishDialog();
-    component.newDishName.set('Pad thai');
-    component.createDish();
-    expect(mockService.createDish).toHaveBeenCalledWith('r1', { name: 'Pad thai' });
-    expect(component.dishes().some((d) => d.name === 'Pad thai')).toBe(true);
+  it('links Add dish and Edit dish to the dedicated dish form routes, makes rows clickable, and removes the row menu button', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('a[href="/dining/r1/dishes/new"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/dining/r1/dishes/d1/edit"]')?.textContent).toContain(
+      'Khao soi',
+    );
+
+    const dishesSection = el.querySelector('section[aria-labelledby="restaurant-dishes-heading"]');
+    expect(dishesSection?.querySelector('pantry-menu-button')).toBeNull();
+
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    // Clicking a price button edits inline without navigating
+    const priceBtn = dishesSection?.querySelector(
+      'button[aria-label="Dine-in price for Khao soi"]',
+    ) as HTMLButtonElement | null;
+    expect(priceBtn).not.toBeNull();
+    priceBtn!.click();
+    fixture.detectChanges();
+    expect(component.isEditingCell('d1', 'restaurant')).toBe(true);
+    expect(navSpy).not.toHaveBeenCalled();
+
+    // Clicking the dish row outside interactive elements navigates to Edit dish
+    const row = dishesSection?.querySelector('tbody tr') as HTMLTableRowElement | null;
+    expect(row).not.toBeNull();
+    row!.click();
+    expect(navSpy).toHaveBeenCalledWith(['/dining', 'r1', 'dishes', 'd1', 'edit']);
   });
 
-  it('archives a dish after confirmation', async () => {
-    await component.confirmArchiveDish(baseDishes[0]);
-    expect(mockConfirm.confirm).toHaveBeenCalled();
-    expect(mockService.deleteOrArchiveDish).toHaveBeenCalledWith('r1', 'd1');
-    expect(component.dishes().length).toBe(0);
+  it('displays summary metrics for Dishes, Orders, and Last ordered', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const dl = el.querySelector('dl');
+    expect(dl).not.toBeNull();
+    const terms = Array.from(dl!.querySelectorAll('dt')).map((dt) => dt.textContent?.trim());
+    const values = Array.from(dl!.querySelectorAll('dd')).map((dd) => dd.textContent?.trim());
+    expect(terms).toEqual(['Dishes', 'Orders', 'Last ordered']);
+    expect(values).toEqual(['1', '2', 'Dec 12']);
+
+    mockService.getById.mockReturnValue(of({ ...baseRestaurant, lastOrderedOn: null }));
+    component.loadAll('r1');
+    fixture.detectChanges();
+    const updatedValues = Array.from(el.querySelectorAll('dl dd')).map((dd) =>
+      dd.textContent?.trim(),
+    );
+    expect(updatedValues).toEqual(['1', '2', 'Never']);
+  });
+
+  it('renders icon-only Edit and Archive/Restore buttons in the header', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const editLink = el.querySelector(
+      'a[aria-label="Edit restaurant"]',
+    ) as HTMLAnchorElement | null;
+    const archiveBtn = el.querySelector('button[aria-label="Archive"]') as HTMLButtonElement | null;
+    expect(editLink).not.toBeNull();
+    expect(editLink?.classList.contains('btn-icon')).toBe(true);
+    expect(editLink?.textContent?.trim()).toBe('');
+    expect(archiveBtn).not.toBeNull();
+    expect(archiveBtn?.classList.contains('btn-icon')).toBe(true);
+    expect(el.querySelector('button[aria-label="Restaurant actions"]')).toBeNull();
+
+    component.restaurant.set({ ...baseRestaurant, archived: true });
+    fixture.detectChanges();
+    const restoreBtn = el.querySelector('button[aria-label="Restore"]') as HTMLButtonElement | null;
+    expect(restoreBtn).not.toBeNull();
+    expect(restoreBtn?.classList.contains('btn-icon')).toBe(true);
+    expect(el.querySelector('button[aria-label="Archive"]')).toBeNull();
+  });
+
+  it('renders price cells as text buttons at rest and edits only the clicked cell', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('p-inputNumber, p-inputnumber').length).toBe(0);
+    expect(el.textContent).toContain('$17.00');
+    expect(el.textContent).toContain('—');
+    expect(el.textContent).toContain('$19.50');
+
+    component.startPriceEdit('d1', 'takeout');
+    fixture.detectChanges();
+    expect(component.isEditingCell('d1', 'takeout')).toBe(true);
+    expect(component.isEditingCell('d1', 'restaurant')).toBe(false);
+    expect(el.querySelector('#dish-d1-takeout')).not.toBeNull();
+
+    component.setDraftPrice('d1', 'takeout', 16.25);
+    component.commitDishPrice(baseDishes[0], 'takeout');
+    fixture.detectChanges();
+    expect(mockService.updateDish).toHaveBeenCalledWith('r1', 'd1', {
+      prices: { takeout: 1625 },
+    });
+    expect(component.isEditingCell('d1', 'takeout')).toBe(false);
+  });
+
+  it('cancels inline price editing and restores the saved price', () => {
+    component.startPriceEdit('d1', 'restaurant');
+    component.setDraftPrice('d1', 'restaurant', 99.99);
+    component.cancelPriceEdit(baseDishes[0], 'restaurant');
+    fixture.detectChanges();
+    expect(component.isEditingCell('d1', 'restaurant')).toBe(false);
+    expect(component.draftPrice('d1', 'restaurant')).toBe(17);
+    expect(mockService.updateDish).not.toHaveBeenCalled();
+  });
+
+  it('toggles fulfillment options and shows N/A for unavailable price columns', () => {
+    const withUnavailable: RestaurantDTO = {
+      ...baseRestaurant,
+      fulfillment: {
+        restaurant: { status: 'unavailable', inferred: false },
+        takeout: { status: 'available', inferred: false },
+        delivery: { status: 'available', inferred: true },
+      },
+    };
+    mockService.getById.mockReturnValue(of(withUnavailable));
+    mockService.update.mockReturnValue(
+      of({
+        ...withUnavailable,
+        fulfillment: {
+          ...withUnavailable.fulfillment!,
+          restaurant: { status: 'available', inferred: false },
+        },
+      }),
+    );
+    component.loadAll('r1');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('N/A');
+    expect(el.textContent).toContain('Inferred');
+
+    component.toggleFulfillment('restaurant');
+    expect(mockService.update).toHaveBeenCalledWith('r1', { offersDineIn: true });
+  });
+
+  it('renders Delivery card sorted by effective fee, highlights lowest, and switches provider dish prices', () => {
+    const restWithDelivery: RestaurantDTO = {
+      ...baseRestaurant,
+      offersDirectDelivery: true,
+      directDeliveryFeeCents: 299,
+      deliveryProviders: [
+        {
+          id: 'link-1',
+          restaurantId: 'r1',
+          providerId: 'p1',
+          providerName: 'Uber Eats',
+          subscriptionName: 'Uber One',
+          subscriptionActive: true,
+          subscriptionStatus: 'active',
+          deliveryFeeCents: 499,
+          effectiveDeliveryFeeCents: 0,
+          waivedBySubscription: true,
+          waiverMinSubtotalCents: 1500,
+          menuUrl: 'https://www.ubereats.com/store/pai',
+        },
+      ],
+    };
+    const dishWithProviderPrices: RestaurantDishDTO[] = [
+      {
+        ...baseDishes[0],
+        providerPrices: { p1: 2100 },
+      },
+    ];
+    mockService.getById.mockReturnValue(of(restWithDelivery));
+    mockService.listDishes.mockReturnValue(of(dishWithProviderPrices));
+    mockService.updateDish.mockReturnValue(
+      of({ ...dishWithProviderPrices[0], providerPrices: { p1: 2250 } }),
+    );
+    component.loadAll('r1');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Uber Eats');
+    expect(el.textContent).toContain('Waived · Uber One');
+    expect(el.textContent).toContain('Lowest');
+    expect(el.textContent).toContain('Pai Northern Thai Delivery');
+    expect(el.textContent).toContain('$21.00');
+
+    // Lowest fee provider (Uber Eats, p1) is auto-selected in Option A switcher
+    component.startPriceEdit('d1', 'delivery');
+    component.setDraftPrice('d1', 'delivery', 22.5);
+    component.commitDishPrice(dishWithProviderPrices[0], 'delivery');
+    expect(mockService.updateDish).toHaveBeenCalledWith('r1', 'd1', {
+      providerPrices: { p1: 2250 },
+    });
+  });
+
+  it('does not clip delivery menu-link tooltips inside the delivery card', () => {
+    const mockRestaurantWithMenuUrl: RestaurantDTO = {
+      ...baseRestaurant,
+      fulfillment: {
+        restaurant: { status: 'available' as const, inferred: false },
+        takeout: { status: 'available' as const, inferred: false },
+        delivery: { status: 'available' as const, inferred: false },
+      },
+      offersDirectDelivery: true,
+      directDeliveryFeeCents: 200,
+      directDeliveryUrl: 'https://example.com/menu',
+      deliveryProviders: [],
+    };
+    mockService.getById.mockReturnValue(of(mockRestaurantWithMenuUrl));
+    component.loadAll('r1');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const deliverySection = el.querySelector(
+      'section[aria-labelledby="restaurant-delivery-heading"]',
+    );
+    const deliveryCard = deliverySection?.querySelector('.glass-card');
+    expect(deliveryCard).not.toBeNull();
+    expect(deliveryCard?.classList.contains('overflow-hidden')).toBe(false);
+
+    const tooltip = deliveryCard?.querySelector('pantry-tooltip');
+    expect(tooltip).not.toBeNull();
+    const tooltipHost = tooltip as HTMLElement;
+    tooltipHost.dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+    const panel = tooltipHost.querySelector('[role="tooltip"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.className).toContain('right-full');
+  });
+
+  it('memoizes delivery menu item arrays so p-menu does not reset on change detection', () => {
+    const mockRestaurantWithDelivery: RestaurantDTO = {
+      ...baseRestaurant,
+      offersDirectDelivery: true,
+      directDeliveryFeeCents: 200,
+      deliveryProviders: [],
+    };
+    mockService.getById.mockReturnValue(of(mockRestaurantWithDelivery));
+    component.loadAll('r1');
+    fixture.detectChanges();
+
+    const deliveryOpt = component.deliveryOptions()[0];
+    expect(component.deliveryOptionMenuItems(deliveryOpt)).toBe(
+      component.deliveryOptionMenuItems(deliveryOpt),
+    );
+  });
+
+  it('hides the delivery price switcher when there is only one delivery option', () => {
+    const singleOptionRestaurant: RestaurantDTO = {
+      ...baseRestaurant,
+      offersDirectDelivery: true,
+      directDeliveryFeeCents: 200,
+      deliveryProviders: [],
+    };
+    mockService.getById.mockReturnValue(of(singleOptionRestaurant));
+    component.loadAll('r1');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).not.toContain('Delivery prices for');
+    expect(el.querySelector('pantry-segmented-control')).toBeNull();
+  });
+
+  it('shows the Delivery section only when Delivery is enabled or already has configured options', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const deliveryHeading = () =>
+      el.querySelector('section[aria-labelledby="restaurant-delivery-heading"]');
+
+    // Unspecified with no delivery options -> hidden
+    mockService.getById.mockReturnValue(
+      of({
+        ...baseRestaurant,
+        offersDirectDelivery: false,
+        deliveryProviders: [],
+        fulfillment: {
+          restaurant: { status: 'unspecified', inferred: false },
+          takeout: { status: 'unspecified', inferred: false },
+          delivery: { status: 'unspecified', inferred: false },
+        },
+      }),
+    );
+    component.loadAll('r1');
+    fixture.detectChanges();
+    expect(deliveryHeading()).toBeNull();
+
+    // Unavailable -> hidden
+    mockService.getById.mockReturnValue(
+      of({
+        ...baseRestaurant,
+        offersDirectDelivery: true,
+        fulfillment: {
+          restaurant: { status: 'available', inferred: false },
+          takeout: { status: 'available', inferred: false },
+          delivery: { status: 'unavailable', inferred: false },
+        },
+      }),
+    );
+    component.loadAll('r1');
+    fixture.detectChanges();
+    expect(deliveryHeading()).toBeNull();
+
+    // Available -> shown
+    mockService.getById.mockReturnValue(
+      of({
+        ...baseRestaurant,
+        offersDirectDelivery: false,
+        deliveryProviders: [],
+        fulfillment: {
+          restaurant: { status: 'available', inferred: false },
+          takeout: { status: 'available', inferred: false },
+          delivery: { status: 'available', inferred: false },
+        },
+      }),
+    );
+    component.loadAll('r1');
+    fixture.detectChanges();
+    expect(deliveryHeading()).not.toBeNull();
   });
 });

@@ -136,7 +136,7 @@ describe('MealPlanSyncDialogComponent', () => {
     expect(document.body.textContent).toContain('Sync meal plan to shopping list');
     expect(document.body.textContent).toContain('Flour');
     expect(document.body.textContent).toContain('Eggs');
-    expect(document.body.textContent).toContain('Need 1,000 g · On hand 200 · On list 300');
+    expect(document.body.textContent).toContain('200 on hand · 300 on list');
   });
 
   it('renders empty state when everything is already covered', () => {

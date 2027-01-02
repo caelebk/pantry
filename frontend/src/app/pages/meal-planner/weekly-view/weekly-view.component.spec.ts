@@ -213,11 +213,11 @@ describe('WeeklyViewComponent', () => {
 
     const eatenCell = el.querySelectorAll('tbody tr')[1].querySelectorAll('td')[1];
     expect(eatenCell.textContent).toContain('Khao San Road');
-    expect(eatenCell.textContent).toContain('Restaurant');
+    expect(eatenCell.textContent).toContain('Dine-in');
     expect(eatenCell.textContent).toContain('$47.20');
     expect(eatenCell.textContent).not.toContain('Est.');
     expect(eatenCell.textContent).toContain('Eaten');
-    expect(eatenCell.querySelector('i.pi-building')).not.toBeNull();
+    expect(eatenCell.querySelector('i.pantry-icon-utensils')).not.toBeNull();
     expect(eatenCell.textContent).not.toContain('Cooked');
     expect(eatenCell.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')).toBe(
       'Mark Khao San Road as not eaten',
@@ -227,11 +227,11 @@ describe('WeeklyViewComponent', () => {
     const tagOnlyCell = el.querySelectorAll('tbody tr')[1].querySelectorAll('td')[3];
     expect(tagOnlyCell.textContent).toContain('Homemade Pizza');
     expect(tagOnlyCell.querySelector('i.pi-truck')).toBeNull();
-    expect(tagOnlyCell.querySelector('i.pi-shop')).toBeNull();
-    expect(tagOnlyCell.querySelector('i.pi-building')).toBeNull();
+    expect(tagOnlyCell.querySelector('i.pi-shopping-bag')).toBeNull();
+    expect(tagOnlyCell.querySelector('i.pantry-icon-utensils')).toBeNull();
   });
 
-  it('uses takeout icon pi-shop for takeout orders and omits price when totalCents is 0', () => {
+  it('uses takeout icon pi-shopping-bag for takeout orders and omits price when totalCents is 0', () => {
     const el: HTMLElement = setup(
       [
         meal({
@@ -250,7 +250,7 @@ describe('WeeklyViewComponent', () => {
 
     const cell = el.querySelectorAll('tbody tr')[2].querySelectorAll('td')[0];
     expect(cell.textContent).toContain('Takeout');
-    expect(cell.querySelector('i.pi-shop')).not.toBeNull();
+    expect(cell.querySelector('i.pi-shopping-bag')).not.toBeNull();
     expect(cell.textContent).not.toContain('$0.00');
   });
 

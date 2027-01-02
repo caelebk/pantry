@@ -320,7 +320,7 @@ describe('MealPlannerComponent', () => {
       expect(el.textContent).toContain('1 ingredient missing across 1 meal');
       expect(el.textContent).not.toContain('Add to shopping list');
       const syncButtons = Array.from(el.querySelectorAll('button')).filter(
-        (b) => b.textContent?.trim() === 'Sync' || b.textContent?.includes('Add to shopping list'),
+        (b) => b.textContent?.trim() === 'Shop' || b.textContent?.includes('Add to shopping list'),
       );
       expect(syncButtons).toHaveLength(1);
     });
@@ -397,7 +397,7 @@ describe('MealPlannerComponent', () => {
     it('opens the MealPlanSyncDialog from the toolbar Sync button for the displayed week', () => {
       const { fixture, el } = render('2026-11-30');
       const syncBtn = Array.from(el.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Sync',
+        (b) => b.textContent?.trim() === 'Shop',
       );
       expect(syncBtn).toBeTruthy();
 

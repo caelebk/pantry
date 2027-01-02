@@ -3,3 +3,53 @@
   width: 100%;
   min-width: 0;
 }
+
+/* Match pantry-form-field's quiet elevated surface for inline ledger controls. */
+:host ::ng-deep .dining-ledger-field {
+  :is(.p-inputtext, input[pInputText], .p-inputnumber-input, .p-select) {
+    background-color: #ffffff !important;
+    border-color: var(--color-surface-300) !important;
+
+    &:hover:not(:disabled):not(:focus):not(.p-focus) {
+      border-color: var(--color-surface-400) !important;
+    }
+
+    &:focus,
+    &.p-focus {
+      border-color: var(--color-primary-500) !important;
+      box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.25) !important;
+    }
+  }
+
+  /* Keep the quantity stepper visually quieter than primary text/price inputs. */
+  pantry-quantity-stepper > div {
+    background-color: transparent;
+    border-color: var(--color-surface-200);
+  }
+}
+
+:host-context(.dark) ::ng-deep .dining-ledger-field {
+  :is(.p-inputtext, input[pInputText], .p-inputnumber-input, .p-select) {
+    background-color: color-mix(
+      in srgb,
+      var(--color-surface-700) 45%,
+      var(--color-surface-800)
+    ) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+
+    &:hover:not(:disabled):not(:focus):not(.p-focus) {
+      border-color: rgba(255, 255, 255, 0.25) !important;
+    }
+
+    &:focus,
+    &.p-focus {
+      border-color: var(--color-primary-500) !important;
+      box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.35) !important;
+    }
+  }
+
+  pantry-quantity-stepper > div {
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+}

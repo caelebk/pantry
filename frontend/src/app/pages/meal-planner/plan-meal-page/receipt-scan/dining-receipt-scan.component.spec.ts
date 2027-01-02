@@ -240,12 +240,12 @@ describe('DiningReceiptScanComponent', () => {
       },
     });
     expect(el.textContent).toContain('Scan receipt');
-    expect(el.textContent).toContain('Uses Ollama on this device');
+    expect(el.querySelector('#dining-scan-provider-disclosure')).toBeNull();
     expect(el.querySelector('.pi-cloud')).toBeNull();
     expect(el.querySelector('.pi-receipt')).not.toBeNull();
   });
 
-  it('shows cloud provider disclosure with cloud icon when isLocal is false', () => {
+  it('omits provider disclosure text for cloud vision capability as well', () => {
     const { el } = setup({
       capabilities: {
         vision: {
@@ -257,8 +257,8 @@ describe('DiningReceiptScanComponent', () => {
         },
       },
     });
-    expect(el.textContent).toContain('Sends the photo to OpenAI');
-    expect(el.querySelector('.pi-cloud')).not.toBeNull();
+    expect(el.textContent).toContain('Scan receipt');
+    expect(el.querySelector('#dining-scan-provider-disclosure')).toBeNull();
   });
 
   it('transitions idle -> uploading -> reading -> filled on blank form (replace mode) and emits metadata', () => {

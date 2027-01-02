@@ -1,0 +1,270 @@
+<div class="page-layout">
+  <pantry-page-header
+    [title]="'dining.providers.title' | transloco"
+    [subtitle]="'dining.providers.subtitle' | transloco">
+    @if (canEdit()) {
+      <a headerActions routerLink="/dining/providers/new" class="btn-primary">
+        <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+        <span>{{ 'dining.providers.addProvider' | transloco }}</span>
+      </a>
+    }
+  </pantry-page-header>
+
+  <div class="relative z-20">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex-1 min-w-[240px]">
+        <pantry-search-input
+          [(value)]="searchQuery"
+          [placeholder]="'dining.providers.searchPlaceholder' | transloco"
+          [ariaLabel]="'dining.providers.searchAria' | transloco"
+          [clearAriaLabel]="'dining.providers.clearSearchAria' | transloco" />
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="max-w-full overflow-x-auto">
+          <pantry-segmented-control
+            [options]="statusOptions()"
+            [value]="statusFilter()"
+            (valueChange)="onStatusFilterChange($any($event))"
+            [ariaLabel]="'dining.providers.statusFilterAria' | transloco" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <ng-template #sortHeader let-field="field" let-label="label">
+    <button
+      type="button"
+      (click)="toggleSort(field)"
+      class="type-label inline-flex items-center gap-1.5 min-h-[42px] whitespace-nowrap rounded-lg cursor-pointer hover:text-primary-700 dark:hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+      <span>{{ label }}</span>
+      @if (sortBy() === field) {
+        <i
+          class="pi text-xs"
+          aria-hidden="true"
+          [class.pi-sort-up-fill]="sortDirection() === 'asc'"
+          [class.pi-sort-down-fill]="sortDirection() === 'desc'"></i>
+      } @else {
+        <i class="pi pi-sort-alt text-xs opacity-40" aria-hidden="true"></i>
+      }
+    </button>
+  </ng-template>
+
+  @if (isLoading()) {
+    <div role="status" [attr.aria-label]="'dining.providers.loading' | transloco">
+      <pantry-skeleton variant="row" [count]="4" />
+    </div>
+  } @else if (loadFailed()) {
+    <pantry-empty-state
+      icon="pi pi-exclamation-circle"
+      [title]="'dining.providers.loadErrorTitle' | transloco"
+      [description]="'dining.providers.loadErrorDescription' | transloco"
+      [actionText]="'dining.providers.retry' | transloco"
+      (actionClick)="load()" />
+  } @else if (filteredProviders().length === 0) {
+    @if (searchQuery().trim()) {
+      <pantry-empty-state
+        icon="pi pi-search"
+        [title]="'dining.providers.noResultsTitle' | transloco"
+        [description]="'dining.providers.noResultsDescription' | transloco"
+        [actionText]="'dining.providers.clearSearch' | transloco"
+        (actionClick)="clearSearch()" />
+    } @else if (statusFilter() === 'archived') {
+      <pantry-empty-state
+        icon="pi pi-inbox"
+        [title]="'dining.providers.noArchivedTitle' | transloco"
+        [description]="'dining.providers.noArchivedDescription' | transloco">
+        <div actions>
+          <button type="button" class="btn-secondary" (click)="resetFilters()">
+            {{ 'dining.providers.resetFilters' | transloco }}
+          </button>
+        </div>
+      </pantry-empty-state>
+    } @else {
+      <pantry-empty-state
+        icon="pi pi-truck"
+        [title]="'dining.providers.emptyTitle' | transloco"
+        [description]="'dining.providers.emptyDescription' | transloco">
+        @if (canEdit()) {
+          <div actions>
+            <a routerLink="/dining/providers/new" class="btn-primary">
+              <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+              <span>{{ 'dining.providers.addProvider' | transloco }}</span>
+            </a>
+          </div>
+        }
+      </pantry-empty-state>
+    }
+  } @else {
+    <div
+      class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr
+              class="type-label bg-surface-200/60 dark:bg-surface-800/80 border-b border-surface-300/60 dark:border-surface-700/60 text-surface-600 dark:text-surface-400 select-none">
+              <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('name')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'name',
+                    label: 'dining.providers.colProvider' | transloco,
+                  }" />
+              </th>
+              <th
+                scope="col"
+                class="type-label py-1 px-4"
+                [attr.aria-sort]="ariaSort('subscription')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'subscription',
+                    label: 'dining.providers.colSubscription' | transloco,
+                  }" />
+              </th>
+              <th scope="col" class="type-label py-1 px-4" [attr.aria-sort]="ariaSort('fee')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'fee',
+                    label: 'dining.providers.colDefaultFee' | transloco,
+                  }" />
+              </th>
+              <th
+                scope="col"
+                class="type-label py-1 px-4"
+                [attr.aria-sort]="ariaSort('restaurants')">
+                <ng-container
+                  [ngTemplateOutlet]="sortHeader"
+                  [ngTemplateOutletContext]="{
+                    field: 'restaurants',
+                    label: 'dining.providers.colRestaurants' | transloco,
+                  }" />
+              </th>
+              <th scope="col" class="type-label py-3.5 px-4 whitespace-nowrap">
+                {{ 'dining.providers.colStatus' | transloco }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-surface-200/60 dark:divide-surface-800/60 text-sm">
+            @for (provider of displayedProviders(); track provider.id) {
+              <tr
+                (click)="openProvider($event, provider)"
+                [class.opacity-70]="provider.archived"
+                class="odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors motion-reduce:transition-none group cursor-pointer">
+                <td class="type-label py-1 px-4 align-middle text-surface-900 dark:text-white">
+                  <a
+                    [routerLink]="['/dining/providers', provider.id, 'edit']"
+                    [attr.aria-label]="
+                      'dining.providers.editProvider' | transloco: { name: provider.name }
+                    "
+                    class="type-label inline-flex min-h-[42px] items-center rounded-lg hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                    {{ provider.name }}
+                  </a>
+                </td>
+                <td class="py-2 px-4 align-middle">
+                  @if (provider.hasSubscription) {
+                    <div class="flex flex-wrap items-center gap-2">
+                      @if (provider.subscriptionName) {
+                        <span class="type-body text-surface-900 dark:text-white">
+                          {{ provider.subscriptionName }}
+                        </span>
+                      }
+                      <pantry-badge [variant]="subscriptionBadgeVariant(provider)" size="sm">
+                        {{ subscriptionStatusLabel(provider) }}
+                      </pantry-badge>
+                    </div>
+                    @if (subscriptionMeta(provider); as meta) {
+                      <p
+                        class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5">
+                        {{ meta }}
+                      </p>
+                    }
+                  } @else {
+                    <span class="type-meta italic text-surface-500 dark:text-surface-400">
+                      {{ 'dining.providers.subNone' | transloco }}
+                    </span>
+                  }
+                </td>
+                <td
+                  class="py-3 px-4 align-middle tabular-nums"
+                  [class]="
+                    provider.defaultDeliveryFeeCents !== null
+                      ? 'text-surface-700 dark:text-surface-300'
+                      : 'type-meta text-surface-500 dark:text-surface-400'
+                  ">
+                  {{ formatFee(provider.defaultDeliveryFeeCents) }}
+                </td>
+                <td
+                  class="py-3 px-4 align-middle tabular-nums"
+                  [class]="
+                    provider.restaurantCount > 0
+                      ? 'text-surface-700 dark:text-surface-300'
+                      : 'text-surface-500 dark:text-surface-400'
+                  ">
+                  {{ provider.restaurantCount }}
+                </td>
+                <td class="py-3 px-4 align-middle">
+                  @if (provider.archived) {
+                    <pantry-badge variant="neutral" size="sm">
+                      {{ 'dining.providers.archived' | transloco }}
+                    </pantry-badge>
+                  } @else {
+                    <span class="type-meta font-medium text-surface-600 dark:text-surface-300">
+                      {{ 'dining.providers.statusActive' | transloco }}
+                    </span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <ul class="md:hidden divide-y divide-surface-200/60 dark:divide-surface-800/60">
+        @for (provider of displayedProviders(); track provider.id) {
+          <li
+            (click)="openProvider($event, provider)"
+            [class.opacity-70]="provider.archived"
+            class="px-4 py-3 cursor-pointer hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors motion-reduce:transition-none">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <a
+                    [routerLink]="['/dining/providers', provider.id, 'edit']"
+                    (click)="$event.stopPropagation()"
+                    class="type-label text-surface-900 dark:text-white hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-lg">
+                    {{ provider.name }}
+                  </a>
+                  @if (provider.archived) {
+                    <pantry-badge variant="neutral" size="sm">
+                      {{ 'dining.providers.archived' | transloco }}
+                    </pantry-badge>
+                  } @else if (provider.hasSubscription) {
+                    <pantry-badge [variant]="subscriptionBadgeVariant(provider)" size="sm">
+                      {{ provider.subscriptionName || subscriptionStatusLabel(provider) }}
+                    </pantry-badge>
+                  }
+                </div>
+                <p class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5">
+                  {{ formatFee(provider.defaultDeliveryFeeCents) }}
+                  @if (subscriptionMeta(provider); as meta) {
+                    <span> · {{ meta }}</span>
+                  }
+                </p>
+              </div>
+              <i
+                class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400 shrink-0"
+                aria-hidden="true"></i>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <pantry-data-table-pagination
+        [totalItems]="filteredProviders().length"
+        [(currentPage)]="currentPage"
+        [(pageSize)]="pageSize"
+        [itemLabel]="'pagination.providersLabel' | transloco" />
+    </div>
+  }
+</div>
