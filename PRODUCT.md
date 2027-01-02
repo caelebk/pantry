@@ -32,7 +32,7 @@ The shared taxonomy is the mechanism that makes the loop work; features that byp
 
 ## Operating Context
 
-- Routes: Home, Inventory (overview, stock items, ingredients catalog, categories and groups, unit reconciliation), Recipes (list, detail, editor), Meal Planner, Shopping List (items, stores, restock review), Profile, Auth (login, signup). Password reset is a follow-up feature. The login page has no "Forgot password" link until password reset exists.
+- Routes: Home, Inventory (ingredient items, ingredients catalog, categories and groups, unit reconciliation), Recipes (list, detail, editor), Meal Planner, Dining (restaurants, delivery providers), Shopping List (items, stores, restock review), Profile, Auth (login, signup). Password reset is a follow-up feature. The login page has no "Forgot password" link until password reset exists.
 - Physical storage locations are part of the domain: Fridge, Freezer, Pantry.
 - Shopping is organized by store; a restock review moves purchased items back into stock.
 - Eat-out meals (restaurant, takeout, and delivery) are part of meal planning alongside cooked recipes, with spending data structured to feed a future household finance tracker.

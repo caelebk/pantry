@@ -16,6 +16,7 @@
 7. **Transloco is mandatory for new templates**: every page/component template must render user-facing
    strings via Transloco keys from `public/i18n/en.json` (RULE-04 §3). Enforced by `npm run lint:i18n`
    (ratchet — the debt allowlist in `tools/check-i18n.mjs` may only shrink).
+8. **Canonical Add/Edit Form Page Template**: All Add and Edit pages must follow the **Canonical Add/Edit Form Page Template** in [`DESIGN.md`](../DESIGN.md) (live reference: `add-item-page`, `edit-item-page`, `item-editor`). Keep the Back link flush-left with the breadcrumb (`pantry-page-header [centered]="true"`), center the header/alerts/cards/footer in `w-full md:w-[50vw] max-w-full mx-auto`, place inner fields in `w-full md:w-4/5 mx-auto`, reserve top-right `[headerActions]` for intake utilities or minimalist icon-only lifecycle actions (`btn-icon` + `pantry-tooltip`), and **never put `Cancel` or `Save`/`Update` submit buttons in the top header** — keep them in the right-aligned bottom `border-t` form footer.
 
 ---
 

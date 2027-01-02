@@ -181,7 +181,7 @@ Status badges use the hue at 10% fill with a 20% border. Badge and alert text us
 
 Error text is the exception. Error text and the `btn-danger` text use `rose-600` in light mode (4.7:1) and `rose-400` in dark mode. Do not change error text to `rose-700`.
 
-**Expiry window:** an item is "expiring soon" when it expires in 7 days or fewer. Home, Inventory overview, and the stock utilities use this one value. Do not add a second window.
+**Expiry window:** an item is "expiring soon" when it expires in 7 days or fewer. Home, the stock utilities, and delivery subscription alerts use this one value. Do not add a second window.
 
 ### Named Rules
 
@@ -221,6 +221,69 @@ The app shell owns the outer gutters across the full width beside the sidebar: 1
 - **Page layout:** full workspace width, 24px gaps between sections. The root element of a page template must not set `max-w-*` with `mx-auto`. Use `page-layout` and `page-header`.
 - **Auth pages:** the login and sign-up halves sit on the same continuous shell surface. Neither half has decorative floating drawings, a tinted or blurred side panel, or a divider. The theme toggle is opaque. The form sits inside a `pantry-card`, not directly on the surface.
 - **Form layout:** all Add, Edit, and management pages keep `.page-layout` as the un-narrowed page root (never put `max-w-*` with `mx-auto` on the template's first root element — enforced by `no-page-root-wrapper`). The Back link sits in a full-width wrapper above the header with `-ms-3.5` so the breadcrumb and Back link span full width and sit left-aligned directly next to the sidebar. The `.page-header` (title, subtitle, actions), form-level alerts, stacked `pantry-card`s, loading skeletons, and bottom action footers all share a centered column (`w-full md:w-[50vw] max-w-full mx-auto`, full width below `md` and capped so it never overflows the workspace) so the title header aligns with the cards. Multi-section forms stack cards vertically (`flex flex-col gap-6`, `w-full min-w-0`), placing optional disclosure sections (such as "More details") inside the primary card above secondary cards (such as "Photo details"). Card headings (`h2` / `h3`, section hints, and section header action rows) remain left-aligned at the card padding edge; inner form fields and row lists sit centered at `w-full md:w-4/5 mx-auto` (80% width, leaving 10% left and 10% right breathing room on `md+`).
+
+#### Canonical Add/Edit Form Page Template
+
+Live reference implementation: `add-item-page`, `edit-item-page`, and `item-editor` (`frontend/src/app/pages/inventory/`). Every Add and Edit page must follow these 6 rules:
+
+1. **Page root:** `.page-layout` with no `max-w-*` or `mx-auto` on the root element.
+2. **Back link:** Always flush-left aligned with the breadcrumb in a full-width wrapper above the centered title row (`pantry-page-header [centered]="true"` does this automatically).
+3. **Centered column:** Title row, alerts, loading skeletons, stacked `pantry-card`s (`flex flex-col gap-6`), and bottom footer all share `w-full md:w-[50vw] max-w-full mx-auto`.
+4. **Card measure:** Card headings (`h2.type-section-title`) stay left-aligned at the card padding edge; inner form fields sit at `w-full md:w-4/5 mx-auto`.
+5. **Header actions rule:** Top-right `[headerActions]` is **only** for contextual intake utilities (e.g. `Scan barcode`, `Fill from photo`) or minimalist icon-only lifecycle actions (`btn-icon` wrapped in `pantry-tooltip` for Archive/Restore on edit pages). **Never put `Cancel` or `Save`/`Update` submit buttons in the top header.**
+6. **Bottom form footer:** Always right-aligned inside the `<form>` with `flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/60 dark:border-surface-800/60`, pairing `Cancel` (`btn-secondary`) and the primary submit (`btn-primary`, `type="submit"`).
+
+```html
+<div class="page-layout">
+  <pantry-page-header
+    [centered]="true"
+    [title]="isEditMode() ? ('feature.editTitle' | transloco) : ('feature.createTitle' | transloco)"
+    [backLabel]="'feature.back' | transloco"
+    backLink="/feature">
+    <!-- Edit-only lifecycle actions (optional): minimalist icon-only buttons -->
+    @if (isEditMode()) {
+      <div headerActions class="flex items-center gap-1">
+        <pantry-tooltip [text]="'common.archive' | transloco" position="bottom">
+          <button
+            type="button"
+            class="btn-icon shrink-0 hover:!text-rose-600 dark:hover:!text-rose-400"
+            (click)="confirmArchive()"
+            [attr.aria-label]="'common.archive' | transloco">
+            <i class="pi pi-inbox" aria-hidden="true"></i>
+          </button>
+        </pantry-tooltip>
+      </div>
+    }
+  </pantry-page-header>
+
+  <div class="w-full md:w-[50vw] max-w-full mx-auto flex flex-col gap-6">
+    @if (errorMessage()) {
+      <pantry-alert variant="danger">{{ errorMessage() }}</pantry-alert>
+    }
+
+    <form (ngSubmit)="save()" class="flex flex-col gap-6">
+      <pantry-card class="block w-full min-w-0">
+        <h2 class="type-section-title text-surface-900 dark:text-white mb-5">
+          {{ 'feature.detailsTitle' | transloco }}
+        </h2>
+        <div class="w-full md:w-4/5 mx-auto flex flex-col gap-4">
+          <pantry-form-field [label]="'feature.name' | transloco" forId="name" [required]="true">
+            <input id="name" pInputText type="text" class="w-full" />
+          </pantry-form-field>
+        </div>
+      </pantry-card>
+
+      <div
+        class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/60 dark:border-surface-800/60">
+        <a routerLink="/feature" class="btn-secondary">{{ 'common.cancel' | transloco }}</a>
+        <button type="submit" class="btn-primary" [disabled]="!canSubmit()">
+          {{ 'common.save' | transloco }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+```
 - **Page header:** title and context first, then actions. It stacks on phones and goes horizontal from 640px. The action group wraps with 12px gaps.
 - **Compact header:** If a page has a back link, put the back link above the title, inside the header. Align the back link flush with the left edge of the title. Do not put the back action on the same row as the title.
 - **Toolbars** wrap instead of squeezing. Search keeps a 240px minimum on desktop. Filter buttons keep 42px targets and unbroken labels.
@@ -491,7 +554,7 @@ The shopping list and the meal planner follow these layout and content rules.
   - The rows are Breakfast, Lunch, Dinner, and Snacks. The columns are the days, from Monday to Sunday.
   - Today's day name and its "Today" label are orange. Today's column header has `aria-current="date"`.
   - A filled recipe cell shows the recipe name and one status. The status is "Cooked", "N missing", or "In stock."
-  - A filled dining (eat-out) cell shows the restaurant name (`type-label`) on the first line and a meta line with the order-type icon and label (`pi-building` Restaurant, `pi-shop` Takeout, `pi-truck` Delivery) followed by the per-meal total in `tabular-nums`: prefixed with `"Est."` before it is eaten (e.g. `· Est. $45.00`) or plain after (e.g. `· $47.20`). Status is neutral `"Eaten"` or omitted—never `"N missing"` or `"In stock"`, and never orange because the cell is not a link target.
+  - A filled dining (eat-out) cell shows the restaurant name (`type-label`) on the first line and a meta line with the order-type icon and label (`pantry-icon-utensils` Dine-in, `pi-shopping-bag` Takeout, `pi-truck` Delivery) followed by the per-meal total in `tabular-nums`: prefixed with `"Est."` before it is eaten (e.g. `· Est. $45.00`) or plain after (e.g. `· $47.20`). Status is neutral `"Eaten"` or omitted—never `"N missing"` or `"In stock"`, and never orange because the cell is not a link target.
   - A "N missing" status has a neutral hollow dot. Missing is not a food condition. It never uses a status hue.
   - The cell actions (cooked/eaten toggle, **Edit** opening `/meal-planner/plan?mealId=…`, and remove) are hidden until the cell is hovered or focused. The empty-cell "Add <meal type>" pills reveal vertically down the hovered or focused day column.
   - On devices without hover, these controls are always visible.
@@ -506,17 +569,25 @@ The shopping list and the meal planner follow these layout and content rules.
 
 Used on `/meal-planner/plan` when the source toggle (`pantry-segmented-control`: `Cook a recipe` | `Eat out`) is set to `Eat out`. It follows the standard form layout (`.page-layout` root, centered `w-full md:w-[50vw] max-w-full mx-auto` column, stacked `pantry-card`s with `gap-6`, inner fields at `w-full md:w-4/5 mx-auto`).
 
-- **Receipt-shaped order card:** Top-to-bottom reading order mirrors a receipt—header row (`Order` title, optional `Scan receipt` `btn-secondary` with `pi-receipt`, and local/cloud provider disclosure in `type-meta`), scan status alert, order type `pantry-segmented-control` with icons, restaurant `p-autoComplete` (`appendTo="body"`, recent first, inline `Add "X"` row), dish rows, fees and tax rows with `pantry-menu-button` (`Add fee`), tip control, summary totals (`type-value`, right-aligned `tabular-nums`, polite live region debounced 500 ms), and a disclosure for notes and receipt photo thumbnail (`pantry-image-lightbox`).
-- **Dish row anatomy:** Desktop places `[dish name p-autoComplete (flex-1)] [pantry-quantity-stepper] [price 8rem, right-aligned] [btn-icon-sm remove]` on one line; phones put the name full-width with qty, price, and remove on a second line. Rows separate with hairlines, never nested cards (One Frame Rule). Pressing Enter on the last price field adds a row and focuses its name; removing a row moves focus to the previous row's name (or `Add dish`). Picking a saved dish fills the last-paid price for the current order type (with a meta hint) or shows the last-paid price for another order type without filling it.
-- **Tip control:** Uses `pantry-segmented-control` presets with live dollar previews (calculated on the **pre-tax subtotal minus discounts**, never fees or tax) plus a `Custom` option switching between `$` and `%`. Presets recalculate as dishes change; a custom `$` amount does not.
-- **Total-only mode:** When there are 0 dishes and 0 fees, the summary Total becomes an editable currency input (`p-inputNumber mode="currency"`) with a helper hint inviting users to itemize or just enter what they paid.
+- **Receipt-shaped order card:** Top-to-bottom reading order mirrors a receipt—header row (optional step number badge such as `2` matching the meal-plan flow, `Order` title, and right-aligned `Cook a recipe | Eat out` source toggle, with no internal divider lines across the card), scan status alert, order type row (`pantry-segmented-control` with icons on the left; optional `Scan receipt` `btn-secondary` with `pi-receipt` right-aligned at the same level), restaurant `p-autoComplete` (`appendTo="body"`, recent first, inline `Add "X"` row), dish ledger, fees and tax rows, tip control, summary ledger inset panel (`type-value`, right-aligned `tabular-nums`, polite live region debounced 500 ms), and a disclosure for notes and receipt photo thumbnail (`pantry-image-lightbox`).
+- **Dish ledger anatomy:** Always shows at least 1 dish row (removing the last row is disabled/hidden). `+ Add dish` (`btn-ghost`) sits top-right in the section header. Desktop places `[dish name p-autoComplete (flex-1)] [pantry-quantity-stepper] [price 7.5rem, right-aligned] [btn-icon-sm remove 2rem]` on one line; line totals (`qty × unit = total`) align under the Price column. Rows use subtle hover/focus-within tonal bands (`rounded-xl`, `-mx-2.5 px-2.5 py-1.5`) without divider lines; remove buttons soften at rest on desktop (`sm:opacity-45`) and brighten on hover/focus (always visible on touch/mobile). Phones reflow to a 2-line layout.
+- **Fees and tax rows:** Mirror the Dishes header grammar (`+ Add fee` `btn-ghost` top-right, immediately appending a fee row with no popup menu) and the right-edge currency column (`7.5rem` + `2rem` remove gutter) with subtle hover/focus-within tonal row bands. Each row uses a PrimeNG `p-select` (`appendTo="body"`) to choose the fee type (selecting `Custom` / `other` shows an inline text input side-by-side next to the dropdown) and a compact `$ | %` toggle so users can enter either a fixed dollar amount or a percentage calculated live from the dishes subtotal (displaying `= $X.XX` beneath the input).
+- **Tip control:** Uses `pantry-segmented-control` presets with live dollar previews shown only when the pre-tax basis (**subtotal minus discounts**, never fees or tax) is greater than `$0.00`, keeping presets clean (`15%`, `18%`, `20%`) before dishes are entered, plus a `Custom` option switching between `$` and `%`. Presets recalculate as dishes change; a custom `$` amount does not.
+- **Summary ledger & total-only mode:** Summary totals render inside a quiet tonal inset container (`rounded-xl`) at the bottom of the receipt card, keeping both itemized totals and the total-only currency input right-aligned to the ledger column. When there are 0 dishes and 0 fees, the summary Total becomes an editable currency input (`p-inputNumber mode="currency"`) with a helper hint inviting users to itemize or just enter what they paid.
 - **Reconciliation alert:** When a scanned receipt's printed total differs from the calculated total, a warning `pantry-alert` reports both amounts and offers `Use receipt total` (adds a single `adjustment` or `discount` row labeled `"Receipt adjustment"`) and `Keep mine`.
 - **Sticky mobile summary bar:** On `<lg`, a sticky bottom bar reuses the Restock dock pattern (flat card border and ambient shadow at rest, floating overlay shadow when pinned) to keep **Total** and **Save** reachable.
 
-#### Restaurants list and detail pages
+#### Restaurants, delivery providers, and detail pages
 
-- **`/meal-planner/restaurants` (list):** Uses `pantry-page-header` with an `Add restaurant` primary action, a `pantry-search-input`, and a `Show archived` `pantry-checkbox-row`. Each row displays the restaurant name and order meta (`N orders · last on <date>`), linking to the detail page with a trailing chevron.
-- **`/meal-planner/restaurants/:id` (detail):** Uses `pantry-page-header` with Back, the name (rename via `btn-ghost` opening a `pantry-dialog`), and a `pantry-menu-button` holding Archive or Restore (confirmed via `pantry-confirm-dialog`). Two cards follow: **Dishes** (table on desktop with `Dish | Restaurant | Takeout | Delivery` inline currency inputs and per-row menu; stacked label/value rows on phones) and **Recent orders** (last 10 orders linking to `/meal-planner/plan?mealId=…` as per-restaurant history, not a budget roll-up).
+- **Lean navigation (Inventory & Dining):** Sidebar **Inventory** links directly to **Ingredient items** (`/inventory/items`, with `/inventory` redirecting there), matching **Dining** (`/dining`) so neither section carries a redundant overview page.
+- **Home (`/home`):** App-wide dashboard, notification, and status hub composed of: (1) header with date, kitchen name, and editor-only quick actions (`Plan meal` `btn-secondary`, `Add item` `btn-primary`); (2) conditional notifications band using `pantry-alert` with inline trailing `[alertActions]` `btn-ghost` links (expiring/expired delivery subscriptions and checked shopping items ready to restock — omitted when clear); (3) a unified `pantryCard` (`.glass-card`, `padding="none"`, `overflow-hidden`) 4-column clickable status ledger (`In stock`, `Meals today`, `To buy`, `Dining (<month>)`, 2×2 on `<lg`) divided by 1px slate hairlines, pairing an inline leading icon + `type-label` heading, subtle hover/focus `pi-arrow-up-right` cue, `type-value tabular-nums` readout, and 6px semantic status dots; and (4) an asymmetric `8 / 4` desktop workspace (`lg:grid-cols-12 items-start`) pairing a primary column (`lg:col-span-8`: `Today's meals`, `Cookable recipes`, and conditional `Running low` staples) with a utility rail (`lg:col-span-4`: `Stock attention` / compact all-clear card, `Shopping list` preview, and `Storage locations`).
+- **Dining navigation:** Sidebar **Dining** is an expandable group matching Inventory, containing **Restaurants** (`/dining`) and **Delivery providers** (`/dining/providers`). The order-type label for `'restaurant'` is **Dine-in**.
+- **`/dining` (list):** Uses `pantry-page-header` with a subtitle and an `Add restaurant` primary action linking to `/dining/new`, a borderless toolbar pairing `pantry-search-input`, `pantry-segmented-control` status filter (`Active` / `All` / `Archived`), and a `pantry-filter-select` (`Options: All | Dine-in | Takeout | Delivery`), and a full-width `glass-card` table card. Desktop renders a sortable table (`Restaurant | Options | Dishes | Orders | Last ordered | Status`) with subtle fulfillment icons (`pantry-tooltip`, muted when inferred from past orders), `tabular-nums` counts, neutral status text or an `Archived` `pantry-badge` (`variant="neutral"` — never status hues), and row-click navigation to `/dining/:id`. Phones (`<md`) render a stacked list with restaurant name, optional `Archived` badge, trailing chevron, and order/dish meta (`N orders · last on <date> · M dishes`). Footer uses `pantry-data-table-pagination`.
+- **`/dining/new` & `/dining/:id/edit` (add/edit):** Follows the **Canonical Add/Edit Form Page Template** (`pantry-page-header [centered]="true"` with flush-left Back link, edit-only minimalist `btn-icon` Archive/Restore action wrapped in `pantry-tooltip`, stacked `pantry-card`s for Details, Fulfillment options, and Direct delivery with `w-full md:w-4/5 mx-auto` inner fields, and bottom `border-t` right-aligned `Cancel` + `Add restaurant`/`Save` footer).
+- **`/dining/:id` (detail):** Uses `pantry-page-header` with Back, the name (optional `Archived` `pantry-badge` in `headerMeta`), and icon-only `btn-icon` actions wrapped in `pantry-tooltip` for Edit (linking to `/dining/:id/edit`) and Archive/Restore (confirmed via `pantry-confirm-dialog`). A summary `<dl>` metrics card displays `Dishes`, `Orders`, and `Last ordered` (`type-value tabular-nums`) alongside inline 42px fulfillment toggle chips (`Dine-in | Takeout | Delivery`; inferred options render with a dashed border and `(Inferred)` label). Below it, an `8 / 4` desktop grid pairs **Dishes** (`lg:col-span-8`, `.glass-card` table with `Dine-in | Takeout | Delivery` click-to-edit inline currency cells, muted non-clickable `"N/A"` when an option is explicitly unavailable, and a compact `pantry-segmented-control` delivery provider price switcher above the table when delivery options exist) with a right column holding **Delivery** (linked providers plus direct `"<Name> Delivery"`, sorted by effective delivery fee with a neutral `Lowest` badge, waived-subscription label, min-subtotal hint, optional external menu link, and Add/Edit `pantry-dialog`) above **Recent orders** (last 10 orders linking to `/meal-planner/plan?mealId=…`).
+- **`/dining/:id/dishes/new` & `/dining/:id/dishes/:dishId/edit` (add/edit dish):** Follows the **Canonical Add/Edit Form Page Template** (`pantry-page-header [centered]="true"` with flush-left Back link and restaurant subtitle, edit-only minimalist `btn-icon` Archive action, stacked `pantry-card`s for Details and Prices with `w-full md:w-4/5 mx-auto` inner fields, hiding explicitly unavailable order types and surfacing per-provider delivery app prices when linked, plus bottom `border-t` right-aligned `Cancel` + `Add dish`/`Save` footer).
+- **`/dining/providers` & `/dining/providers/new|/dining/providers/:id/edit`:** Matches the `/dining` list table (`Provider | Subscription | Default fee | Restaurants | Status`, with neutral `Active` subscription badges and `Expiring soon`/`Expired` status badges plus auto-renew/expiry meta) and the standard centered form layout (`pantry-page-header [centered]="true"`, stacked `pantry-card`s with inner `w-full md:w-4/5 mx-auto`) for Provider defaults and Subscription dates/auto-renew.
+- **Meal Planner eat-out form:** Disables order types explicitly marked unavailable on an existing restaurant (newly created inline restaurants keep all 3 enabled), and when `orderType === 'delivery'` shows a **Delivery provider** `p-select` (`appendTo="body"`, auto-selecting the last-used provider and auto-filling/waiving the delivery fee charge row and dish price hints).
 
 ### Shell Surface (flat slate + matte grain)
 
