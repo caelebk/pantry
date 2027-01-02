@@ -4,15 +4,36 @@
       <p class="type-meta text-surface-600 dark:text-surface-400 mb-1">{{ currentDateString() }}</p>
       <h1 class="type-page-title text-surface-900 dark:text-white">{{ kitchenName() }}</h1>
     </div>
+    @if (canEdit()) {
+      <div class="page-header__actions">
+        <a routerLink="/meal-planner/new" class="btn-secondary">
+          <i class="pi pi-calendar-plus text-sm" aria-hidden="true"></i>
+          <span>{{ 'home.actions.planMeal' | transloco }}</span>
+        </a>
+        <a routerLink="/inventory/items/new" class="btn-primary">
+          <i class="pi pi-plus text-sm" aria-hidden="true"></i>
+          <span>{{ 'home.actions.addItem' | transloco }}</span>
+        </a>
+      </div>
+    }
   </div>
   @if (isLoading()) {
     <div
-      class="grid grid-cols-1 lg:grid-cols-2 gap-6"
+      class="flex flex-col gap-6"
       role="status"
       aria-busy="true"
       [attr.aria-label]="'home.overview.loading' | transloco">
-      <pantry-skeleton variant="card" height="280px"></pantry-skeleton>
-      <pantry-skeleton variant="card" height="280px"></pantry-skeleton>
+      <pantry-skeleton variant="card" height="104px"></pantry-skeleton>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 flex flex-col gap-6">
+          <pantry-skeleton variant="card" height="160px"></pantry-skeleton>
+          <pantry-skeleton variant="card" height="280px"></pantry-skeleton>
+        </div>
+        <div class="lg:col-span-4 flex flex-col gap-6">
+          <pantry-skeleton variant="card" height="220px"></pantry-skeleton>
+          <pantry-skeleton variant="card" height="200px"></pantry-skeleton>
+        </div>
+      </div>
     </div>
   } @else if (loadFailed()) {
     <div role="alert">
@@ -24,84 +45,351 @@
         (actionClick)="fetchData()">
       </pantry-empty-state>
     </div>
-  } @else if (totalItemsCount() === 0) {
-    <pantry-empty-state
-      icon="pi pi-box"
-      [title]="'home.overview.emptyTitle' | transloco"
-      [description]="'home.overview.emptyDescription' | transloco"
-      [actionText]="'home.overview.addItem' | transloco"
-      (actionClick)="onNavigateToAddItem()">
-    </pantry-empty-state>
-    @if (lowStockIngredients().length > 0) {
-      <pantry-low-stock-container
-        [items]="lowStockIngredients()"
-        [addingIngredientId]="addingLowStockId()"
-        (addToShoppingList)="onAddLowStockToShoppingList($event)" />
-    }
   } @else {
-    @if (expiredItemsCount() === 0 && expiringSoonItemsCount() > 0) {
+    @if (subscriptionAlerts().length > 0) {
       <pantry-alert
-        variant="warning"
-        [title]="'home.overview.soonCallout' | transloco: { count: expiringSoonItemsCount() }">
-        <p>{{ 'home.overview.soonDescription' | transloco }}</p>
-        <button (click)="onNavigateToRecipes()" class="btn-secondary mt-3">
-          {{ 'home.recipe.browseAll' | transloco }}
-        </button>
+        [variant]="hasExpiredSubscription() ? 'danger' : 'warning'"
+        [title]="subscriptionAlertTitle()">
+        @if (subscriptionAlerts().length === 1) {
+          <p>{{ subscriptionAlertDetail(subscriptionAlerts()[0]) }}</p>
+        } @else {
+          <ul class="space-y-1.5 mt-1">
+            @for (sub of subscriptionAlerts(); track sub.id) {
+              <li class="flex flex-wrap items-center justify-between gap-2">
+                <span>{{ subscriptionAlertDetail(sub) }}</span>
+                <a
+                  [routerLink]="['/dining/providers', sub.id, 'edit']"
+                  class="type-label underline underline-offset-2 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded">
+                  {{ 'home.subscriptions.review' | transloco }}
+                </a>
+              </li>
+            }
+          </ul>
+        }
+        <a
+          alertActions
+          [routerLink]="
+            subscriptionAlerts().length === 1
+              ? ['/dining/providers', subscriptionAlerts()[0].id, 'edit']
+              : ['/dining/providers']
+          "
+          class="btn-ghost shrink-0">
+          {{
+            (subscriptionAlerts().length === 1
+              ? 'home.subscriptions.reviewOne'
+              : 'home.subscriptions.manageAll'
+            ) | transloco
+          }}
+          <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
+        </a>
       </pantry-alert>
     }
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-      <section
-        class="flex flex-col min-w-0 min-h-[340px] lg:max-h-[480px]"
-        [attr.aria-label]="'home.overview.stockOverview' | transloco">
-        @if (expiredItemsCount() > 0 || expiringSoonItemsCount() > 0) {
-          <div
-            pantryCard
-            padding="md"
-            class="flex flex-col gap-6 min-h-0 flex-1 lg:overflow-y-auto">
-            @if (expiredItemsCount() > 0) {
-              <pantry-items-container
-                [embedded]="true"
-                [titleKey]="'dashboard.expiredItems.title'"
-                [items]="expiredItems()"
-                [footerMessageKey]="'dashboard.expiredItems.moreItems'"
-                (removeItem)="onRemoveItem($event)">
-              </pantry-items-container>
-            }
-            @if (expiringSoonItemsCount() > 0) {
-              <pantry-items-container
-                [embedded]="true"
-                [titleKey]="'dashboard.expiringSoonItems.title'"
-                [items]="soonToExpireItems()"
-                [footerMessageKey]="'dashboard.expiringSoonItems.moreItems'"
-                (removeItem)="onRemoveItem($event)">
-              </pantry-items-container>
-            }
-          </div>
-        } @else {
-          <pantry-empty-state
-            class="flex-1 h-full"
-            icon="pi pi-check"
-            [title]="'home.overview.allClear' | transloco"
-            [description]="'home.overview.allClearDescription' | transloco"
-            [actionText]="'home.overview.viewInventory' | transloco"
-            (actionClick)="onNavigateToInventory()">
-          </pantry-empty-state>
-        }
-      </section>
-      <pantry-cookable-recipes-container
-        class="min-w-0 h-full min-h-[340px] lg:max-h-[480px]"
-        [recipes]="recipes()"
-        [allRecipes]="allRecipes()"
-        [units]="units()"
-        [pantryItems]="items()"></pantry-cookable-recipes-container>
-    </div>
-    @if (lowStockIngredients().length > 0) {
-      <pantry-low-stock-container
-        [items]="lowStockIngredients()"
-        [addingIngredientId]="addingLowStockId()"
-        (addToShoppingList)="onAddLowStockToShoppingList($event)" />
+
+    @if (checkedShoppingItems().length > 0) {
+      <pantry-alert
+        variant="info"
+        [title]="
+          (checkedShoppingItems().length === 1
+            ? 'home.restock.readyOne'
+            : 'home.restock.readyOther'
+          ) | transloco: { count: checkedShoppingItems().length }
+        ">
+        <p>{{ 'home.restock.description' | transloco }}</p>
+        <a alertActions routerLink="/shopping-list/restock" class="btn-ghost shrink-0">
+          {{ 'home.restock.cta' | transloco }}
+          <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
+        </a>
+      </pantry-alert>
     }
-    <pantry-location-overview-container [items]="items()" [locations]="locations()">
-    </pantry-location-overview-container>
+
+    <!-- Unified status ledger -->
+    <section
+      pantryCard
+      padding="none"
+      class="overflow-hidden"
+      [attr.aria-label]="'home.status.ariaLabel' | transloco">
+      <div class="grid grid-cols-2 lg:grid-cols-4">
+        <!-- Inventory -->
+        <a
+          routerLink="/inventory/items"
+          class="group relative flex flex-col justify-between gap-2 px-3.5 py-3.5 sm:px-5 sm:py-4 min-w-0 border-b border-e border-surface-200/80 dark:border-white/8 lg:border-b-0 transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-100/75 dark:hover:bg-white/[0.04] active:bg-surface-200/60 dark:active:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-700 dark:focus-visible:ring-primary-400">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <i
+                class="pi pi-box text-xs text-surface-500 dark:text-surface-400 shrink-0 transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-700 dark:group-hover:text-surface-200"
+                aria-hidden="true"></i>
+              <span
+                class="type-label text-surface-600 dark:text-surface-300 truncate transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-900 dark:group-hover:text-white">
+                {{ 'home.status.inStock' | transloco }}
+              </span>
+            </div>
+            <i
+              class="pi pi-arrow-up-right text-xs text-surface-400 dark:text-surface-500 opacity-45 sm:opacity-0 sm:-translate-x-0.5 sm:translate-y-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:text-primary-700 dark:group-hover:text-primary-300 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:text-primary-700 dark:group-focus-visible:text-primary-300 transition-[opacity,transform,color] duration-[180ms] ease-out motion-reduce:transition-none motion-reduce:transform-none shrink-0"
+              aria-hidden="true"></i>
+          </div>
+          <div class="flex flex-col gap-1 min-w-0">
+            <span class="type-value tabular-nums text-surface-900 dark:text-white truncate">
+              {{ totalItemsCount() }}
+            </span>
+            <span class="type-meta tabular-nums flex items-center gap-1.5 min-w-0">
+              @if (totalItemsCount() === 0) {
+                <span
+                  class="text-surface-500 dark:text-surface-400 group-hover:text-surface-600 dark:group-hover:text-surface-300 transition-colors duration-[180ms] motion-reduce:transition-none truncate">
+                  {{ 'home.status.noItems' | transloco }}
+                </span>
+              } @else if (expiredItemsCount() > 0 && expiringSoonItemsCount() > 0) {
+                <span
+                  data-status-dot="expired"
+                  class="w-1.5 h-1.5 rounded-full bg-rose-600 dark:bg-rose-400 shrink-0"
+                  aria-hidden="true"></span>
+                <span class="font-medium text-rose-700 dark:text-rose-300 truncate">
+                  {{
+                    'home.status.expiredAndExpiring'
+                      | transloco
+                        : { expired: expiredItemsCount(), expiring: expiringSoonItemsCount() }
+                  }}
+                </span>
+              } @else if (expiredItemsCount() > 0) {
+                <span
+                  data-status-dot="expired"
+                  class="w-1.5 h-1.5 rounded-full bg-rose-600 dark:bg-rose-400 shrink-0"
+                  aria-hidden="true"></span>
+                <span class="font-medium text-rose-700 dark:text-rose-300 truncate">
+                  {{ 'home.status.expiredOnly' | transloco: { count: expiredItemsCount() } }}
+                </span>
+              } @else if (expiringSoonItemsCount() > 0) {
+                <span
+                  data-status-dot="expiring"
+                  class="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0"
+                  aria-hidden="true"></span>
+                <span class="font-medium text-amber-700 dark:text-amber-300 truncate">
+                  {{ 'home.status.expiringOnly' | transloco: { count: expiringSoonItemsCount() } }}
+                </span>
+              } @else {
+                <span
+                  data-status-dot="fresh"
+                  class="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400 shrink-0"
+                  aria-hidden="true"></span>
+                <span class="font-medium text-emerald-700 dark:text-emerald-300 truncate">
+                  {{ 'home.status.allFresh' | transloco }}
+                </span>
+              }
+            </span>
+          </div>
+        </a>
+
+        <!-- Meal plan -->
+        <a
+          routerLink="/meal-planner"
+          class="group relative flex flex-col justify-between gap-2 px-3.5 py-3.5 sm:px-5 sm:py-4 min-w-0 border-b border-surface-200/80 dark:border-white/8 lg:border-b-0 lg:border-e transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-100/75 dark:hover:bg-white/[0.04] active:bg-surface-200/60 dark:active:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-700 dark:focus-visible:ring-primary-400">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <i
+                class="pi pi-calendar text-xs text-surface-500 dark:text-surface-400 shrink-0 transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-700 dark:group-hover:text-surface-200"
+                aria-hidden="true"></i>
+              <span
+                class="type-label text-surface-600 dark:text-surface-300 truncate transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-900 dark:group-hover:text-white">
+                {{ 'home.status.mealsToday' | transloco }}
+              </span>
+            </div>
+            <i
+              class="pi pi-arrow-up-right text-xs text-surface-400 dark:text-surface-500 opacity-45 sm:opacity-0 sm:-translate-x-0.5 sm:translate-y-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:text-primary-700 dark:group-hover:text-primary-300 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:text-primary-700 dark:group-focus-visible:text-primary-300 transition-[opacity,transform,color] duration-[180ms] ease-out motion-reduce:transition-none motion-reduce:transform-none shrink-0"
+              aria-hidden="true"></i>
+          </div>
+          <div class="flex flex-col gap-1 min-w-0">
+            <span class="type-value tabular-nums text-surface-900 dark:text-white truncate">
+              {{ todayMeals().length }}
+            </span>
+            <span class="type-meta tabular-nums flex items-center gap-1.5 min-w-0">
+              <span
+                class="text-surface-500 dark:text-surface-400 group-hover:text-surface-600 dark:group-hover:text-surface-300 transition-colors duration-[180ms] motion-reduce:transition-none truncate">
+                @if (weekMealsCount() === 0) {
+                  {{ 'home.status.nonePlannedWeek' | transloco }}
+                } @else if (weekMealsCount() === 1) {
+                  {{ 'home.status.weekPlannedOne' | transloco }}
+                } @else {
+                  {{ 'home.status.weekPlannedOther' | transloco: { count: weekMealsCount() } }}
+                }
+              </span>
+            </span>
+          </div>
+        </a>
+
+        <!-- Shopping list -->
+        <a
+          routerLink="/shopping-list"
+          class="group relative flex flex-col justify-between gap-2 px-3.5 py-3.5 sm:px-5 sm:py-4 min-w-0 border-e border-surface-200/80 dark:border-white/8 transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-100/75 dark:hover:bg-white/[0.04] active:bg-surface-200/60 dark:active:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-700 dark:focus-visible:ring-primary-400">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <i
+                class="pi pi-shopping-cart text-xs text-surface-500 dark:text-surface-400 shrink-0 transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-700 dark:group-hover:text-surface-200"
+                aria-hidden="true"></i>
+              <span
+                class="type-label text-surface-600 dark:text-surface-300 truncate transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-900 dark:group-hover:text-white">
+                {{ 'home.status.toBuy' | transloco }}
+              </span>
+            </div>
+            <i
+              class="pi pi-arrow-up-right text-xs text-surface-400 dark:text-surface-500 opacity-45 sm:opacity-0 sm:-translate-x-0.5 sm:translate-y-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:text-primary-700 dark:group-hover:text-primary-300 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:text-primary-700 dark:group-focus-visible:text-primary-300 transition-[opacity,transform,color] duration-[180ms] ease-out motion-reduce:transition-none motion-reduce:transform-none shrink-0"
+              aria-hidden="true"></i>
+          </div>
+          <div class="flex flex-col gap-1 min-w-0">
+            <span class="type-value tabular-nums text-surface-900 dark:text-white truncate">
+              {{ uncheckedShoppingItems().length }}
+            </span>
+            <span class="type-meta tabular-nums flex items-center gap-1.5 min-w-0">
+              @if (checkedShoppingItems().length > 0) {
+                <span
+                  data-status-dot="fresh"
+                  class="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400 shrink-0"
+                  aria-hidden="true"></span>
+                <span class="font-medium text-emerald-700 dark:text-emerald-300 truncate">
+                  {{
+                    'home.status.checkedReady' | transloco: { count: checkedShoppingItems().length }
+                  }}
+                </span>
+              } @else {
+                <span
+                  class="text-surface-500 dark:text-surface-400 group-hover:text-surface-600 dark:group-hover:text-surface-300 transition-colors duration-[180ms] motion-reduce:transition-none truncate">
+                  @if (shoppingStoreCount() === 1) {
+                    {{ 'home.status.storesOne' | transloco }}
+                  } @else if (shoppingStoreCount() > 1) {
+                    {{ 'home.status.storesOther' | transloco: { count: shoppingStoreCount() } }}
+                  } @else {
+                    {{ 'home.status.allCaughtUp' | transloco }}
+                  }
+                </span>
+              }
+            </span>
+          </div>
+        </a>
+
+        <!-- Dining spend -->
+        <a
+          routerLink="/dining"
+          class="group relative flex flex-col justify-between gap-2 px-3.5 py-3.5 sm:px-5 sm:py-4 min-w-0 transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-100/75 dark:hover:bg-white/[0.04] active:bg-surface-200/60 dark:active:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-700 dark:focus-visible:ring-primary-400">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <i
+                class="pi pi-receipt text-xs text-surface-500 dark:text-surface-400 shrink-0 transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-700 dark:group-hover:text-surface-200"
+                aria-hidden="true"></i>
+              <span
+                class="type-label text-surface-600 dark:text-surface-300 truncate transition-colors duration-[180ms] motion-reduce:transition-none group-hover:text-surface-900 dark:group-hover:text-white">
+                {{ 'home.status.diningMonth' | transloco: { month: currentMonthLabel() } }}
+              </span>
+            </div>
+            <i
+              class="pi pi-arrow-up-right text-xs text-surface-400 dark:text-surface-500 opacity-45 sm:opacity-0 sm:-translate-x-0.5 sm:translate-y-0.5 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:text-primary-700 dark:group-hover:text-primary-300 group-focus-visible:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:translate-y-0 group-focus-visible:text-primary-700 dark:group-focus-visible:text-primary-300 transition-[opacity,transform,color] duration-[180ms] ease-out motion-reduce:transition-none motion-reduce:transform-none shrink-0"
+              aria-hidden="true"></i>
+          </div>
+          <div class="flex flex-col gap-1 min-w-0">
+            <span class="type-value tabular-nums text-surface-900 dark:text-white truncate">
+              {{ monthlyDiningSpendFormatted() }}
+            </span>
+            <span class="type-meta tabular-nums flex items-center gap-1.5 min-w-0">
+              <span
+                class="text-surface-500 dark:text-surface-400 group-hover:text-surface-600 dark:group-hover:text-surface-300 transition-colors duration-[180ms] motion-reduce:transition-none truncate">
+                @if (monthlyDiningOrders().length === 0) {
+                  {{ 'home.status.noOrdersMonth' | transloco }}
+                } @else if (monthlyDiningOrders().length === 1) {
+                  {{ 'home.status.ordersOne' | transloco }}
+                } @else {
+                  {{
+                    'home.status.ordersOther' | transloco: { count: monthlyDiningOrders().length }
+                  }}
+                }
+              </span>
+            </span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Asymmetric 8/4 workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Primary column: Meals, Cookable recipes, Running low -->
+      <div class="lg:col-span-8 flex flex-col gap-6 min-w-0">
+        <pantry-today-meals-container
+          [meals]="todayMeals()"
+          [missingCountByMealId]="todayMissingCountByMealId()"
+          [canEdit]="canEdit()" />
+
+        <pantry-cookable-recipes-container
+          class="min-w-0"
+          [recipes]="recipes()"
+          [allRecipes]="allRecipes()"
+          [units]="units()"
+          [pantryItems]="items()" />
+
+        @if (lowStockIngredients().length > 0) {
+          <pantry-low-stock-container
+            [items]="lowStockIngredients()"
+            [addingIngredientId]="addingLowStockId()"
+            (addToShoppingList)="onAddLowStockToShoppingList($event)" />
+        }
+      </div>
+
+      <!-- Utility rail: Stock attention, Shopping list, Storage locations -->
+      <aside class="lg:col-span-4 flex flex-col gap-6 min-w-0">
+        <section [attr.aria-label]="'home.overview.stockOverview' | transloco">
+          @if (totalItemsCount() === 0) {
+            <pantry-empty-state
+              icon="pi pi-box"
+              [title]="'home.overview.emptyTitle' | transloco"
+              [description]="'home.overview.emptyDescription' | transloco"
+              [actionText]="'home.overview.addItem' | transloco"
+              (actionClick)="onNavigateToAddItem()">
+            </pantry-empty-state>
+          } @else if (expiredItemsCount() > 0 || expiringSoonItemsCount() > 0) {
+            <div pantryCard padding="md" class="flex flex-col gap-6">
+              @if (expiredItemsCount() > 0) {
+                <pantry-items-container
+                  [embedded]="true"
+                  [titleKey]="'dashboard.expiredItems.title'"
+                  [items]="expiredItems()"
+                  [footerMessageKey]="'dashboard.expiredItems.moreItems'"
+                  (removeItem)="onRemoveItem($event)">
+                </pantry-items-container>
+              }
+              @if (expiringSoonItemsCount() > 0) {
+                <pantry-items-container
+                  [embedded]="true"
+                  [titleKey]="'dashboard.expiringSoonItems.title'"
+                  [items]="soonToExpireItems()"
+                  [footerMessageKey]="'dashboard.expiringSoonItems.moreItems'"
+                  (removeItem)="onRemoveItem($event)">
+                </pantry-items-container>
+              }
+            </div>
+          } @else {
+            <div pantryCard padding="md" class="flex flex-col gap-3">
+              <div class="flex items-start gap-3">
+                <span
+                  class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0"
+                  aria-hidden="true">
+                  <i class="pi pi-check text-sm"></i>
+                </span>
+                <div class="min-w-0">
+                  <h2 class="type-label text-surface-900 dark:text-white">
+                    {{ 'home.overview.allClear' | transloco }}
+                  </h2>
+                  <p class="type-meta text-surface-500 dark:text-surface-400 mt-0.5">
+                    {{ 'home.overview.allClearDescription' | transloco }}
+                  </p>
+                </div>
+              </div>
+              <a routerLink="/inventory/items" class="btn-ghost self-start -ms-3.5">
+                {{ 'home.overview.viewInventory' | transloco }}
+                <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
+              </a>
+            </div>
+          }
+        </section>
+
+        <pantry-shopping-overview-container [items]="shoppingItems()" [canEdit]="canEdit()" />
+
+        <pantry-location-overview-container [items]="items()" [locations]="locations()" />
+      </aside>
+    </div>
   }
 </div>

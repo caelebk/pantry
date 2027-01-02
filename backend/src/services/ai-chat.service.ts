@@ -4,7 +4,8 @@
  * and safe Approve/Deny continuation for destructive tools.
  */
 
-import { LlmMessage } from '../ai/providers/provider.types.ts';
+import { LlmImagePart, LlmMessage } from '../ai/providers/provider.types.ts';
+import { loadKitchenMediaImage } from '../ai/vision/image-input.ts';
 import {
   buildKitchenReferencePrompt,
   checkToolPermission,
@@ -16,14 +17,18 @@ import { AppError } from '../middleware/errorHandler.ts';
 import {
   AiConversationDetailDTO,
   AiConversationDTO,
+  AiMessageAttachmentDTO,
   AiMessageDTO,
   AiPendingToolCallDTO,
   AiToolCallRecord,
 } from '../models/data-models/ai.model.ts';
 import { aiProviderService, ResolvedProviderConfig } from './ai-provider.service.ts';
 
-const MAX_TOOL_ITERATIONS = 6;
+export const MAX_TOOL_ITERATIONS = 12;
+const MAX_HISTORY_IMAGES = 8;
 const PENDING_APPROVAL_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const TOOL_STEP_LIMIT_INSTRUCTION =
+  'You have reached the tool step limit for this turn. Do not request any more tools. Provide a concise final summary of everything completed so far based on the tool results, and note anything remaining that the user can ask you to continue.';
 
 export type ChatSseEvent =
   | { type: 'conversation'; conversationId: string; title: string }
@@ -53,6 +58,7 @@ interface MessageRow {
   conversation_id: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string | null;
+  attachments_json: string | null;
   tool_calls_json: string | null;
   tool_call_id: string | null;
   tool_name: string | null;
@@ -86,6 +92,34 @@ function mapConversation(row: ConversationRow): AiConversationDTO {
   };
 }
 
+function parseAttachmentsJson(raw: string | null): AiMessageAttachmentDTO[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return undefined;
+    const valid: AiMessageAttachmentDTO[] = [];
+    for (const item of parsed) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as { mediaId?: unknown }).mediaId === 'string' &&
+        typeof (item as { mimeType?: unknown }).mimeType === 'string'
+      ) {
+        const mediaId = (item as { mediaId: string }).mediaId;
+        const mimeType = (item as { mimeType: string }).mimeType;
+        valid.push({
+          mediaId,
+          url: `/api/v1/media/${mediaId}`,
+          mimeType,
+        });
+      }
+    }
+    return valid.length > 0 ? valid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function mapMessage(row: MessageRow): AiMessageDTO {
   let toolCalls: AiToolCallRecord[] | undefined;
   if (row.tool_calls_json) {
@@ -95,11 +129,13 @@ function mapMessage(row: MessageRow): AiMessageDTO {
       toolCalls = undefined;
     }
   }
+  const attachments = parseAttachmentsJson(row.attachments_json);
   return {
     id: row.id,
     conversationId: row.conversation_id,
     role: row.role,
     content: row.content ?? '',
+    attachments,
     toolCalls,
     toolCallId: row.tool_call_id ?? undefined,
     toolName: row.tool_name ?? undefined,
@@ -127,20 +163,36 @@ function mapPendingTool(row: PendingToolRow): AiPendingToolCallDTO {
   };
 }
 
-function deriveTitle(message: string): string {
+function deriveTitle(message: string, hasImages = false): string {
   const clean = message.replace(/\s+/g, ' ').trim();
-  if (clean.length <= 56) return clean || 'Kitchen chat';
+  if (!clean) return hasImages ? 'Photo chat' : 'Kitchen chat';
+  if (clean.length <= 56) return clean;
   return `${clean.slice(0, 53)}...`;
 }
 
 function summarizeToolResult(toolName: string, result: unknown): string {
   if (result && typeof result === 'object') {
     const rec = result as Record<string, unknown>;
+    if (Array.isArray(rec.deductions)) {
+      const lowStockCount = Array.isArray(rec.lowStockIngredients)
+        ? rec.lowStockIngredients.length
+        : 0;
+      const suffix = lowStockCount > 0 ? `, ${lowStockCount} low-stock alert(s)` : '';
+      return `Cooked recipe (${rec.deductions.length} deduction(s)${suffix})`;
+    }
+    if (typeof rec.addedCount === 'number' && typeof rec.mergedCount === 'number') {
+      return `Synced ${rec.addedCount} added, ${rec.mergedCount} merged`;
+    }
+    if (Array.isArray(rec.expiringItems) && Array.isArray(rec.tonightMeals)) {
+      return `Digest: ${rec.expiringItems.length} expiring, ${rec.tonightMeals.length} meal(s) today`;
+    }
     if (typeof rec.count === 'number') return `${toolName} (${rec.count} items)`;
     if (typeof rec.addedCount === 'number') return `Added ${rec.addedCount} item(s)`;
     if (typeof rec.restockedCount === 'number') return `Restocked ${rec.restockedCount} item(s)`;
     if (typeof rec.deletedCount === 'number') return `Deleted ${rec.deletedCount} item(s)`;
     if (typeof rec.clearedCount === 'number') return `Cleared ${rec.clearedCount} item(s)`;
+    if (rec.archived === true) return `Archived ${rec.name || rec.label || rec.id || toolName}`;
+    if (rec.removed === true) return `Removed link (${toolName})`;
     if (rec.deleted === true) return `Deleted ${rec.name || rec.label || rec.id}`;
     if (typeof rec.name === 'string') return `${toolName}: ${rec.name}`;
     if (typeof rec.label === 'string') return `${toolName}: ${rec.label}`;
@@ -237,6 +289,7 @@ export class AiChatService {
     msg: {
       role: 'user' | 'assistant' | 'tool';
       content: string;
+      attachments?: AiMessageAttachmentDTO[];
       toolCalls?: AiToolCallRecord[];
       toolCallId?: string;
       toolName?: string;
@@ -245,13 +298,16 @@ export class AiChatService {
     const db = getDB();
     const id = crypto.randomUUID();
     db.prepare(`
-      INSERT INTO ai_messages (id, conversation_id, role, content, tool_calls_json, tool_call_id, tool_name)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO ai_messages (
+        id, conversation_id, role, content, attachments_json, tool_calls_json, tool_call_id, tool_name
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       conversationId,
       msg.role,
       msg.content,
+      msg.attachments && msg.attachments.length > 0 ? JSON.stringify(msg.attachments) : null,
       msg.toolCalls ? JSON.stringify(msg.toolCalls) : null,
       msg.toolCallId ?? null,
       msg.toolName ?? null,
@@ -285,7 +341,7 @@ export class AiChatService {
     }
   }
 
-  private loadLlmHistory(conversationId: string): LlmMessage[] {
+  private async loadLlmHistory(conversationId: string, kitchenId: string): Promise<LlmMessage[]> {
     const db = getDB();
     const rows = db.prepare(`
       SELECT * FROM ai_messages
@@ -293,29 +349,88 @@ export class AiChatService {
       ORDER BY created_at ASC, rowid ASC
     `).all(conversationId) as MessageRow[];
 
-    return rows.map((r) => {
-      const mapped = mapMessage(r);
-      return {
-        role: mapped.role,
-        content: mapped.content,
-        toolCalls: mapped.toolCalls,
-        toolCallId: mapped.toolCallId,
-        toolName: mapped.toolName,
-      };
-    });
+    const mapped = rows.map(mapMessage);
+    const messages: LlmMessage[] = mapped.map((m) => ({
+      role: m.role,
+      content: m.content,
+      toolCalls: m.toolCalls,
+      toolCallId: m.toolCallId,
+      toolName: m.toolName,
+    }));
+
+    // Walk newest-to-oldest so the most recent turns keep their images up to MAX_HISTORY_IMAGES.
+    let remainingImages = MAX_HISTORY_IMAGES;
+    for (let i = mapped.length - 1; i >= 0; i--) {
+      const m = mapped[i];
+      if (m.role !== 'user' || !m.attachments || m.attachments.length === 0) continue;
+      if (remainingImages <= 0) break;
+
+      const loaded: LlmImagePart[] = [];
+      let missingCount = 0;
+
+      for (let j = m.attachments.length - 1; j >= 0; j--) {
+        if (remainingImages <= 0) break;
+        const att = m.attachments[j];
+        try {
+          const img = await loadKitchenMediaImage(kitchenId, att.mediaId);
+          loaded.unshift({ mimeType: img.mimeType, base64: img.imageBase64 });
+          remainingImages--;
+        } catch {
+          missingCount++;
+        }
+      }
+
+      if (loaded.length > 0) {
+        messages[i].images = loaded;
+      }
+      if (missingCount > 0) {
+        const note = missingCount === 1
+          ? '[Attached image is no longer available]'
+          : `[${missingCount} attached images are no longer available]`;
+        messages[i].content = messages[i].content ? `${messages[i].content}\n${note}` : note;
+      }
+    }
+
+    return messages;
   }
 
   async *streamChat(params: {
-    message: string;
+    message?: string;
+    mediaIds?: string[];
     conversationId?: string;
     providerConfigId?: string;
     ctx: ToolExecutionContext;
     signal?: AbortSignal;
+    /** Optional internal override for testing iteration caps without hitting the default limit. */
+    maxToolIterations?: number;
   }): AsyncGenerator<ChatSseEvent, void, unknown> {
     const resolved = await aiProviderService.resolveForExecution(
       params.ctx.kitchenId,
       params.providerConfigId,
     );
+
+    const trimmedMessage = (params.message ?? '').trim();
+    const mediaIds = params.mediaIds?.map((id) => id.trim()).filter(Boolean) ?? [];
+    const attachments: AiMessageAttachmentDTO[] = [];
+
+    if (mediaIds.length > 0) {
+      if (resolved.dto.visionSupport === 'no') {
+        throw new AppError(
+          400,
+          `Selected model endpoint "${resolved.dto.name}" does not support image inputs. Choose a vision-capable model or enable "Can read images" in Endpoints.`,
+        );
+      }
+
+      // Validate kitchen tenancy & image format/size before persisting conversation or message.
+      for (const mediaId of mediaIds) {
+        const img = await loadKitchenMediaImage(params.ctx.kitchenId, mediaId);
+        attachments.push({
+          mediaId,
+          url: `/api/v1/media/${mediaId}`,
+          mimeType: img.mimeType,
+        });
+      }
+    }
 
     let conversation: AiConversationDTO;
     if (params.conversationId) {
@@ -329,7 +444,7 @@ export class AiChatService {
       conversation = this.createConversation(
         params.ctx.kitchenId,
         params.ctx.userId,
-        deriveTitle(params.message),
+        deriveTitle(trimmedMessage, attachments.length > 0),
         resolved.dto.id,
       );
     }
@@ -350,10 +465,17 @@ export class AiChatService {
 
     this.appendMessage(conversation.id, {
       role: 'user',
-      content: params.message.trim(),
+      content: trimmedMessage,
+      attachments: attachments.length > 0 ? attachments : undefined,
     });
 
-    yield* this.runToolLoop(conversation.id, resolved, params.ctx, params.signal);
+    yield* this.runToolLoop(
+      conversation.id,
+      resolved,
+      params.ctx,
+      params.signal,
+      params.maxToolIterations,
+    );
   }
 
   async *resolvePendingToolCall(params: {
@@ -478,20 +600,30 @@ export class AiChatService {
     resolved: ResolvedProviderConfig,
     ctx: ToolExecutionContext,
     signal?: AbortSignal,
+    maxToolIterations?: number,
   ): AsyncGenerator<ChatSseEvent, void, unknown> {
+    const maxIterations = maxToolIterations ?? MAX_TOOL_ITERATIONS;
     const registry = ensureToolsRegistered();
     const kitchenRef = await buildKitchenReferencePrompt(ctx.kitchenId);
     const systemPrompt = [
       'You are Pantry Assistant, a calm, practical household kitchen assistant.',
-      'Help the user manage their physical stock (Ingredient Items), Ingredients catalog, Ingredient Groups, Recipes, Meal Planner, and Shopping List.',
-      'Always use Pantry tools to check real stock before answering questions about what is on hand or expiring. Be concise and practical.',
+      'Scope: Help the user manage physical stock (Ingredient Items), taxonomy (Ingredient Categories, Ingredient Groups, Ingredients), low-stock staples, Recipes, cooking & FIFO stock deductions, Meal Planner, Shopping List, Dining (Restaurants, Dishes, Delivery Providers), and Kitchen Digest.',
+      'Photos: When the user shares photos (fridge/pantry shelves, receipts, dishes, or recipes), inspect them directly and use Pantry tools to log items, meals, recipes, or shopping items.',
+      [
+        'Tool execution rules:',
+        '- Execute tool calls without narrating intermediate steps or writing filler lead-ins like "Now creating..." or trailing colons. Let tool calls run silently and write one clean final response once all tools finish.',
+        '- Batch independent read or write tool calls in parallel in a single turn whenever possible (for example, call list_ingredients and list_ingredient_groups_and_categories together, or create multiple missing ingredients in one turn).',
+        '- Before calling create_recipe or log_ingredient_item, check existing Ingredients and valid Units (using list_ingredients and the kitchen reference below) so you reuse exact IDs and units and avoid retries.',
+        '- Never claim an action succeeded before a tool result confirms it. If a tool returns an error, fix the input and retry or explain clearly what could not be completed.',
+      ].join('\n'),
+      'Response style: Always use Pantry tools to check real stock before answering questions about what is on hand or expiring. Be concise, practical, and easy to scan. After multi-step mutations, give a short grouped summary (bullet points of what was added, updated, or skipped) instead of play-by-play narration.',
       kitchenRef,
     ].join('\n\n');
 
     let toolsEnabled = true;
 
-    for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
-      const history = this.loadLlmHistory(conversationId);
+    for (let iteration = 0; iteration < maxIterations; iteration++) {
+      const history = await this.loadLlmHistory(conversationId, ctx.kitchenId);
       const messages: LlmMessage[] = [
         { role: 'system', content: systemPrompt },
         ...history,
@@ -500,7 +632,11 @@ export class AiChatService {
 
       let assistantText = '';
       let requestedToolCalls: AiToolCallRecord[] = [];
-      let streamError: { message: string; toolsUnsupported?: boolean } | null = null;
+      let streamError: {
+        message: string;
+        toolsUnsupported?: boolean;
+        visionUnsupported?: boolean;
+      } | null = null;
 
       for await (
         const event of resolved.adapter.streamChat({
@@ -520,7 +656,11 @@ export class AiChatService {
         } else if (event.type === 'tool_calls') {
           requestedToolCalls = event.toolCalls;
         } else if (event.type === 'error') {
-          streamError = { message: event.message, toolsUnsupported: event.toolsUnsupported };
+          streamError = {
+            message: event.message,
+            toolsUnsupported: event.toolsUnsupported,
+            visionUnsupported: event.visionUnsupported,
+          };
         }
       }
 
@@ -534,6 +674,15 @@ export class AiChatService {
               'Selected local model does not support tool calling; retrying in chat-only mode.',
           };
           continue;
+        }
+        if (streamError.visionUnsupported) {
+          yield {
+            type: 'error',
+            message:
+              `Selected model endpoint "${resolved.dto.name}" rejected the image input. Choose a vision-capable model or verify image support in Endpoints. (${streamError.message})`,
+          };
+          yield { type: 'done', conversationId };
+          return;
         }
         yield { type: 'error', message: streamError.message };
         yield { type: 'done', conversationId };
@@ -670,6 +819,46 @@ export class AiChatService {
         yield { type: 'done', conversationId };
         return;
       }
+    }
+
+    // Guaranteed tool-free wrap-up turn so the user never ends on a dangling tool call.
+    const wrapUpHistory = await this.loadLlmHistory(conversationId, ctx.kitchenId);
+    const wrapUpMessages: LlmMessage[] = [
+      { role: 'system', content: systemPrompt },
+      ...wrapUpHistory,
+      { role: 'system', content: TOOL_STEP_LIMIT_INSTRUCTION },
+    ];
+
+    let finalText = '';
+    let wrapUpError: string | null = null;
+
+    for await (
+      const event of resolved.adapter.streamChat({
+        baseUrl: resolved.dto.baseUrl,
+        modelId: resolved.dto.modelId,
+        apiKey: resolved.apiKey,
+        temperature: resolved.dto.temperature,
+        maxTokens: resolved.dto.maxTokens,
+        messages: wrapUpMessages,
+        tools: [],
+        signal,
+      })
+    ) {
+      if (event.type === 'text_delta') {
+        finalText += event.text;
+        yield { type: 'text_delta', text: event.text };
+      } else if (event.type === 'error') {
+        wrapUpError = event.message;
+      }
+    }
+
+    if (finalText) {
+      this.appendMessage(conversationId, {
+        role: 'assistant',
+        content: finalText,
+      });
+    } else if (wrapUpError) {
+      yield { type: 'error', message: wrapUpError };
     }
 
     yield {

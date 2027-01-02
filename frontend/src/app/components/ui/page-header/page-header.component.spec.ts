@@ -65,7 +65,7 @@ describe('PageHeaderComponent', () => {
     expect(host.onBackClick).toHaveBeenCalledTimes(1);
   });
 
-  it('should render a router link when backLink is provided and center when centered is true', () => {
+  it('should render a router link when backLink is provided, keep back flush-left, and center title row when centered is true', () => {
     host.backLink.set('/kitchens');
     host.centered.set(true);
     fixture.detectChanges();
@@ -74,8 +74,13 @@ describe('PageHeaderComponent', () => {
     expect(backAnchor).toBeTruthy();
     expect(backAnchor.getAttribute('href')).toBe('/kitchens');
 
-    const wrapper = fixture.nativeElement.querySelector('pantry-page-header > div') as HTMLElement;
-    expect(wrapper.className).toContain('md:w-[50vw]');
-    expect(wrapper.className).toContain('mx-auto');
+    const [backRow, headerWrapper] = Array.from(
+      fixture.nativeElement.querySelectorAll('pantry-page-header > div'),
+    ) as HTMLElement[];
+    expect(backRow.className).toBe('w-full');
+    expect(backRow.contains(backAnchor)).toBe(true);
+    expect(headerWrapper.className).toContain('md:w-[50vw]');
+    expect(headerWrapper.className).toContain('mx-auto');
+    expect(headerWrapper.contains(backAnchor)).toBe(false);
   });
 });

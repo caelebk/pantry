@@ -19,6 +19,7 @@ export interface SegmentedOption<T = string> {
   value: T;
   label: string;
   icon?: string;
+  disabled?: boolean;
 }
 
 /** Single-select radio group. Two-way bind with `[(value)]`. Arrow keys move and select. */
@@ -50,7 +51,7 @@ export interface SegmentedOption<T = string> {
           role="radio"
           [attr.aria-checked]="isSelected(option.value)"
           [attr.tabindex]="tabIndexFor(i)"
-          [disabled]="disabled()"
+          [disabled]="disabled() || !!option.disabled"
           (click)="select(option.value)"
           (keydown)="onKeydown($event, i)"
           [class]="optionClasses(isSelected(option.value))">
@@ -81,10 +82,12 @@ export class SegmentedControlComponent<T = string> {
     this.options().findIndex((o) => o.value === this.value()),
   );
 
-  /** The selected option is the tab stop; with no selection the first option is. */
+  /** The selected option is the tab stop; with no selection the first enabled option is. */
   private activeIndex = computed(() => {
     const index = this.selectedIndex();
-    return index === -1 ? 0 : index;
+    if (index !== -1 && !this.options()[index]?.disabled) return index;
+    const firstEnabled = this.options().findIndex((o) => !o.disabled);
+    return firstEnabled === -1 ? 0 : firstEnabled;
   });
 
   private readonly pillRect = signal<{ left: number; width: number }>({ left: 0, width: 0 });
@@ -153,34 +156,52 @@ export class SegmentedControlComponent<T = string> {
   }
 
   select(value: T): void {
-    if (!this.disabled()) {
+    const opt = this.options().find((o) => o.value === value);
+    if (!this.disabled() && !opt?.disabled) {
       this.value.set(value);
     }
   }
 
   onKeydown(event: KeyboardEvent, index: number): void {
-    const count = this.options().length;
-    let target: number;
+    const opts = this.options();
+    const count = opts.length;
+    if (count === 0) return;
+
+    const findNextEnabled = (start: number, step: 1 | -1): number => {
+      for (let offset = 1; offset <= count; offset++) {
+        const candidate = (start + step * offset + count) % count;
+        if (!opts[candidate].disabled) return candidate;
+      }
+      return -1;
+    };
+
+    let target = -1;
     switch (event.key) {
       case 'ArrowRight':
       case 'ArrowDown':
-        target = (index + 1) % count;
+        target = findNextEnabled(index, 1);
         break;
       case 'ArrowLeft':
       case 'ArrowUp':
-        target = (index - 1 + count) % count;
+        target = findNextEnabled(index, -1);
         break;
       case 'Home':
-        target = 0;
+        target = opts.findIndex((o) => !o.disabled);
         break;
       case 'End':
-        target = count - 1;
+        for (let i = count - 1; i >= 0; i--) {
+          if (!opts[i].disabled) {
+            target = i;
+            break;
+          }
+        }
         break;
       default:
         return;
     }
+    if (target < 0) return;
     event.preventDefault();
-    this.select(this.options()[target].value);
+    this.select(opts[target].value);
     const buttons = this.host.nativeElement.querySelectorAll<HTMLElement>('[role="radio"]');
     buttons[target]?.focus();
   }

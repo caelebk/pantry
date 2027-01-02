@@ -3,14 +3,24 @@
  */
 
 import { AppError } from '../../middleware/errorHandler.ts';
+import { ShelfLifeInputDTO } from '../../models/data-models/ingredient.model.ts';
+import { UpdateIngredientItemDTO } from '../../models/data-models/ingredient-item.model.ts';
+import { barcodeService } from '../../services/barcode.service.ts';
 import { ingredientCategoryService } from '../../services/ingredient-category.service.ts';
 import { ingredientGroupService } from '../../services/ingredient-group.service.ts';
 import { ingredientItemService } from '../../services/ingredient-item.service.ts';
 import { ingredientService } from '../../services/ingredients.service.ts';
 import { locationService } from '../../services/location.service.ts';
+import { shelfLifeService } from '../../services/shelf-life.service.ts';
 import { substitutionService } from '../../services/substitution.service.ts';
 import { unitService } from '../../services/units.service.ts';
 import { isValidUUID } from '../../utils/validators.ts';
+import { isValidSaveBarcodeMappingDTO } from '../../validators/barcode.validator.ts';
+import {
+  validateCreateIngredientCategoryDTO,
+  validateUpdateIngredientCategoryDTO,
+} from '../../validators/ingredient-category.validator.ts';
+import { isValidShelfLivesInput } from '../../validators/ingredient.validator.ts';
 import {
   resolveIngredientGroupId,
   resolveIngredientId,
@@ -32,6 +42,111 @@ function assertValidDateString(value: string, field: string): string {
     throw new AppError(400, `${field} must be a valid ISO date string (e.g. YYYY-MM-DD).`);
   }
   return value;
+}
+
+function assertStrictISODate(value: unknown, field: string): string {
+  if (typeof value !== 'string') {
+    throw new AppError(400, `${field} must be a valid YYYY-MM-DD date.`);
+  }
+  const trimmed = value.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) {
+    throw new AppError(400, `${field} must be a valid YYYY-MM-DD date.`);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    throw new AppError(400, `${field} must be a valid YYYY-MM-DD date.`);
+  }
+  return trimmed;
+}
+
+async function resolveParAndShelfLives(args: Record<string, unknown>): Promise<{
+  parLevelQuantity?: number | null;
+  parLevelUnitId?: number | null;
+  shelfLives?: ShelfLifeInputDTO[];
+}> {
+  const result: {
+    parLevelQuantity?: number | null;
+    parLevelUnitId?: number | null;
+    shelfLives?: ShelfLifeInputDTO[];
+  } = {};
+
+  if (args.parLevelQuantity === null) {
+    result.parLevelQuantity = null;
+  } else if (args.parLevelQuantity !== undefined) {
+    if (
+      typeof args.parLevelQuantity !== 'number' ||
+      !Number.isFinite(args.parLevelQuantity) ||
+      args.parLevelQuantity <= 0
+    ) {
+      throw new AppError(400, 'parLevelQuantity must be a positive number or null.');
+    }
+    result.parLevelQuantity = args.parLevelQuantity;
+  }
+
+  if (args.parLevelUnitId === null && args.parLevelUnitName === undefined) {
+    result.parLevelUnitId = null;
+  } else if (args.parLevelUnitId !== undefined || args.parLevelUnitName !== undefined) {
+    if (
+      args.parLevelUnitId !== undefined &&
+      args.parLevelUnitId !== null &&
+      (typeof args.parLevelUnitId !== 'number' || !Number.isInteger(args.parLevelUnitId))
+    ) {
+      throw new AppError(400, 'parLevelUnitId must be a positive integer or null.');
+    }
+    const resolvedUnitId = await resolveUnitId(
+      { unitId: args.parLevelUnitId, unitName: args.parLevelUnitName },
+      false,
+    );
+    if (resolvedUnitId !== undefined) {
+      result.parLevelUnitId = resolvedUnitId;
+    }
+  }
+
+  if (args.shelfLives !== undefined) {
+    if (!Array.isArray(args.shelfLives)) {
+      throw new AppError(400, 'shelfLives must be an array.');
+    }
+    const resolvedEntries: ShelfLifeInputDTO[] = [];
+    for (const rawEntry of args.shelfLives) {
+      if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
+        throw new AppError(
+          400,
+          'Each shelfLives entry must be an object with locationId or locationName and shelfLifeDays.',
+        );
+      }
+      const entry = rawEntry as Record<string, unknown>;
+      const locationId = await resolveLocationId({
+        locationId: entry.locationId,
+        locationName: entry.locationName,
+      });
+      const shelfLifeDays = entry.shelfLifeDays;
+      if (
+        typeof shelfLifeDays !== 'number' ||
+        !Number.isInteger(shelfLifeDays) ||
+        shelfLifeDays <= 0
+      ) {
+        throw new AppError(400, 'shelfLives[].shelfLifeDays must be a positive integer.');
+      }
+      resolvedEntries.push({ locationId, shelfLifeDays });
+    }
+    if (!isValidShelfLivesInput(resolvedEntries)) {
+      throw new AppError(
+        400,
+        'shelfLives entries must have unique locations and positive integer shelfLifeDays.',
+      );
+    }
+    result.shelfLives = resolvedEntries;
+  }
+
+  return result;
 }
 
 export const inventoryTools: ToolDefinition[] = [
@@ -61,6 +176,109 @@ export const inventoryTools: ToolDefinition[] = [
         ingredientGroupService.getAllIngredientGroups(ctx.kitchenId),
       ]);
       return { ingredientCategories: categories, ingredientGroups: groups };
+    },
+  },
+  {
+    name: 'create_ingredient_category',
+    description: 'Create a new Tier 1 Ingredient Category in the active kitchen.',
+    accessLevel: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: {
+          type: 'string',
+          description: 'Name of the Ingredient Category (e.g. "Protein & Dairy")',
+        },
+        color: {
+          type: 'string',
+          description: 'Optional 6-digit hex color code (e.g. "#10b981")',
+        },
+      },
+      required: ['name'],
+    },
+    execute: async (args, ctx) => {
+      const payload: Record<string, unknown> = { name: args.name };
+      if (args.color !== undefined) payload.color = args.color;
+      const validation = validateCreateIngredientCategoryDTO(payload);
+      if (!validation.valid) {
+        throw new AppError(400, validation.error);
+      }
+      const existingCategories = await ingredientCategoryService.getAllIngredientCategories(
+        ctx.kitchenId,
+      );
+      const duplicate = existingCategories.find(
+        (c) => c.name.trim().toLowerCase() === validation.data.name.trim().toLowerCase(),
+      );
+      if (duplicate) {
+        return {
+          alreadyExisted: true,
+          message: `Ingredient Category "${duplicate.name}" already exists in this kitchen.`,
+          ingredientCategory: duplicate,
+        };
+      }
+      return await ingredientCategoryService.createIngredientCategory(
+        validation.data,
+        ctx.kitchenId,
+        ctx.userId,
+      );
+    },
+  },
+  {
+    name: 'update_ingredient_category',
+    description: 'Update a Tier 1 Ingredient Category name or color.',
+    accessLevel: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer', description: 'Ingredient Category ID' },
+        name: { type: 'string', description: 'Updated Ingredient Category name' },
+        color: {
+          type: ['string', 'null'],
+          description: 'Updated 6-digit hex color code (e.g. "#10b981"), or null to clear',
+        },
+      },
+      required: ['id'],
+    },
+    execute: async (args, ctx) => {
+      const id = Number(args.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, 'Valid positive integer Ingredient Category id is required.');
+      }
+      const payload: Record<string, unknown> = {};
+      if (args.name !== undefined) payload.name = args.name;
+      if (args.color !== undefined) payload.color = args.color;
+      const validation = validateUpdateIngredientCategoryDTO(payload);
+      if (!validation.valid) {
+        throw new AppError(400, validation.error);
+      }
+      return await ingredientCategoryService.updateIngredientCategory(
+        id,
+        validation.data,
+        ctx.kitchenId,
+        ctx.userId,
+      );
+    },
+  },
+  {
+    name: 'delete_ingredient_category',
+    description:
+      'Permanently delete a Tier 1 Ingredient Category and unclassify its child Ingredient Groups.',
+    accessLevel: 'destructive',
+    summarize: (args) => `Delete Ingredient Category #${args.id}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer', description: 'Ingredient Category ID to delete' },
+      },
+      required: ['id'],
+    },
+    execute: async (args, ctx) => {
+      const id = Number(args.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, 'Valid positive integer Ingredient Category id is required.');
+      }
+      await ingredientCategoryService.deleteIngredientCategory(id, ctx.kitchenId);
+      return { deleted: true, id };
     },
   },
   {
@@ -184,7 +402,7 @@ export const inventoryTools: ToolDefinition[] = [
   {
     name: 'create_ingredient',
     description:
-      'Create a new Tier 3 Ingredient in the catalog (accepts unitId or unitName, and optional ingredientGroupId or ingredientGroupName).',
+      'Create a new Tier 3 Ingredient in the catalog (accepts unitId or unitName, optional ingredientGroupId or ingredientGroupName, optional staple par level, and per-location shelf-life defaults).',
     accessLevel: 'write',
     inputSchema: {
       type: 'object',
@@ -199,6 +417,31 @@ export const inventoryTools: ToolDefinition[] = [
         ingredientGroupName: {
           type: 'string',
           description: 'Optional Tier 2 Ingredient Group name',
+        },
+        parLevelQuantity: {
+          type: ['number', 'null'],
+          description: 'Optional target staple par-level quantity (> 0, or null)',
+        },
+        parLevelUnitId: {
+          type: ['integer', 'null'],
+          description: 'Optional unit ID for parLevelQuantity',
+        },
+        parLevelUnitName: {
+          type: 'string',
+          description: 'Optional human-readable unit name or symbol for parLevelQuantity',
+        },
+        shelfLives: {
+          type: 'array',
+          description: 'Optional per-location default shelf-life durations in days',
+          items: {
+            type: 'object',
+            properties: {
+              locationId: { type: 'integer' },
+              locationName: { type: 'string', description: 'e.g. "Fridge", "Freezer", "Pantry"' },
+              shelfLifeDays: { type: 'integer', description: 'Positive integer days' },
+            },
+            required: ['shelfLifeDays'],
+          },
         },
       },
       required: ['name'],
@@ -228,8 +471,20 @@ export const inventoryTools: ToolDefinition[] = [
           ingredientGroupName: args.ingredientGroupName,
         });
       }
+      const parAndShelf = await resolveParAndShelfLives(args);
       return await ingredientService.createIngredient(
-        { name, defaultUnitId: defaultUnitId!, ingredientGroupId },
+        {
+          name,
+          defaultUnitId: defaultUnitId!,
+          ingredientGroupId,
+          ...(parAndShelf.parLevelQuantity !== undefined
+            ? { parLevelQuantity: parAndShelf.parLevelQuantity }
+            : {}),
+          ...(parAndShelf.parLevelUnitId !== undefined
+            ? { parLevelUnitId: parAndShelf.parLevelUnitId }
+            : {}),
+          ...(parAndShelf.shelfLives !== undefined ? { shelfLives: parAndShelf.shelfLives } : {}),
+        },
         ctx.kitchenId,
         ctx.userId,
       );
@@ -237,7 +492,8 @@ export const inventoryTools: ToolDefinition[] = [
   },
   {
     name: 'update_ingredient',
-    description: 'Update an existing Tier 3 Ingredient name, group, or default unit.',
+    description:
+      'Update an existing Tier 3 Ingredient name, group, default unit, staple par level, or per-location shelf-life defaults.',
     accessLevel: 'write',
     inputSchema: {
       type: 'object',
@@ -247,6 +503,31 @@ export const inventoryTools: ToolDefinition[] = [
         defaultUnitId: { type: 'integer' },
         unitName: { type: 'string' },
         ingredientGroupId: { type: ['integer', 'null'] },
+        parLevelQuantity: {
+          type: ['number', 'null'],
+          description: 'Optional target staple par-level quantity (> 0, or null to clear)',
+        },
+        parLevelUnitId: {
+          type: ['integer', 'null'],
+          description: 'Optional unit ID for parLevelQuantity (or null to clear)',
+        },
+        parLevelUnitName: {
+          type: 'string',
+          description: 'Optional human-readable unit name or symbol for parLevelQuantity',
+        },
+        shelfLives: {
+          type: 'array',
+          description: 'Optional replacement list of per-location default shelf-life durations',
+          items: {
+            type: 'object',
+            properties: {
+              locationId: { type: 'integer' },
+              locationName: { type: 'string', description: 'e.g. "Fridge", "Freezer", "Pantry"' },
+              shelfLifeDays: { type: 'integer', description: 'Positive integer days' },
+            },
+            required: ['shelfLifeDays'],
+          },
+        },
       },
       required: ['id'],
     },
@@ -263,6 +544,7 @@ export const inventoryTools: ToolDefinition[] = [
           ingredientGroupId: args.ingredientGroupId,
         });
       }
+      const parAndShelf = await resolveParAndShelfLives(args);
       const updated = await ingredientService.updateIngredient(
         id,
         ctx.kitchenId,
@@ -270,11 +552,68 @@ export const inventoryTools: ToolDefinition[] = [
           ...(typeof args.name === 'string' ? { name: args.name.trim() } : {}),
           ...(unitId !== undefined ? { defaultUnitId: unitId } : {}),
           ...(resolvedGroupId !== undefined ? { ingredientGroupId: resolvedGroupId } : {}),
+          ...(parAndShelf.parLevelQuantity !== undefined
+            ? { parLevelQuantity: parAndShelf.parLevelQuantity }
+            : {}),
+          ...(parAndShelf.parLevelUnitId !== undefined
+            ? { parLevelUnitId: parAndShelf.parLevelUnitId }
+            : {}),
+          ...(parAndShelf.shelfLives !== undefined ? { shelfLives: parAndShelf.shelfLives } : {}),
         },
         ctx.userId,
       );
       if (!updated) throw new AppError(404, `Ingredient ${id} not found.`);
       return updated;
+    },
+  },
+  {
+    name: 'get_low_stock_ingredients',
+    description:
+      'List staple Tier 3 Ingredients whose current usable stock is below their configured par level.',
+    accessLevel: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    execute: async (_args, ctx) => {
+      const lowStockIngredients = await shelfLifeService.getLowStockIngredients(ctx.kitchenId);
+      return { count: lowStockIngredients.length, lowStockIngredients };
+    },
+  },
+  {
+    name: 'get_suggested_expiry',
+    description:
+      'Calculate the suggested expiration date for a Tier 3 Ingredient at a Storage Location based on its configured shelf-life default.',
+    accessLevel: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ingredientId: { type: 'string', description: 'Ingredient UUID' },
+        ingredientName: { type: 'string', description: 'Or human-readable Ingredient name' },
+        locationId: { type: 'integer' },
+        locationName: { type: 'string', description: 'e.g. "Fridge", "Freezer", "Pantry"' },
+        baseDate: {
+          type: 'string',
+          description: 'Optional ISO base date YYYY-MM-DD (defaults to today)',
+        },
+      },
+    },
+    execute: async (args, ctx) => {
+      const ingredientId = await resolveIngredientId(
+        ctx.kitchenId,
+        { ingredientId: args.ingredientId, ingredientName: args.ingredientName },
+        true,
+      );
+      const locationId = await resolveLocationId({
+        locationId: args.locationId,
+        locationName: args.locationName,
+      });
+      const baseDate = args.baseDate !== undefined && args.baseDate !== null
+        ? assertStrictISODate(args.baseDate, 'baseDate')
+        : undefined;
+      return await shelfLifeService.getSuggestedExpiryDate(
+        ingredientId!,
+        locationId,
+        ctx.kitchenId,
+        baseDate,
+      );
     },
   },
   {
@@ -428,6 +767,191 @@ export const inventoryTools: ToolDefinition[] = [
     },
   },
   {
+    name: 'lookup_barcode',
+    description:
+      'Look up a product barcode in the active kitchen barcode memory or fall back to OpenFoodFacts.',
+    accessLevel: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: 'Barcode string (4-64 alphanumeric/hyphen chars)' },
+      },
+      required: ['code'],
+    },
+    execute: async (args, ctx) => {
+      const code = typeof args.code === 'string' ? args.code.trim() : '';
+      if (!code) {
+        throw new AppError(400, 'code is required.');
+      }
+      return await barcodeService.lookupByBarcode(code, ctx.kitchenId);
+    },
+  },
+  {
+    name: 'list_ingredient_barcodes',
+    description: 'List saved barcode mappings for a Tier 3 Ingredient in the active kitchen.',
+    accessLevel: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ingredientId: { type: 'string', description: 'Ingredient UUID' },
+        ingredientName: { type: 'string', description: 'Or human-readable Ingredient name' },
+      },
+    },
+    execute: async (args, ctx) => {
+      const ingredientId = await resolveIngredientId(
+        ctx.kitchenId,
+        { ingredientId: args.ingredientId, ingredientName: args.ingredientName },
+        true,
+      );
+      const barcodes = await barcodeService.listBarcodesForIngredient(
+        ingredientId!,
+        ctx.kitchenId,
+      );
+      return { ingredientId: ingredientId!, count: barcodes.length, barcodes };
+    },
+  },
+  {
+    name: 'save_barcode_mapping',
+    description:
+      'Create or update a barcode mapping linking a barcode to a Tier 3 Ingredient in the active kitchen.',
+    accessLevel: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ingredientId: { type: 'string', description: 'Ingredient UUID' },
+        ingredientName: { type: 'string', description: 'Or human-readable Ingredient name' },
+        barcode: {
+          type: 'string',
+          description: 'Barcode string (4-64 alphanumeric/hyphen characters)',
+        },
+        productName: {
+          type: ['string', 'null'],
+          description: 'Optional product display name (max 200 characters)',
+        },
+        defaultQuantity: {
+          type: ['number', 'null'],
+          description: 'Optional default stock quantity (> 0)',
+        },
+        unitId: {
+          type: ['integer', 'null'],
+          description: 'Optional default unit ID (mapped to defaultUnitId)',
+        },
+        unitName: {
+          type: 'string',
+          description: 'Optional human-readable default unit name or symbol',
+        },
+      },
+      required: ['barcode'],
+    },
+    execute: async (args, ctx) => {
+      const ingredientId = await resolveIngredientId(
+        ctx.kitchenId,
+        { ingredientId: args.ingredientId, ingredientName: args.ingredientName },
+        true,
+      );
+      let defaultUnitId: number | null | undefined = undefined;
+      if (args.unitId === null && args.unitName === undefined) {
+        defaultUnitId = null;
+      } else if (args.unitId !== undefined || args.unitName !== undefined) {
+        if (
+          args.unitId !== undefined &&
+          args.unitId !== null &&
+          (typeof args.unitId !== 'number' || !Number.isInteger(args.unitId))
+        ) {
+          throw new AppError(400, 'unitId must be a positive integer or null.');
+        }
+        defaultUnitId = await resolveUnitId(
+          { unitId: args.unitId, unitName: args.unitName },
+          false,
+        );
+      }
+
+      const payload: Record<string, unknown> = {
+        barcode: args.barcode,
+        ...(args.productName !== undefined ? { productName: args.productName } : {}),
+        ...(args.defaultQuantity !== undefined ? { defaultQuantity: args.defaultQuantity } : {}),
+        ...(defaultUnitId !== undefined ? { defaultUnitId } : {}),
+      };
+      if (!isValidSaveBarcodeMappingDTO(payload)) {
+        throw new AppError(400, 'Invalid barcode mapping payload.');
+      }
+
+      return await barcodeService.saveBarcodeMapping(ctx.kitchenId, ingredientId!, payload);
+    },
+  },
+  {
+    name: 'delete_barcode_mapping',
+    description: 'Permanently delete a saved barcode mapping for a Tier 3 Ingredient.',
+    accessLevel: 'destructive',
+    summarize: (args) => `Delete barcode mapping ${args.barcodeId}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ingredientId: { type: 'string', description: 'Ingredient UUID' },
+        ingredientName: { type: 'string', description: 'Or human-readable Ingredient name' },
+        barcodeId: { type: 'string', description: 'Barcode mapping UUID to delete' },
+      },
+      required: ['barcodeId'],
+    },
+    execute: async (args, ctx) => {
+      const barcodeId = assertUUID(args.barcodeId, 'barcodeId');
+      const ingredientId = await resolveIngredientId(
+        ctx.kitchenId,
+        { ingredientId: args.ingredientId, ingredientName: args.ingredientName },
+        true,
+      );
+      const deleted = await barcodeService.deleteBarcodeMapping(
+        barcodeId,
+        ingredientId!,
+        ctx.kitchenId,
+      );
+      if (!deleted) {
+        throw new AppError(404, `Barcode mapping ${barcodeId} not found.`);
+      }
+      return { deleted: true, id: barcodeId, ingredientId: ingredientId! };
+    },
+  },
+  {
+    name: 'find_similar_ingredient_items',
+    description: 'Find existing physical stock Ingredient Items similar in name to a query string.',
+    accessLevel: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Item name or label to match against existing stock' },
+        threshold: {
+          type: 'number',
+          description: 'Optional similarity score threshold between 0 and 1 (default 0.45)',
+        },
+      },
+      required: ['name'],
+    },
+    execute: async (args, ctx) => {
+      const name = typeof args.name === 'string' ? args.name.trim() : '';
+      if (!name) {
+        throw new AppError(400, 'name is required.');
+      }
+      let threshold = 0.45;
+      if (args.threshold !== undefined) {
+        if (
+          typeof args.threshold !== 'number' ||
+          !Number.isFinite(args.threshold) ||
+          args.threshold < 0 ||
+          args.threshold > 1
+        ) {
+          throw new AppError(400, 'threshold must be a number between 0 and 1.');
+        }
+        threshold = args.threshold;
+      }
+      const candidates = await ingredientItemService.findSimilarItems(
+        ctx.kitchenId,
+        name,
+        threshold,
+      );
+      return { count: candidates.length, candidates };
+    },
+  },
+  {
     name: 'log_ingredient_item',
     description:
       'Add a new physical stock Ingredient Item to Fridge, Freezer, or Pantry. Accepts human-readable locationName, unitName, and optional ingredientName.',
@@ -444,6 +968,10 @@ export const inventoryTools: ToolDefinition[] = [
         ingredientId: { type: 'string' },
         ingredientName: { type: 'string', description: 'Optional Tier 3 Ingredient name to link' },
         purchaseDate: { type: 'string', description: 'ISO date YYYY-MM-DD (defaults to today)' },
+        openedDate: {
+          type: ['string', 'null'],
+          description: 'Optional ISO date YYYY-MM-DD when opened',
+        },
         expirationDate: { type: ['string', 'null'], description: 'Optional ISO date YYYY-MM-DD' },
         notes: { type: 'string' },
       },
@@ -474,6 +1002,13 @@ export const inventoryTools: ToolDefinition[] = [
       const purchaseDate = typeof args.purchaseDate === 'string' && args.purchaseDate.trim()
         ? assertValidDateString(args.purchaseDate.trim(), 'purchaseDate')
         : new Date().toISOString().slice(0, 10);
+      let openedDate: string | undefined;
+      if (args.openedDate !== undefined && args.openedDate !== null) {
+        if (typeof args.openedDate !== 'string' || !args.openedDate.trim()) {
+          throw new AppError(400, 'openedDate must be a valid ISO date string (e.g. YYYY-MM-DD).');
+        }
+        openedDate = assertValidDateString(args.openedDate.trim(), 'openedDate');
+      }
       const expirationDate = typeof args.expirationDate === 'string' && args.expirationDate.trim()
         ? assertValidDateString(args.expirationDate.trim(), 'expirationDate')
         : null;
@@ -486,6 +1021,7 @@ export const inventoryTools: ToolDefinition[] = [
           locationId,
           ingredientId: ingredientId ?? null,
           purchaseDate,
+          ...(openedDate !== undefined ? { openedDate } : {}),
           expirationDate,
           notes: typeof args.notes === 'string' ? args.notes : undefined,
         },
@@ -497,7 +1033,7 @@ export const inventoryTools: ToolDefinition[] = [
   {
     name: 'update_ingredient_item',
     description:
-      'Update quantity, location, expiration date, or notes on an existing Ingredient Item.',
+      'Update quantity, location, dates, linked Tier 3 Ingredient, or notes on an existing Ingredient Item.',
     accessLevel: 'write',
     inputSchema: {
       type: 'object',
@@ -509,6 +1045,22 @@ export const inventoryTools: ToolDefinition[] = [
         unitName: { type: 'string' },
         locationId: { type: 'integer' },
         locationName: { type: 'string' },
+        ingredientId: {
+          type: ['string', 'null'],
+          description: 'Optional Tier 3 Ingredient UUID to link, or null to unlink',
+        },
+        ingredientName: {
+          type: 'string',
+          description: 'Optional Tier 3 Ingredient name to link',
+        },
+        purchaseDate: {
+          type: 'string',
+          description: 'Optional ISO date YYYY-MM-DD when purchased',
+        },
+        openedDate: {
+          type: ['string', 'null'],
+          description: 'Optional ISO date YYYY-MM-DD when opened, or null to clear',
+        },
         expirationDate: { type: ['string', 'null'] },
         notes: { type: 'string' },
       },
@@ -526,6 +1078,17 @@ export const inventoryTools: ToolDefinition[] = [
         ? await resolveUnitId({ unitId: args.unitId, unitName: args.unitName }, false)
         : undefined;
 
+      let resolvedIngredientId: string | null | undefined = undefined;
+      if (args.ingredientId === null && args.ingredientName === undefined) {
+        resolvedIngredientId = null;
+      } else if (args.ingredientId !== undefined || args.ingredientName !== undefined) {
+        resolvedIngredientId = await resolveIngredientId(
+          ctx.kitchenId,
+          { ingredientId: args.ingredientId, ingredientName: args.ingredientName },
+          true,
+        );
+      }
+
       if (args.quantity !== undefined) {
         const q = Number(args.quantity);
         if (!Number.isFinite(q) || q < 0) {
@@ -533,33 +1096,41 @@ export const inventoryTools: ToolDefinition[] = [
         }
       }
 
-      if (args.expirationDate !== undefined && args.expirationDate !== null) {
-        if (
-          typeof args.expirationDate !== 'string' ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(args.expirationDate.trim()) ||
-          Number.isNaN(Date.parse(args.expirationDate.trim()))
-        ) {
-          throw new AppError(400, 'expirationDate must be a valid YYYY-MM-DD date.');
-        }
+      let expirationDate: string | null | undefined = undefined;
+      if (args.expirationDate !== undefined) {
+        expirationDate = args.expirationDate === null
+          ? null
+          : assertStrictISODate(args.expirationDate, 'expirationDate');
       }
+
+      let openedDate: string | null | undefined = undefined;
+      if (args.openedDate !== undefined) {
+        openedDate = args.openedDate === null
+          ? null
+          : assertStrictISODate(args.openedDate, 'openedDate');
+      }
+
+      let purchaseDate: string | undefined = undefined;
+      if (args.purchaseDate !== undefined) {
+        purchaseDate = assertStrictISODate(args.purchaseDate, 'purchaseDate');
+      }
+
+      const updates: UpdateIngredientItemDTO = {
+        ...(typeof args.label === 'string' ? { label: args.label.trim() } : {}),
+        ...(args.quantity !== undefined ? { quantity: Number(args.quantity) } : {}),
+        ...(unitId !== undefined ? { unitId } : {}),
+        ...(locationId !== undefined ? { locationId } : {}),
+        ...(resolvedIngredientId !== undefined ? { ingredientId: resolvedIngredientId } : {}),
+        ...(purchaseDate !== undefined ? { purchaseDate } : {}),
+        ...(openedDate !== undefined ? { openedDate: openedDate as string } : {}),
+        ...(expirationDate !== undefined ? { expirationDate } : {}),
+        ...(typeof args.notes === 'string' ? { notes: args.notes } : {}),
+      };
 
       return await ingredientItemService.updateIngredientItem(
         id,
         ctx.kitchenId,
-        {
-          ...(typeof args.label === 'string' ? { label: args.label.trim() } : {}),
-          ...(args.quantity !== undefined ? { quantity: Number(args.quantity) } : {}),
-          ...(unitId !== undefined ? { unitId } : {}),
-          ...(locationId !== undefined ? { locationId } : {}),
-          ...(args.expirationDate !== undefined
-            ? {
-              expirationDate: typeof args.expirationDate === 'string'
-                ? args.expirationDate.trim()
-                : null,
-            }
-            : {}),
-          ...(typeof args.notes === 'string' ? { notes: args.notes } : {}),
-        },
+        updates,
         ctx.userId,
       );
     },

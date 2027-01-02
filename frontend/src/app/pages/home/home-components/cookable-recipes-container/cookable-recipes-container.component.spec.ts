@@ -64,12 +64,14 @@ describe('Home recipe metadata', () => {
     expect(chevron?.classList.contains('group-hover:translate-x-0.5')).toBe(false);
   });
 
-  it('stretches its card to full height with a 42px-aligned header', async () => {
+  it('stretches its card to full height with a 42px-aligned header and no nested scroll trap', async () => {
     const element = await render({ id: 'recipe-1', name: 'Dinner' });
     const card = element.querySelector('.glass-card');
     expect(card?.classList.contains('h-full')).toBe(true);
     expect(card?.classList.contains('flex')).toBe(true);
     expect(card?.classList.contains('flex-col')).toBe(true);
+    expect(card?.classList.contains('lg:max-h-[480px]')).toBe(false);
+    expect(element.querySelector('.overflow-y-auto')).toBeNull();
     const header = card?.firstElementChild;
     expect(header?.classList.contains('min-h-[42px]')).toBe(true);
   });

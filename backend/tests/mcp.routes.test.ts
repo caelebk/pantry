@@ -114,6 +114,8 @@ Deno.test('MCP & API Token Routes - PAT lifecycle, scoping, JSON-RPC 2.0, and re
     assertEquals(initBody.id, 1);
     assertEquals(initBody.result.protocolVersion, '2025-03-26');
     assertEquals(initBody.result.serverInfo.name, 'pantry-mcp');
+    assertExists(initBody.result.capabilities.prompts);
+    assertEquals(initBody.result.capabilities.prompts.listChanged, false);
 
     // 5b. MCP tools/list matches token scope (read_write excludes destructive tools)
     const listToolsRes = await app.request('/api/v1/mcp', {
@@ -130,7 +132,15 @@ Deno.test('MCP & API Token Routes - PAT lifecycle, scoping, JSON-RPC 2.0, and re
     const toolNames = tools.map((t) => t.name);
     assertEquals(toolNames.includes('list_locations_and_units'), true);
     assertEquals(toolNames.includes('add_shopping_list_items'), true);
+    assertEquals(toolNames.includes('list_restaurants'), true);
+    assertEquals(toolNames.includes('cook_recipe'), true);
+    assertEquals(toolNames.includes('get_low_stock_ingredients'), true);
+    assertEquals(toolNames.includes('get_meal_plan_shopping_diff'), true);
+    assertEquals(toolNames.includes('get_kitchen_digest'), true);
     assertFalse(toolNames.includes('delete_ingredient_item'));
+    assertFalse(toolNames.includes('archive_or_delete_restaurant'));
+    assertFalse(toolNames.includes('delete_ingredient_category'));
+    assertFalse(toolNames.includes('bulk_delete_shopping_list_items'));
     assertEquals(tools.every((t) => !t.annotations.destructiveHint), true);
 
     // 5c. MCP tools/call: list_locations_and_units
@@ -195,7 +205,7 @@ Deno.test('MCP & API Token Routes - PAT lifecycle, scoping, JSON-RPC 2.0, and re
     assertEquals(destructiveCallBody.result.isError, true);
     assertStringIncludes(destructiveCallBody.result.content[0].text, 'read_write_destructive');
 
-    // 5f. MCP resources/list & resources/read (pantry://kitchen/summary)
+    // 5f. MCP resources/list & resources/read (all 8 resources)
     const resListRes = await app.request('/api/v1/mcp', {
       method: 'POST',
       headers: mcpHeaders,
@@ -204,7 +214,20 @@ Deno.test('MCP & API Token Routes - PAT lifecycle, scoping, JSON-RPC 2.0, and re
     assertEquals(resListRes.status, 200);
     const resListBody = await resListRes.json();
     const uris = (resListBody.result.resources as Array<{ uri: string }>).map((r) => r.uri);
-    assertEquals(uris.includes('pantry://kitchen/summary'), true);
+    const expectedUris = [
+      'pantry://kitchen/summary',
+      'pantry://inventory/expiring',
+      'pantry://inventory/low-stock',
+      'pantry://recipes/cookable',
+      'pantry://meal-plan/this-week',
+      'pantry://shopping-list/active',
+      'pantry://dining/summary',
+      'pantry://kitchen/digest',
+    ];
+    assertEquals(uris.length, expectedUris.length);
+    for (const expectedUri of expectedUris) {
+      assertEquals(uris.includes(expectedUri), true, `Missing resource URI: ${expectedUri}`);
+    }
 
     const resReadRes = await app.request('/api/v1/mcp', {
       method: 'POST',
@@ -223,9 +246,161 @@ Deno.test('MCP & API Token Routes - PAT lifecycle, scoping, JSON-RPC 2.0, and re
     const summaryData = JSON.parse(resReadBody.result.contents[0].text) as {
       kitchenId: string;
       activeShoppingListCount: number;
+      lowStockCount: number;
+      restaurantsCount: number;
+      monthlyDiningSpendCents: number;
+      monthlyDiningOrderCount: number;
+      expiringSubscriptionsCount: number;
     };
     assertEquals(summaryData.kitchenId, primaryKitchenId);
     assertEquals(summaryData.activeShoppingListCount, 1);
+    assertEquals(summaryData.lowStockCount, 0);
+    assertEquals(summaryData.restaurantsCount, 0);
+    assertEquals(summaryData.monthlyDiningSpendCents, 0);
+    assertEquals(summaryData.monthlyDiningOrderCount, 0);
+    assertEquals(summaryData.expiringSubscriptionsCount, 0);
+
+    // Verify new resources read cleanly
+    const lowStockRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 71,
+        method: 'resources/read',
+        params: { uri: 'pantry://inventory/low-stock' },
+      }),
+    });
+    assertEquals(lowStockRes.status, 200);
+    const lowStockPayload = JSON.parse((await lowStockRes.json()).result.contents[0].text) as {
+      count: number;
+      lowStockIngredients: unknown[];
+    };
+    assertEquals(lowStockPayload.count, 0);
+    assertEquals(Array.isArray(lowStockPayload.lowStockIngredients), true);
+
+    const weekPlanRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 72,
+        method: 'resources/read',
+        params: { uri: 'pantry://meal-plan/this-week' },
+      }),
+    });
+    assertEquals(weekPlanRes.status, 200);
+    const weekPlanPayload = JSON.parse((await weekPlanRes.json()).result.contents[0].text) as {
+      startDate: string;
+      endDate: string;
+      count: number;
+      mealPlans: unknown[];
+    };
+    assertExists(weekPlanPayload.startDate);
+    assertExists(weekPlanPayload.endDate);
+    assertEquals(weekPlanPayload.count, 0);
+    assertEquals(Array.isArray(weekPlanPayload.mealPlans), true);
+
+    const diningSummaryRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 73,
+        method: 'resources/read',
+        params: { uri: 'pantry://dining/summary' },
+      }),
+    });
+    assertEquals(diningSummaryRes.status, 200);
+    const diningSummaryPayload = JSON.parse(
+      (await diningSummaryRes.json()).result.contents[0].text,
+    ) as {
+      month: string;
+      monthlyDiningSpendCents: number;
+      monthlyDiningOrderCount: number;
+      restaurantsCount: number;
+      restaurants: unknown[];
+      deliveryProviders: unknown[];
+      subscriptionAlerts: unknown[];
+    };
+    assertExists(diningSummaryPayload.month);
+    assertEquals(diningSummaryPayload.monthlyDiningSpendCents, 0);
+    assertEquals(diningSummaryPayload.monthlyDiningOrderCount, 0);
+    assertEquals(diningSummaryPayload.restaurantsCount, 0);
+    assertEquals(Array.isArray(diningSummaryPayload.restaurants), true);
+    assertEquals(Array.isArray(diningSummaryPayload.deliveryProviders), true);
+    assertEquals(Array.isArray(diningSummaryPayload.subscriptionAlerts), true);
+
+    const digestRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 74,
+        method: 'resources/read',
+        params: { uri: 'pantry://kitchen/digest' },
+      }),
+    });
+    assertEquals(digestRes.status, 200);
+    const digestPayload = JSON.parse((await digestRes.json()).result.contents[0].text) as {
+      kitchenId: string;
+      expiringItems: unknown[];
+      tonightMeals: unknown[];
+    };
+    assertEquals(digestPayload.kitchenId, primaryKitchenId);
+    assertEquals(Array.isArray(digestPayload.expiringItems), true);
+    assertEquals(Array.isArray(digestPayload.tonightMeals), true);
+
+    // 5g. MCP prompts/list & prompts/get
+    const promptsListRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 75, method: 'prompts/list' }),
+    });
+    assertEquals(promptsListRes.status, 200);
+    const promptsListBody = await promptsListRes.json();
+    const promptNames = (promptsListBody.result.prompts as Array<{ name: string }>).map(
+      (p) => p.name,
+    );
+    assertEquals(promptNames.length, 3);
+    assertEquals(promptNames.includes('plan-week-from-expiring-stock'), true);
+    assertEquals(promptNames.includes('what-can-i-cook-tonight'), true);
+    assertEquals(promptNames.includes('prep-grocery-run'), true);
+
+    const promptGetRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 76,
+        method: 'prompts/get',
+        params: {
+          name: 'plan-week-from-expiring-stock',
+          arguments: { days: '5' },
+        },
+      }),
+    });
+    assertEquals(promptGetRes.status, 200);
+    const promptGetBody = await promptGetRes.json();
+    assertExists(promptGetBody.result.description);
+    assertEquals(promptGetBody.result.messages.length, 1);
+    assertEquals(promptGetBody.result.messages[0].role, 'user');
+    assertEquals(promptGetBody.result.messages[0].content.type, 'text');
+    assertStringIncludes(promptGetBody.result.messages[0].content.text, '5 day(s)');
+
+    const unknownPromptRes = await app.request('/api/v1/mcp', {
+      method: 'POST',
+      headers: mcpHeaders,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 77,
+        method: 'prompts/get',
+        params: { name: 'does-not-exist' },
+      }),
+    });
+    assertEquals(unknownPromptRes.status, 200);
+    const unknownPromptBody = await unknownPromptRes.json();
+    assertEquals(unknownPromptBody.error.code, -32602);
 
     // 6. Revoke token -> subsequent /api/v1/mcp returns 401
     const revokeRes = await app.request(`/api/v1/tokens/${tokenId}`, {

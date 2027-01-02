@@ -1,3 +1,5 @@
+import { DiningOrderDTO } from './dining.model';
+
 export type DayOfWeek =
   | 'Monday'
   | 'Tuesday'
@@ -17,6 +19,7 @@ export interface PlannedMeal {
   mealType: MealType;
   recipeId: string;
   recipeName: string;
+  diningOrder?: DiningOrderDTO | null;
   recipeImage?: string;
   prepTimeMinutes?: number | null;
   calories?: number | null;

@@ -67,6 +67,7 @@ export class SidebarComponent implements OnDestroy {
   isMobile = signal(window.innerWidth < 768);
   readonly desktopCollapsed = computed(() => !this.isMobile() && this.isCollapsed());
   inventoryExpanded = signal(true);
+  diningExpanded = signal(true);
   kitchenMenuOpen = signal(false);
   showAddKitchenDialog = signal(false);
   private wasTablet = SidebarComponent.isTabletWidth(window.innerWidth);
@@ -267,7 +268,25 @@ export class SidebarComponent implements OnDestroy {
 
   readonly isRecipesActive = computed(() => this.activeUrl().startsWith('/recipes'));
   readonly isShoppingListActive = computed(() => this.activeUrl().startsWith('/shopping-list'));
-  readonly isMealPlannerActive = computed(() => this.activeUrl().startsWith('/meal-planner'));
+  readonly isMealPlannerActive = computed(() => {
+    const url = this.activeUrl();
+    return url.startsWith('/meal-planner') && !url.startsWith('/meal-planner/restaurants');
+  });
+  readonly isDiningActive = computed(() => {
+    const url = this.activeUrl();
+    return url.startsWith('/dining') || url.startsWith('/meal-planner/restaurants');
+  });
+  readonly isRestaurantsActive = computed(() => {
+    const url = this.activeUrl();
+    return (
+      url === '/dining' ||
+      (url.startsWith('/dining/') && !url.startsWith('/dining/providers')) ||
+      url.startsWith('/meal-planner/restaurants')
+    );
+  });
+  readonly isDeliveryProvidersActive = computed(() =>
+    this.activeUrl().startsWith('/dining/providers'),
+  );
   readonly isAssistantActive = computed(() => this.activeUrl().startsWith('/assistant'));
   readonly isProfileActive = computed(() => this.activeUrl().startsWith('/profile'));
 
@@ -305,6 +324,11 @@ export class SidebarComponent implements OnDestroy {
   toggleInventoryExpanded(event?: Event): void {
     if (event) event.stopPropagation();
     this.inventoryExpanded.update((v) => !v);
+  }
+
+  toggleDiningExpanded(event?: Event): void {
+    if (event) event.stopPropagation();
+    this.diningExpanded.update((v) => !v);
   }
 
   onToggleTheme(): void {

@@ -67,21 +67,23 @@ describe('SidebarComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     for (const path of [
       '/home',
-      '/inventory',
       '/inventory/ingredients',
       '/inventory/items',
       '/inventory/groups',
       '/recipes',
       '/shopping-list',
       '/meal-planner',
+      '/dining',
+      '/dining/providers',
       '/profile',
     ]) {
       expect(element.querySelector(`a[href="${path}"]`)).not.toBeNull();
     }
   });
 
-  it('marks only the exact normalized destination as the current page', () => {
+  it('marks only the exact normalized destination as the current page', async () => {
     const fixture = TestBed.createComponent(SidebarComponent);
+    const sidebar = fixture.componentInstance;
     eventsSubject.next(
       new NavigationEnd(
         1,
@@ -95,18 +97,33 @@ describe('SidebarComponent', () => {
     expect(element.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe(
       '/inventory/items',
     );
-    expect(element.querySelector('a[href="/inventory"]')?.hasAttribute('aria-current')).toBe(false);
     expect(
       element
-        .querySelector('a[href="/inventory/items"]')
+        .querySelector('.sidebar-nav-item > a[href="/inventory/items"]')
+        ?.hasAttribute('aria-current'),
+    ).toBe(false);
+    expect(
+      element
+        .querySelector('a.sidebar-subnav-item[href="/inventory/items"]')
         ?.classList.contains('sidebar-subnav-active'),
     ).toBe(true);
+    sidebar.inventoryExpanded.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(
+      element
+        .querySelector('.sidebar-nav-item > a[href="/inventory/items"]')
+        ?.getAttribute('aria-current'),
+    ).toBe('page');
+    sidebar.inventoryExpanded.set(true);
     eventsSubject.next(new NavigationEnd(2, '/inventory/items/new', '/inventory/items/new'));
     fixture.detectChanges();
     expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
     expect(
       element
-        .querySelector('a[href="/inventory/items"]')
+        .querySelector('a.sidebar-subnav-item[href="/inventory/items"]')
         ?.classList.contains('sidebar-subnav-active'),
     ).toBe(true);
   });
@@ -120,12 +137,14 @@ describe('SidebarComponent', () => {
       );
       fixture.detectChanges();
       const element = fixture.nativeElement as HTMLElement;
-      const link = element.querySelector(`a[href="${path}"]`);
+      const link = element.querySelector(`a.sidebar-subnav-item[href="${path}"]`);
       expect(link?.classList.contains('sidebar-subnav-active')).toBe(true);
       expect(link?.getAttribute('aria-current')).toBe('page');
-      expect(element.querySelector('a[href="/inventory"]')?.hasAttribute('aria-current')).toBe(
-        false,
-      );
+      expect(
+        element
+          .querySelector('.sidebar-nav-item > a[href="/inventory/items"]')
+          ?.hasAttribute('aria-current'),
+      ).toBe(false);
       expect(element.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     },
   );
@@ -455,7 +474,9 @@ describe('SidebarComponent', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>(
         '.sidebar-subnav-item',
       ),
-    ).map((link) => link.getAttribute('href'));
+    )
+      .map((link) => link.getAttribute('href'))
+      .filter((href) => href?.startsWith('/inventory/'));
     expect(hrefs).toEqual(['/inventory/groups', '/inventory/ingredients', '/inventory/items']);
   });
 

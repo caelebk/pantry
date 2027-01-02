@@ -3,11 +3,18 @@
  */
 
 import { AiProviderType, AiToolCallRecord } from '../../models/data-models/ai.model.ts';
+import { AllowedMediaMimeType } from '../../models/data-models/media.model.ts';
 import { ToolDefinition } from '../tools/tool-registry.ts';
+
+export interface LlmImagePart {
+  mimeType: AllowedMediaMimeType;
+  base64: string;
+}
 
 export interface LlmMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  images?: LlmImagePart[];
   toolCalls?: AiToolCallRecord[];
   toolCallId?: string;
   toolName?: string;
@@ -28,7 +35,12 @@ export type LlmStreamEvent =
   | { type: 'text_delta'; text: string }
   | { type: 'tool_calls'; toolCalls: AiToolCallRecord[] }
   | { type: 'done'; finishReason?: string }
-  | { type: 'error'; message: string; toolsUnsupported?: boolean };
+  | {
+    type: 'error';
+    message: string;
+    toolsUnsupported?: boolean;
+    visionUnsupported?: boolean;
+  };
 
 export interface LlmProviderAdapter {
   readonly providerType: AiProviderType;

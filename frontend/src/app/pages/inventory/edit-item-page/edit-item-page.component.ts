@@ -93,7 +93,7 @@ export class EditItemPageComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) {
       this.toastService.showError(this.transloco.translate('itemEditor.invalidId'));
-      this.router.navigate(['/inventory']);
+      this.router.navigate(['/inventory/items']);
       return;
     }
 

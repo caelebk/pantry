@@ -703,3 +703,75 @@ Deno.test('Notifications Routes - auth, preferences CRUD, preview, send-test-dig
     closeDB();
   }
 });
+
+Deno.test('DigestService - labels dining meals as eating out with order type and never "cook"', async () => {
+  const db = initIsolatedMigratedDB();
+  try {
+    const f = await setupFixtures(db);
+    const now = new Date('2026-12-12T08:00:00.000Z');
+    const todayDate = '2026-12-12';
+
+    digestService.updatePreferences(f.userA, f.kitchenA, {
+      digestEnabled: true,
+      expiryWindowDays: 3,
+      includeTonightDinner: true,
+    });
+
+    // Home-cooked breakfast
+    db.prepare(`
+      INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_name, servings, prep_time_minutes, cooked, kitchen_id)
+      VALUES ('mp-digest-cook', 'Saturday', ?, 'Breakfast', 'Lemon Herb Salmon', 4, 30, 0, ?)
+    `).run(todayDate, f.kitchenA);
+
+    // Delivery dinner
+    db.prepare(`
+      INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, servings, prep_time_minutes, cooked, kitchen_id)
+      VALUES ('mp-digest-delivery', 'Saturday', ?, 'Dinner', NULL, 'Pai Northern Thai', NULL, NULL, 0, ?)
+    `).run(todayDate, f.kitchenA);
+    db.prepare(`
+      INSERT INTO dining_orders (id, kitchen_id, meal_plan_id, restaurant_name, order_type, ordered_on)
+      VALUES ('do-digest-1', ?, 'mp-digest-delivery', 'Pai Northern Thai', 'delivery', ?)
+    `).run(f.kitchenA, todayDate);
+
+    // Takeout lunch
+    db.prepare(`
+      INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, servings, prep_time_minutes, cooked, kitchen_id)
+      VALUES ('mp-digest-takeout', 'Saturday', ?, 'Lunch', NULL, 'Sushi Box', 2, 15, 0, ?)
+    `).run(todayDate, f.kitchenA);
+    db.prepare(`
+      INSERT INTO dining_orders (id, kitchen_id, meal_plan_id, restaurant_name, order_type, ordered_on)
+      VALUES ('do-digest-2', ?, 'mp-digest-takeout', 'Sushi Box', 'takeout', ?)
+    `).run(f.kitchenA, todayDate);
+
+    // Dine-in snack
+    db.prepare(`
+      INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, servings, prep_time_minutes, cooked, kitchen_id)
+      VALUES ('mp-digest-rest', 'Saturday', ?, 'Snacks', NULL, 'Kinka Izakaya', NULL, NULL, 0, ?)
+    `).run(todayDate, f.kitchenA);
+    db.prepare(`
+      INSERT INTO dining_orders (id, kitchen_id, meal_plan_id, restaurant_name, order_type, ordered_on)
+      VALUES ('do-digest-3', ?, 'mp-digest-rest', 'Kinka Izakaya', 'restaurant', ?)
+    `).run(f.kitchenA, todayDate);
+
+    const preview: DigestPreviewDTO = digestService.buildDigestForUser(f.userA, f.kitchenA, now);
+    assertEquals(preview.hasContent, true);
+    assertEquals(preview.tonightMeals.length, 4);
+
+    assertStringIncludes(preview.textBody, '- Dinner: Eating out at Pai Northern Thai (delivery)');
+    assertStringIncludes(preview.textBody, '- Lunch: Eating out at Sushi Box (takeout)');
+    assertStringIncludes(preview.textBody, '- Snacks: Eating out at Kinka Izakaya (restaurant)');
+    assertStringIncludes(preview.textBody, '- Breakfast: Lemon Herb Salmon (4 servings, 30m prep)');
+    assertEquals(preview.textBody.toLowerCase().includes('cook'), false);
+
+    // Dining meal entries in tonightMeals are also clearly labeled as eating out
+    const dinner = preview.tonightMeals.find((m) => m.id === 'mp-digest-delivery');
+    assertExists(dinner);
+    assertStringIncludes(dinner.recipeName, 'Eating out at Pai Northern Thai');
+    assertEquals(dinner.recipeName.toLowerCase().includes('cook'), false);
+
+    // Dining meals omit servings/prep metadata even if meal_plans row carries them
+    assertEquals(preview.textBody.includes('Sushi Box (takeout) ('), false);
+  } finally {
+    closeDB();
+  }
+});

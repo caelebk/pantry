@@ -118,6 +118,8 @@ These are *recognized* inconsistencies. Do not silently "fix" them as side effec
 | Sentinel-string errors instead of typed `AppError` throws | `auth.service.ts`, `kitchen.service.ts` + matching routes | **Resolved 2026-08-22** — services throw typed `AppError(status, clientSafeMessage)`; routes translate via `instanceof AppError`, unexpected errors never leak internals |
 | `@ui` canonical primitives partially adopted (raw skeleton/spinner markup persists) | `frontend/src/app/pages/` | **Resolved 2026-08-22** — migration completed on `feat/design-system-completion`; guardrails (`npm run lint:design-system`) now block regressions |
 | Inventory-domain writes lacked role checks; `kitchen_id` columns lacked FKs | domain routers · migrations 0011–0012 | **Resolved 2026-08-22** — `requireEditorForMutations` wired everywhere (`tests/rbac.routes.test.ts`); migration `0016_add_kitchen_foreign_keys.sql` adds FKs + NOT NULL |
+| `meal_plans.restaurant_id` is deprecated (always NULL) | `backend/migrations/0034_dining_orders.sql` | Pending — kept because of its FK and `cooking_logs` `ON DELETE SET NULL`; drop on the next safe `meal_plans` rebuild |
+| `currency="USD"` hard-coded in inventory, shopping, and other non-dining price inputs | `frontend/src/app/pages/` | Pending — dining uses `APP_CURRENCY`; migrate the remaining non-dining inputs to `APP_CURRENCY` or a kitchen currency setting |
 
 **Failure baseline:** expected-green commands are `cd backend && deno task test`,
 `cd backend && deno lint && deno fmt --check`, `cd frontend && npm run test &&

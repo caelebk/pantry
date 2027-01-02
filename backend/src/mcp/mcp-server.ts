@@ -4,9 +4,15 @@
  */
 
 import { ensureToolsRegistered, ToolExecutionContext } from '../ai/tools/index.ts';
+import { getDB } from '../db/client.ts';
 import { AppError } from '../middleware/errorHandler.ts';
+import { deliveryProviderService } from '../services/delivery-provider.service.ts';
+import { digestService } from '../services/digest.service.ts';
 import { ingredientItemService } from '../services/ingredient-item.service.ts';
+import { mealPlanService } from '../services/meal-plan.service.ts';
 import { recipeService } from '../services/recipe.service.ts';
+import { restaurantService } from '../services/restaurant.service.ts';
+import { shelfLifeService } from '../services/shelf-life.service.ts';
 import { shoppingListBackendService } from '../services/shopping-list.service.ts';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
@@ -34,7 +40,7 @@ const MCP_RESOURCES = [
     uri: 'pantry://kitchen/summary',
     name: 'Kitchen Summary',
     description:
-      'Overview of total stock, expiring Ingredient Items, cookable recipes, and active shopping list count.',
+      'Overview of total stock, expiring Ingredient Items, low-stock staples, cookable recipes, active shopping list count, restaurants, and monthly dining spend.',
     mimeType: 'application/json',
   },
   {
@@ -44,9 +50,22 @@ const MCP_RESOURCES = [
     mimeType: 'application/json',
   },
   {
+    uri: 'pantry://inventory/low-stock',
+    name: 'Low-Stock Staples',
+    description: 'Staple Ingredients whose current unexpired stock is below their par level.',
+    mimeType: 'application/json',
+  },
+  {
     uri: 'pantry://recipes/cookable',
     name: 'Cookable Recipes',
     description: 'Recipes fully covered by current unexpired pantry stock.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'pantry://meal-plan/this-week',
+    name: 'This Week Meal Plan',
+    description:
+      'Planned home-cooked meals and dining orders for the current Monday-Sunday UTC week.',
     mimeType: 'application/json',
   },
   {
@@ -55,18 +74,165 @@ const MCP_RESOURCES = [
     description: 'Unchecked items currently on the household shopping list.',
     mimeType: 'application/json',
   },
+  {
+    uri: 'pantry://dining/summary',
+    name: 'Dining Summary',
+    description:
+      'Monthly dining spend, order count, active restaurants, delivery providers, and expiring/expired subscription alerts.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'pantry://kitchen/digest',
+    name: 'Kitchen Digest',
+    description: "Compiled daily kitchen digest with expiring Ingredient Items and today's meals.",
+    mimeType: 'application/json',
+  },
 ];
+
+interface McpPromptDefinition {
+  name: string;
+  description: string;
+  arguments: Array<{
+    name: string;
+    description: string;
+    required: boolean;
+  }>;
+  buildText: (args: Record<string, string>) => string;
+}
+
+const MCP_PROMPTS: McpPromptDefinition[] = [
+  {
+    name: 'plan-week-from-expiring-stock',
+    description:
+      'Plan this week’s meals prioritizing Ingredient Items expiring soon and cookable recipes.',
+    arguments: [
+      {
+        name: 'days',
+        description: 'Number of days to plan ahead (defaults to 7).',
+        required: false,
+      },
+    ],
+    buildText: (args) => {
+      const days = args.days?.trim() || '7';
+      return [
+        `Help me plan the next ${days} day(s) of meals prioritizing Ingredient Items expiring soon and cookable recipes.`,
+        `1. Check expiring Ingredient Items within ${days} day(s) using get_expiring_ingredient_items.`,
+        '2. Check cookable recipes using list_recipes and review existing meal plans using list_meal_plans.',
+        '3. Propose a practical day-by-day meal plan that uses expiring stock first before it spoils.',
+        '4. Wait for my confirmation before calling create_meal_plan or sync_meal_plan_to_shopping_list.',
+      ].join('\n');
+    },
+  },
+  {
+    name: 'what-can-i-cook-tonight',
+    description:
+      'Recommend recipes cookable right now from unexpired pantry stock, ranked by Use It Up priority.',
+    arguments: [
+      {
+        name: 'servings',
+        description: 'Target number of servings for tonight (optional).',
+        required: false,
+      },
+    ],
+    buildText: (args) => {
+      const servingsClause = args.servings?.trim() ? ` for ${args.servings.trim()} serving(s)` : '';
+      return [
+        `Recommend recipes I can cook tonight${servingsClause} from my current unexpired pantry stock, ranked by Use It Up priority.`,
+        '1. Check expiring Ingredient Items with get_expiring_ingredient_items.',
+        '2. Check available/cookable recipes with list_recipes.',
+        '3. Rank the top options by how many expiring Ingredient Items they consume and note any missing items.',
+        '4. Offer to call preview_cook_recipe for whichever recipe I pick.',
+      ].join('\n');
+    },
+  },
+  {
+    name: 'prep-grocery-run',
+    description:
+      'Review low-stock staples, meal-plan shopping diff, and current shopping list to prepare a grocery trip.',
+    arguments: [
+      {
+        name: 'storeName',
+        description: 'Optional store name to focus the shopping list on.',
+        required: false,
+      },
+    ],
+    buildText: (args) => {
+      const storeClause = args.storeName?.trim() ? ` focusing on ${args.storeName.trim()}` : '';
+      return [
+        `Prepare a grocery run checklist${storeClause} by reviewing what we need across the kitchen.`,
+        '1. Check low-stock staples with get_low_stock_ingredients.',
+        '2. Check missing ingredients for upcoming planned meals with get_meal_plan_shopping_diff.',
+        '3. Review the current unchecked items with list_shopping_list_items.',
+        '4. Present a consolidated, deduplicated grocery list grouped by Ingredient Group or store aisle, and ask before adding or syncing items.',
+      ].join('\n');
+    },
+  },
+];
+
+function getCurrentUtcWeekRange(now = new Date()): { startDate: string; endDate: string } {
+  const dayOfWeek = now.getUTCDay();
+  const diffToMonday = -((dayOfWeek + 6) % 7);
+  const monday = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diffToMonday),
+  );
+  const sunday = new Date(
+    Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate() + 6),
+  );
+  return {
+    startDate: monday.toISOString().slice(0, 10),
+    endDate: sunday.toISOString().slice(0, 10),
+  };
+}
+
+function getMonthlyDiningStats(
+  kitchenId: string,
+  month: string,
+): { totalSpendCents: number; orderCount: number } {
+  const row = getDB().prepare(`
+    SELECT COALESCE(SUM(total_cents), 0) AS total_spend_cents,
+           COUNT(*) AS order_count
+    FROM dining_orders
+    WHERE kitchen_id = ?
+      AND substr(ordered_on, 1, 7) = ?
+  `).get(kitchenId, month) as { total_spend_cents: number; order_count: number } | undefined;
+  return {
+    totalSpendCents: Number(row?.total_spend_cents ?? 0),
+    orderCount: Number(row?.order_count ?? 0),
+  };
+}
+
+function normalizePromptArgs(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      result[key] = String(value);
+    }
+  }
+  return result;
+}
 
 async function readResource(uri: string, ctx: ToolExecutionContext): Promise<unknown> {
   switch (uri) {
     case 'pantry://kitchen/summary': {
-      const [allItems, expiring, cookable, shopping] = await Promise.all([
-        ingredientItemService.getAllIngredientItems(ctx.kitchenId),
-        ingredientItemService.findExpiringSoon(ctx.kitchenId, 7),
-        recipeService.getAvailableRecipes(ctx.kitchenId),
-        shoppingListBackendService.getAllItems(ctx.kitchenId),
-      ]);
+      const month = new Date().toISOString().slice(0, 7);
+      const [allItems, expiring, cookable, shopping, lowStock, restaurants, deliveryProviders] =
+        await Promise.all([
+          ingredientItemService.getAllIngredientItems(ctx.kitchenId),
+          ingredientItemService.findExpiringSoon(ctx.kitchenId, 7),
+          recipeService.getAvailableRecipes(ctx.kitchenId),
+          shoppingListBackendService.getAllItems(ctx.kitchenId),
+          shelfLifeService.getLowStockIngredients(ctx.kitchenId),
+          restaurantService.list(ctx.kitchenId),
+          deliveryProviderService.list(ctx.kitchenId),
+        ]);
       const uncheckedShopping = shopping.filter((i) => !i.checked);
+      const diningStats = getMonthlyDiningStats(ctx.kitchenId, month);
+      const expiringSubscriptionsCount = deliveryProviders.filter(
+        (p) =>
+          p.hasSubscription &&
+          (p.subscriptionStatus === 'expiring' || p.subscriptionStatus === 'expired'),
+      ).length;
       return {
         kitchenId: ctx.kitchenId,
         totalIngredientItems: allItems.length,
@@ -74,21 +240,63 @@ async function readResource(uri: string, ctx: ToolExecutionContext): Promise<unk
         expiringWithin7DaysCount: expiring.length,
         cookableRecipesCount: cookable.length,
         activeShoppingListCount: uncheckedShopping.length,
+        lowStockCount: lowStock.length,
+        restaurantsCount: restaurants.length,
+        monthlyDiningSpendCents: diningStats.totalSpendCents,
+        monthlyDiningOrderCount: diningStats.orderCount,
+        expiringSubscriptionsCount,
       };
     }
     case 'pantry://inventory/expiring': {
       const items = await ingredientItemService.findExpiringSoon(ctx.kitchenId, 7);
       return { days: 7, count: items.length, ingredientItems: items };
     }
+    case 'pantry://inventory/low-stock': {
+      const lowStockIngredients = await shelfLifeService.getLowStockIngredients(ctx.kitchenId);
+      return { count: lowStockIngredients.length, lowStockIngredients };
+    }
     case 'pantry://recipes/cookable': {
       const recipes = await recipeService.getAvailableRecipes(ctx.kitchenId);
       return { count: recipes.length, recipes };
+    }
+    case 'pantry://meal-plan/this-week': {
+      const { startDate, endDate } = getCurrentUtcWeekRange();
+      const mealPlans = await mealPlanService.getAllMealPlans(ctx.kitchenId, {
+        startDate,
+        endDate,
+      });
+      return { startDate, endDate, count: mealPlans.length, mealPlans };
     }
     case 'pantry://shopping-list/active': {
       const items = (await shoppingListBackendService.getAllItems(ctx.kitchenId)).filter(
         (i) => !i.checked,
       );
       return { count: items.length, shoppingListItems: items };
+    }
+    case 'pantry://dining/summary': {
+      const month = new Date().toISOString().slice(0, 7);
+      const [restaurants, deliveryProviders] = await Promise.all([
+        restaurantService.list(ctx.kitchenId),
+        deliveryProviderService.list(ctx.kitchenId),
+      ]);
+      const diningStats = getMonthlyDiningStats(ctx.kitchenId, month);
+      const subscriptionAlerts = deliveryProviders.filter(
+        (p) =>
+          p.hasSubscription &&
+          (p.subscriptionStatus === 'expiring' || p.subscriptionStatus === 'expired'),
+      );
+      return {
+        month,
+        monthlyDiningSpendCents: diningStats.totalSpendCents,
+        monthlyDiningOrderCount: diningStats.orderCount,
+        restaurantsCount: restaurants.length,
+        restaurants,
+        deliveryProviders,
+        subscriptionAlerts,
+      };
+    }
+    case 'pantry://kitchen/digest': {
+      return digestService.buildDigestForUser(ctx.userId, ctx.kitchenId);
     }
     default:
       throw new AppError(404, `Unknown resource URI: ${uri}`);
@@ -140,6 +348,7 @@ export async function handleMcpRequest(
             capabilities: {
               tools: { listChanged: false },
               resources: { subscribe: false, listChanged: false },
+              prompts: { listChanged: false },
             },
             serverInfo: {
               name: 'pantry-mcp',
@@ -222,6 +431,47 @@ export async function handleMcpRequest(
                 uri,
                 mimeType: 'application/json',
                 text: JSON.stringify(data, null, 2),
+              },
+            ],
+          },
+        };
+      }
+
+      case 'prompts/list':
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            prompts: MCP_PROMPTS.map(({ name, description, arguments: promptArgs }) => ({
+              name,
+              description,
+              arguments: promptArgs,
+            })),
+          },
+        };
+
+      case 'prompts/get': {
+        const name = typeof rpc.params?.name === 'string' ? rpc.params.name : '';
+        if (!name) {
+          return makeError(id, -32602, 'Invalid params: prompts/get requires "name".');
+        }
+        const prompt = MCP_PROMPTS.find((p) => p.name === name);
+        if (!prompt) {
+          return makeError(id, -32602, `Invalid params: unknown prompt "${name}".`);
+        }
+        const promptArgs = normalizePromptArgs(rpc.params?.arguments);
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            description: prompt.description,
+            messages: [
+              {
+                role: 'user',
+                content: {
+                  type: 'text',
+                  text: prompt.buildText(promptArgs),
+                },
               },
             ],
           },

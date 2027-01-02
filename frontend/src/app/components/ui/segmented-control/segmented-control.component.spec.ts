@@ -73,6 +73,29 @@ describe('SegmentedControlComponent', () => {
     expect(fixture.componentInstance.value()).toBe('b');
   });
 
+  it('should disable individual options and skip them during keyboard navigation', () => {
+    fixture.componentRef.setInput('options', [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Beta', disabled: true },
+      { value: 'c', label: 'Gamma' },
+    ]);
+    fixture.componentRef.setInput('value', 'a');
+    fixture.detectChanges();
+
+    expect(radios()[1].disabled).toBe(true);
+    fixture.componentInstance.select('b');
+    expect(fixture.componentInstance.value()).toBe('a');
+
+    radios()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value()).toBe('c');
+    expect(document.activeElement).toBe(radios()[2]);
+
+    radios()[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value()).toBe('a');
+  });
+
   it('should keep fallback active button styling when width is 0 and slide the pill when measured', async () => {
     expect(fixture.nativeElement.querySelector('[data-testid="segmented-pill"]')).toBeNull();
     expect(radios()[1].className).toContain('bg-primary-700');

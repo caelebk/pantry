@@ -173,6 +173,12 @@ export class MealPlanSyncService {
     }
 
     const db = getDB();
+    const diningExcludeSql = hasTable(db, 'dining_orders')
+      ? `AND NOT EXISTS (
+          SELECT 1 FROM dining_orders d
+          WHERE d.meal_plan_id = mp.id AND d.kitchen_id = mp.kitchen_id
+        )`
+      : '';
     const mealPlans = db.prepare(`
       SELECT mp.id, mp.recipe_id, mp.servings AS plan_servings, r.servings AS recipe_servings
       FROM meal_plans mp
@@ -180,6 +186,7 @@ export class MealPlanSyncService {
       WHERE mp.kitchen_id = ?
         AND mp.planned_date BETWEEN ? AND ?
         AND mp.recipe_id IS NOT NULL
+        ${diningExcludeSql}
         ${includeCooked ? '' : 'AND mp.cooked = 0'}
     `).all(kitchenId, kitchenId, startDate, endDate) as (MealPlanRecipeRow & {
       plan_servings: number | null;

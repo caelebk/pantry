@@ -466,3 +466,66 @@ Deno.test('CookingService - tenancy isolation & transaction rollback on invalid 
   ) as { quantity: number };
   assertEquals(itemARow.quantity, 100);
 });
+
+Deno.test('CookingService.cookRecipe - rejects dining meals with AppError(400) without deducting stock', async () => {
+  const db = createTestDB();
+  setDB(db);
+  try {
+    db.exec(`
+      CREATE TABLE dining_orders (
+        id TEXT PRIMARY KEY,
+        kitchen_id TEXT NOT NULL,
+        meal_plan_id TEXT UNIQUE NOT NULL,
+        restaurant_name TEXT NOT NULL,
+        order_type TEXT NOT NULL
+      );
+    `);
+
+    db.prepare(
+      'INSERT INTO recipes (id, name, servings, kitchen_id) VALUES (?, ?, ?, ?)',
+    ).run(RECIPE_ID, 'Pad Thai', 2, KITCHEN_A);
+
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT INTO ingredient_items (id, ingredient_id, label, quantity, unit_id, location_id, expiration_date, purchase_date, kitchen_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(ITEM_FLOUR_SOON, null, 'Rice Noodles', 500, 1, 1, null, now, KITCHEN_A);
+
+    const diningMealPlanId = 'mp-dining-1';
+    db.prepare(
+      'INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, cooked, kitchen_id) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+    ).run(diningMealPlanId, 'Friday', '2026-12-12', 'Dinner', 'Pai Northern Thai', KITCHEN_A);
+    db.prepare(
+      'INSERT INTO dining_orders (id, kitchen_id, meal_plan_id, restaurant_name, order_type) VALUES (?, ?, ?, ?, ?)',
+    ).run('do-cook-1', KITCHEN_A, diningMealPlanId, 'Pai Northern Thai', 'delivery');
+
+    const err = await assertRejects(
+      () =>
+        cookingService.cookRecipe(RECIPE_ID, KITCHEN_A, USER_A, {
+          mealPlanId: diningMealPlanId,
+          deductions: [{ itemId: ITEM_FLOUR_SOON, quantity: 200 }],
+        }),
+      AppError,
+    );
+    assertEquals(err.statusCode, 400);
+
+    // Stock untouched
+    const itemRow = db.prepare('SELECT quantity FROM ingredient_items WHERE id = ?').get(
+      ITEM_FLOUR_SOON,
+    ) as { quantity: number };
+    assertEquals(itemRow.quantity, 500);
+
+    // Meal plan remains uncooked
+    const mpRow = db.prepare('SELECT cooked FROM meal_plans WHERE id = ?').get(
+      diningMealPlanId,
+    ) as { cooked: number };
+    assertEquals(mpRow.cooked, 0);
+
+    // No cooking log written
+    const logCount = (db.prepare('SELECT COUNT(*) AS cnt FROM cooking_logs').get() as {
+      cnt: number;
+    }).cnt;
+    assertEquals(logCount, 0);
+  } finally {
+    db.close();
+  }
+});

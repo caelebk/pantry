@@ -3,18 +3,62 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
 .assistant-page {
   flex: 1;
+  flex-direction: row;
+  gap: 0;
   min-height: 0;
+  overflow: hidden;
+}
+
+.assistant-history-sidebar {
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 1px solid rgba(var(--color-surface-200-rgb), 0.4);
+}
+
+:host-context(.dark) .assistant-history-sidebar {
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 1023px) {
+  .assistant-history-sidebar--drawer {
+    background: color-mix(in srgb, var(--color-surface-50) 97%, transparent);
+  }
+
+  :host-context(.dark) .assistant-history-sidebar--drawer {
+    background: color-mix(in srgb, var(--color-surface-900) 97%, transparent);
+  }
 }
 
 .assistant-messages {
   scrollbar-width: thin;
+  scrollbar-color: rgba(var(--color-surface-400-rgb), 0.35) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba(var(--color-surface-400-rgb), 0.35);
+    border-radius: 9999px;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(var(--color-surface-400-rgb), 0.55);
+  }
 }
 
 .assistant-composer-input {
   field-sizing: content;
   scrollbar-width: thin;
+  scrollbar-color: rgba(var(--color-surface-400-rgb), 0.35) transparent;
 }

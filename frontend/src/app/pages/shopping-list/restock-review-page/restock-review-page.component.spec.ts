@@ -329,7 +329,7 @@ describe('RestockReviewPageComponent', () => {
       jasmine.stringMatching(/1 updated, 1 created/),
       jasmine.any(String),
     );
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/inventory/items']);
   });
 
   it('should update storage location when onMatchedItemChange is called with a new candidate match', () => {

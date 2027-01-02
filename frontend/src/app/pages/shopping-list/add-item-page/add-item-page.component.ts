@@ -19,6 +19,7 @@ import {
   ConfirmDialogService,
   FormFieldComponent,
   SpinnerComponent,
+  TooltipComponent,
 } from '@ui';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
@@ -50,6 +51,7 @@ export interface CatalogOption {
     CardComponent,
     FormFieldComponent,
     SpinnerComponent,
+    TooltipComponent,
   ],
   templateUrl: './add-item-page.component.html',
   styleUrl: './add-item-page.component.scss',

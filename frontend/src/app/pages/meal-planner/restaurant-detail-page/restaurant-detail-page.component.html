@@ -1,0 +1,670 @@
+<div class="page-layout">
+  @if (isLoading()) {
+    <pantry-page-header [title]="''" [backLabel]="'nav.dining' | transloco" backLink="/dining" />
+    <div
+      role="status"
+      [attr.aria-label]="'dining.restaurants.detail.loading' | transloco"
+      class="space-y-6">
+      <pantry-skeleton variant="card" height="96px" />
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <pantry-skeleton class="lg:col-span-8" variant="card" height="220px" />
+        <pantry-skeleton class="lg:col-span-4" variant="card" height="180px" />
+      </div>
+    </div>
+  } @else if (notFound() || !restaurant()) {
+    <pantry-page-header
+      [title]="'dining.restaurants.detail.notFoundTitle' | transloco"
+      [backLabel]="'nav.dining' | transloco"
+      backLink="/dining" />
+    <pantry-empty-state
+      icon="pi pi-shop"
+      [title]="'dining.restaurants.detail.notFoundTitle' | transloco"
+      [description]="'dining.restaurants.detail.notFoundDescription' | transloco" />
+  } @else {
+    @let rest = restaurant()!;
+    <pantry-page-header
+      [title]="rest.name"
+      [backLabel]="'nav.dining' | transloco"
+      backLink="/dining">
+      @if (rest.archived) {
+        <div headerMeta class="flex flex-wrap items-center gap-2">
+          <pantry-badge variant="neutral" size="sm">
+            {{ 'dining.restaurants.archived' | transloco }}
+          </pantry-badge>
+        </div>
+      }
+      @if (canEdit()) {
+        <div headerActions class="flex items-center gap-1">
+          <pantry-tooltip [text]="'dining.restaurants.detail.edit' | transloco" position="bottom">
+            <a
+              [routerLink]="['/dining', rest.id, 'edit']"
+              class="btn-icon shrink-0"
+              [attr.aria-label]="'dining.restaurants.detail.edit' | transloco">
+              <i class="pi pi-pencil" aria-hidden="true"></i>
+            </a>
+          </pantry-tooltip>
+          @if (rest.archived) {
+            <pantry-tooltip
+              [text]="'dining.restaurants.detail.restore' | transloco"
+              position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0"
+                (click)="restoreRestaurant()"
+                [attr.aria-label]="'dining.restaurants.detail.restore' | transloco">
+                <i class="pi pi-undo" aria-hidden="true"></i>
+              </button>
+            </pantry-tooltip>
+          } @else {
+            <pantry-tooltip
+              [text]="'dining.restaurants.detail.archive' | transloco"
+              position="bottom">
+              <button
+                type="button"
+                class="btn-icon shrink-0 hover:!text-rose-600 dark:hover:!text-rose-400"
+                (click)="confirmArchive()"
+                [attr.aria-label]="'dining.restaurants.detail.archive' | transloco">
+                <i class="pi pi-inbox" aria-hidden="true"></i>
+              </button>
+            </pantry-tooltip>
+          }
+        </div>
+      }
+    </pantry-page-header>
+
+    <!-- Summary Metrics + Fulfillment Toggles Card -->
+    <pantry-card>
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+        <dl class="flex flex-wrap gap-x-12 gap-y-5">
+          <div>
+            <dt class="type-label text-surface-600 dark:text-surface-400 mb-2">
+              {{ 'dining.restaurants.colDishes' | transloco }}
+            </dt>
+            <dd class="type-value tabular-nums text-surface-900 dark:text-white">
+              {{ dishes().length }}
+            </dd>
+          </div>
+          <div>
+            <dt class="type-label text-surface-600 dark:text-surface-400 mb-2">
+              {{ 'dining.restaurants.colOrders' | transloco }}
+            </dt>
+            <dd class="type-value tabular-nums text-surface-900 dark:text-white">
+              {{ rest.orderCount }}
+            </dd>
+          </div>
+          <div>
+            <dt class="type-label text-surface-600 dark:text-surface-400 mb-2">
+              {{ 'dining.restaurants.colLastOrdered' | transloco }}
+            </dt>
+            <dd
+              class="type-value tabular-nums"
+              [class]="
+                rest.lastOrderedOn
+                  ? 'text-surface-900 dark:text-white'
+                  : 'text-surface-500 dark:text-surface-400'
+              ">
+              {{
+                rest.lastOrderedOn
+                  ? formatDate(rest.lastOrderedOn)
+                  : ('dining.restaurants.neverOrdered' | transloco)
+              }}
+            </dd>
+          </div>
+        </dl>
+
+        <div class="flex flex-wrap items-center gap-2">
+          @for (type of orderTypes; track type) {
+            @let opt = fulfillmentOption(type);
+            <button
+              type="button"
+              [disabled]="!canEdit()"
+              [attr.aria-pressed]="opt.status === 'available'"
+              [attr.aria-label]="
+                'dining.restaurants.fulfillment.toggleAria'
+                  | transloco: { type: ('dining.common.orderTypes.' + type | transloco) }
+              "
+              (click)="toggleFulfillment(type)"
+              class="inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-xl type-label border transition-colors motion-reduce:transition-none cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+              [class]="
+                opt.status === 'available' && !opt.inferred
+                  ? 'bg-primary-500/10 border-primary-500/30 text-primary-700 dark:text-primary-300'
+                  : opt.status === 'available' && opt.inferred
+                    ? 'bg-surface-100/70 dark:bg-white/[0.04] border-dashed border-surface-300 dark:border-surface-600 text-surface-700 dark:text-surface-300'
+                    : 'bg-transparent border-surface-200 dark:border-surface-700 text-surface-500 dark:text-surface-400'
+              ">
+              <i [class]="'pi ' + orderTypeIcon(type) + ' text-xs'" aria-hidden="true"></i>
+              <span>{{ 'dining.common.orderTypes.' + type | transloco }}</span>
+              @if (opt.inferred) {
+                <span class="type-meta text-surface-500 dark:text-surface-400">
+                  ({{ 'dining.restaurants.fulfillment.inferred' | transloco }})
+                </span>
+              }
+            </button>
+          }
+        </div>
+      </div>
+    </pantry-card>
+
+    <!-- 2-Column Content Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Dishes Section -->
+      <section aria-labelledby="restaurant-dishes-heading" class="lg:col-span-8 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            id="restaurant-dishes-heading"
+            class="type-section-title text-surface-900 dark:text-white">
+            {{ 'dining.restaurants.detail.dishes.title' | transloco }}
+          </h2>
+          @if (canEdit()) {
+            <a [routerLink]="['/dining', restaurantId(), 'dishes', 'new']" class="btn-primary">
+              <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+              <span>{{ 'dining.restaurants.detail.dishes.addDish' | transloco }}</span>
+            </a>
+          }
+        </div>
+
+        @if (showDeliverySection() && deliveryOptions().length > 1 && dishes().length > 0) {
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="type-meta text-surface-500 dark:text-surface-400">
+              {{ 'dining.restaurants.detail.delivery.providerPriceLabel' | transloco }}
+            </span>
+            <div class="max-w-full overflow-x-auto">
+              <pantry-segmented-control
+                [options]="deliveryPriceSwitcherOptions()"
+                [value]="activeDeliveryPriceKey() ?? undefined"
+                (valueChange)="selectedDeliveryPriceKey.set($any($event))"
+                [ariaLabel]="'dining.restaurants.detail.delivery.providerPriceLabel' | transloco" />
+            </div>
+          </div>
+        }
+
+        @if (dishes().length === 0) {
+          <pantry-empty-state
+            icon="pi pi-list"
+            [title]="'dining.restaurants.detail.dishes.emptyTitle' | transloco"
+            [description]="'dining.restaurants.detail.dishes.emptyDescription' | transloco" />
+        } @else {
+          <div
+            class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
+            <!-- Desktop Table -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr
+                    class="bg-surface-200/60 dark:bg-surface-800/80 border-b border-surface-300/60 dark:border-surface-700/60 text-surface-600 dark:text-surface-400">
+                    <th scope="col" class="py-3.5 px-4 type-label">
+                      {{ 'dining.restaurants.detail.dishes.colDish' | transloco }}
+                    </th>
+                    @for (type of orderTypes; track type) {
+                      <th
+                        scope="col"
+                        class="w-28 py-3.5 px-3 text-right type-label whitespace-nowrap">
+                        {{ 'dining.common.orderTypes.' + type | transloco }}
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-surface-200/60 dark:divide-surface-800/60 text-sm">
+                  @for (dish of dishes(); track dish.id) {
+                    <tr
+                      (click)="openDish($event, dish)"
+                      [class.cursor-pointer]="canEdit()"
+                      class="group odd:bg-surface-50/50 dark:odd:bg-surface-800/20 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors motion-reduce:transition-none">
+                      <td class="py-2.5 px-4 type-label text-surface-900 dark:text-white">
+                        @if (canEdit()) {
+                          <a
+                            [routerLink]="['/dining', restaurantId(), 'dishes', dish.id, 'edit']"
+                            [attr.title]="dish.name"
+                            class="hover:underline group-hover:text-primary-700 dark:group-hover:text-primary-400 transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                            {{ dish.name }}
+                          </a>
+                        } @else {
+                          <span [attr.title]="dish.name">{{ dish.name }}</span>
+                        }
+                      </td>
+                      @for (type of orderTypes; track type) {
+                        @let cents = displayPriceCents(dish, type);
+                        <td class="w-28 py-1.5 px-3 text-right tabular-nums">
+                          @if (isFulfillmentUnavailable(type)) {
+                            <span class="type-meta text-surface-500 dark:text-surface-400 px-2.5">
+                              {{ 'dining.restaurants.fulfillment.notAvailable' | transloco }}
+                            </span>
+                          } @else if (canEdit() && isEditingCell(dish.id, type)) {
+                            <p-inputNumber
+                              mode="currency"
+                              [currency]="APP_CURRENCY"
+                              locale="en-US"
+                              [min]="0"
+                              [max]="100000"
+                              [ngModel]="draftPrice(dish.id, type)"
+                              (ngModelChange)="setDraftPrice(dish.id, type, $event)"
+                              (onBlur)="commitDishPrice(dish, type)"
+                              (keydown.enter)="commitDishPrice(dish, type)"
+                              (keydown.escape)="cancelPriceEdit(dish, type)"
+                              [inputId]="'dish-' + dish.id + '-' + type"
+                              [attr.aria-label]="
+                                'dining.restaurants.detail.dishes.priceAria'
+                                  | transloco
+                                    : {
+                                        type: ('dining.common.orderTypes.' + type | transloco),
+                                        dish: dish.name,
+                                      }
+                              "
+                              styleClass="w-24"
+                              inputStyleClass="w-full text-right tabular-nums"
+                              [attr.inputmode]="'decimal'" />
+                          } @else if (canEdit()) {
+                            <button
+                              type="button"
+                              (click)="startPriceEdit(dish.id, type)"
+                              [attr.aria-label]="
+                                'dining.restaurants.detail.dishes.priceAria'
+                                  | transloco
+                                    : {
+                                        type: ('dining.common.orderTypes.' + type | transloco),
+                                        dish: dish.name,
+                                      }
+                              "
+                              class="inline-flex items-center justify-end min-h-[42px] min-w-[4.5rem] px-2.5 -mr-1 rounded-lg text-right tabular-nums transition-colors motion-reduce:transition-none hover:bg-surface-200/60 dark:hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 cursor-pointer"
+                              [class]="
+                                cents !== undefined
+                                  ? 'type-body text-surface-900 dark:text-white'
+                                  : 'type-meta text-surface-500 dark:text-surface-400'
+                              ">
+                              {{ formatPrice(cents) }}
+                            </button>
+                          } @else {
+                            <span
+                              class="tabular-nums"
+                              [class]="
+                                cents !== undefined
+                                  ? 'text-surface-700 dark:text-surface-200'
+                                  : 'type-meta text-surface-500 dark:text-surface-400'
+                              ">
+                              {{ formatPrice(cents) }}
+                            </span>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Phone Stacked List -->
+            <ul class="md:hidden divide-y divide-surface-200/60 dark:divide-surface-800/60">
+              @for (dish of dishes(); track dish.id) {
+                <li
+                  (click)="openDish($event, dish)"
+                  [class.cursor-pointer]="canEdit()"
+                  class="px-4 py-3 hover:bg-primary-50/50 dark:hover:bg-surface-800/60 transition-colors motion-reduce:transition-none">
+                  <div class="flex items-center justify-between gap-2">
+                    @if (canEdit()) {
+                      <a
+                        [routerLink]="['/dining', restaurantId(), 'dishes', dish.id, 'edit']"
+                        class="type-label text-surface-900 dark:text-white truncate hover:underline hover:text-primary-700 dark:hover:text-primary-400 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                        {{ dish.name }}
+                      </a>
+                      <i
+                        class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400 shrink-0"
+                        aria-hidden="true"></i>
+                    } @else {
+                      <span class="type-label text-surface-900 dark:text-white truncate">
+                        {{ dish.name }}
+                      </span>
+                    }
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 mt-2">
+                    @for (type of orderTypes; track type) {
+                      @let cents = displayPriceCents(dish, type);
+                      <div class="min-w-0">
+                        <span class="block type-meta text-surface-500 dark:text-surface-400 mb-0.5">
+                          {{ 'dining.common.orderTypes.' + type | transloco }}
+                        </span>
+                        @if (isFulfillmentUnavailable(type)) {
+                          <span
+                            class="inline-flex items-center min-h-[42px] type-meta text-surface-500 dark:text-surface-400">
+                            {{ 'dining.restaurants.fulfillment.notAvailable' | transloco }}
+                          </span>
+                        } @else if (canEdit() && isEditingCell(dish.id, type)) {
+                          <p-inputNumber
+                            mode="currency"
+                            [currency]="APP_CURRENCY"
+                            locale="en-US"
+                            [min]="0"
+                            [max]="100000"
+                            [ngModel]="draftPrice(dish.id, type)"
+                            (ngModelChange)="setDraftPrice(dish.id, type, $event)"
+                            (onBlur)="commitDishPrice(dish, type)"
+                            (keydown.enter)="commitDishPrice(dish, type)"
+                            (keydown.escape)="cancelPriceEdit(dish, type)"
+                            [inputId]="'dish-m-' + dish.id + '-' + type"
+                            [attr.aria-label]="
+                              'dining.restaurants.detail.dishes.priceAria'
+                                | transloco
+                                  : {
+                                      type: ('dining.common.orderTypes.' + type | transloco),
+                                      dish: dish.name,
+                                    }
+                            "
+                            styleClass="w-full"
+                            inputStyleClass="w-full text-right tabular-nums"
+                            [attr.inputmode]="'decimal'" />
+                        } @else if (canEdit()) {
+                          <button
+                            type="button"
+                            (click)="startPriceEdit(dish.id, type)"
+                            [attr.aria-label]="
+                              'dining.restaurants.detail.dishes.priceAria'
+                                | transloco
+                                  : {
+                                      type: ('dining.common.orderTypes.' + type | transloco),
+                                      dish: dish.name,
+                                    }
+                            "
+                            class="inline-flex items-center min-h-[42px] px-2 -ml-2 rounded-lg tabular-nums transition-colors motion-reduce:transition-none hover:bg-surface-200/60 dark:hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 cursor-pointer"
+                            [class]="
+                              cents !== undefined
+                                ? 'type-body text-surface-900 dark:text-white'
+                                : 'type-meta text-surface-500 dark:text-surface-400'
+                            ">
+                            {{ formatPrice(cents) }}
+                          </button>
+                        } @else {
+                          <span
+                            class="inline-flex items-center min-h-[42px] tabular-nums"
+                            [class]="
+                              cents !== undefined
+                                ? 'type-body text-surface-700 dark:text-surface-200'
+                                : 'type-meta text-surface-500 dark:text-surface-400'
+                            ">
+                            {{ formatPrice(cents) }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </section>
+
+      <!-- Right Column: Delivery + Recent Orders -->
+      <div class="lg:col-span-4 space-y-6">
+        @if (showDeliverySection()) {
+          <section aria-labelledby="restaurant-delivery-heading" class="space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <h2
+                id="restaurant-delivery-heading"
+                class="type-section-title text-surface-900 dark:text-white">
+                {{ 'dining.restaurants.detail.delivery.title' | transloco }}
+              </h2>
+              @if (canEdit() && addableDeliverySources().length > 0) {
+                <button type="button" class="btn-secondary" (click)="openAddDeliveryDialog()">
+                  <i class="pi pi-plus text-xs" aria-hidden="true"></i>
+                  <span>{{ 'dining.restaurants.detail.delivery.add' | transloco }}</span>
+                </button>
+              }
+            </div>
+
+            @if (deliveryOptions().length === 0) {
+              <pantry-empty-state
+                icon="pi pi-truck"
+                [title]="'dining.restaurants.detail.delivery.emptyTitle' | transloco"
+                [description]="'dining.restaurants.detail.delivery.emptyDescription' | transloco" />
+            } @else {
+              <div
+                class="glass-card rounded-2xl border border-surface-200/70 dark:border-surface-800/80">
+                <ul class="divide-y divide-surface-200/60 dark:divide-surface-800/60">
+                  @for (opt of deliveryOptions(); track opt.key) {
+                    <li class="px-4 py-3 flex items-center justify-between gap-3">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="type-label text-surface-900 dark:text-white truncate">
+                            {{ opt.label }}
+                          </span>
+                          @if (lowestFeeKey() === opt.key) {
+                            <pantry-badge variant="neutral" size="sm">
+                              {{ 'dining.restaurants.detail.delivery.lowest' | transloco }}
+                            </pantry-badge>
+                          }
+                        </div>
+                        <p
+                          class="type-meta text-surface-500 dark:text-surface-400 tabular-nums mt-0.5">
+                          @if (opt.waivedBySubscription && opt.subscriptionActive) {
+                            <span>
+                              {{
+                                opt.subscriptionName
+                                  ? ('dining.restaurants.detail.delivery.waivedWithSub'
+                                    | transloco: { name: opt.subscriptionName })
+                                  : ('dining.restaurants.detail.delivery.waived' | transloco)
+                              }}
+                            </span>
+                            @if (opt.waiverMinSubtotalCents !== null) {
+                              <span>
+                                ·
+                                {{
+                                  'dining.restaurants.detail.delivery.minSubtotal'
+                                    | transloco: { amount: formatFee(opt.waiverMinSubtotalCents) }
+                                }}
+                              </span>
+                            }
+                          } @else {
+                            <span>{{ formatFee(opt.effectiveFeeCents) }}</span>
+                          }
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        @if (opt.menuUrl) {
+                          <pantry-tooltip
+                            [text]="
+                              'dining.restaurants.detail.delivery.openMenu'
+                                | transloco: { name: opt.label }
+                            "
+                            position="left">
+                            <a
+                              [href]="opt.menuUrl"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="btn-icon-sm"
+                              [attr.aria-label]="
+                                'dining.restaurants.detail.delivery.openMenu'
+                                  | transloco: { name: opt.label }
+                              ">
+                              <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+                            </a>
+                          </pantry-tooltip>
+                        }
+                        @if (canEdit()) {
+                          <pantry-menu-button
+                            [ariaLabel]="
+                              'dining.restaurants.detail.dishes.dishActions'
+                                | transloco: { dish: opt.label }
+                            "
+                            [items]="deliveryOptionMenuItems(opt)" />
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </section>
+        }
+
+        <section aria-labelledby="restaurant-orders-heading" class="space-y-4">
+          <div class="min-h-[42px] flex items-center">
+            <h2
+              id="restaurant-orders-heading"
+              class="type-section-title text-surface-900 dark:text-white">
+              {{ 'dining.restaurants.detail.orders.title' | transloco }}
+            </h2>
+          </div>
+
+          @if (orders().length === 0) {
+            <pantry-empty-state
+              icon="pi pi-history"
+              [title]="'dining.restaurants.detail.orders.emptyTitle' | transloco"
+              [description]="'dining.restaurants.detail.orders.emptyDescription' | transloco" />
+          } @else {
+            <div
+              class="glass-card rounded-2xl overflow-hidden border border-surface-200/70 dark:border-surface-800/80">
+              <ul class="divide-y divide-surface-200/60 dark:divide-surface-800/60">
+                @for (order of orders(); track order.id) {
+                  <li>
+                    <a
+                      [routerLink]="['/meal-planner/plan']"
+                      [queryParams]="{ mealId: order.mealPlanId }"
+                      [attr.aria-label]="
+                        'dining.restaurants.detail.orders.openOrder'
+                          | transloco: { date: formatDate(order.orderedOn) }
+                      "
+                      class="flex items-center justify-between gap-3 px-4 py-3 min-h-[52px] hover:bg-surface-100/60 dark:hover:bg-surface-800/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500 transition-colors motion-reduce:transition-none">
+                      <div class="min-w-0">
+                        <span
+                          class="block type-label tabular-nums text-surface-900 dark:text-white">
+                          {{ formatDate(order.orderedOn) }}
+                        </span>
+                        <span
+                          class="type-meta text-surface-500 dark:text-surface-400 inline-flex items-center gap-1 mt-0.5">
+                          <i
+                            [class]="'pi ' + orderTypeIcon(order.orderType) + ' text-xs'"
+                            aria-hidden="true"></i>
+                          <span>
+                            {{ 'dining.common.orderTypes.' + order.orderType | transloco }}
+                            @if (order.orderType === 'delivery' && order.deliveryProviderName) {
+                              <span> · {{ order.deliveryProviderName }}</span>
+                            }
+                          </span>
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <span class="type-label tabular-nums text-surface-900 dark:text-white">
+                          {{ formatOrderTotal(order) }}
+                        </span>
+                        <i
+                          class="pi pi-chevron-right text-xs text-surface-500 dark:text-surface-400"
+                          aria-hidden="true"></i>
+                      </div>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+      </div>
+    </div>
+  }
+
+  <!-- Add / Edit Delivery Option Dialog -->
+  <pantry-dialog
+    [header]="
+      (editingDeliveryKey()
+        ? 'dining.restaurants.detail.delivery.dialog.editTitle'
+        : 'dining.restaurants.detail.delivery.dialog.addTitle'
+      ) | transloco
+    "
+    [visible]="deliveryDialogVisible()"
+    (visibleChange)="deliveryDialogVisible.set($event)"
+    size="sm"
+    [closeAriaLabel]="'common.cancel' | transloco">
+    <form id="delivery-option-form" (ngSubmit)="saveDeliveryOption()" class="flex flex-col gap-4">
+      @if (deliveryDialogError()) {
+        <pantry-alert variant="danger">{{ deliveryDialogError() }}</pantry-alert>
+      }
+      @if (!editingDeliveryKey()) {
+        <pantry-form-field
+          #deliverySourceField
+          [label]="'dining.restaurants.detail.delivery.dialog.sourceLabel' | transloco"
+          forId="delivery-source-select"
+          [required]="true">
+          <p-select
+            inputId="delivery-source-select"
+            [ariaLabelledBy]="deliverySourceField.labelId()"
+            name="deliverySource"
+            [options]="addableDeliverySources()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="deliverySourceKey()"
+            (ngModelChange)="deliverySourceKey.set($event)"
+            [placeholder]="
+              'dining.restaurants.detail.delivery.dialog.providerPlaceholder' | transloco
+            "
+            styleClass="w-full"
+            appendTo="body" />
+        </pantry-form-field>
+      }
+      <pantry-form-field
+        [label]="'dining.restaurants.detail.delivery.dialog.deliveryFeeLabel' | transloco"
+        forId="delivery-fee-input">
+        <p-inputNumber
+          inputId="delivery-fee-input"
+          name="deliveryFee"
+          mode="currency"
+          [currency]="APP_CURRENCY"
+          locale="en-US"
+          [min]="0"
+          [max]="1000"
+          [ngModel]="deliveryFeeDraft()"
+          (ngModelChange)="deliveryFeeDraft.set($event)"
+          styleClass="w-full"
+          inputStyleClass="w-full tabular-nums" />
+      </pantry-form-field>
+      @if ((editingDeliveryKey() ?? deliverySourceKey()) !== 'direct') {
+        <pantry-checkbox-row
+          [checked]="deliveryWaivedDraft()"
+          (checkedChange)="deliveryWaivedDraft.set($event)"
+          [label]="'dining.restaurants.detail.delivery.dialog.waivedLabel' | transloco"
+          [hint]="'dining.restaurants.detail.delivery.dialog.waivedHint' | transloco"
+          inputId="delivery-waived-checkbox" />
+        @if (deliveryWaivedDraft()) {
+          <pantry-form-field
+            [label]="'dining.restaurants.detail.delivery.dialog.minSubtotalLabel' | transloco"
+            forId="delivery-min-subtotal-input">
+            <p-inputNumber
+              inputId="delivery-min-subtotal-input"
+              name="deliveryMinSubtotal"
+              mode="currency"
+              [currency]="APP_CURRENCY"
+              locale="en-US"
+              [min]="0"
+              [max]="1000"
+              [ngModel]="deliveryMinSubtotalDraft()"
+              (ngModelChange)="deliveryMinSubtotalDraft.set($event)"
+              styleClass="w-full"
+              inputStyleClass="w-full tabular-nums" />
+          </pantry-form-field>
+        }
+      }
+      <pantry-form-field
+        [label]="'dining.restaurants.detail.delivery.dialog.menuUrlLabel' | transloco"
+        forId="delivery-menu-url-input">
+        <input
+          id="delivery-menu-url-input"
+          pInputText
+          type="url"
+          name="deliveryMenuUrl"
+          [ngModel]="deliveryMenuUrlDraft()"
+          (ngModelChange)="deliveryMenuUrlDraft.set($event)"
+          [placeholder]="'dining.restaurants.detail.delivery.dialog.menuUrlPlaceholder' | transloco"
+          class="w-full" />
+      </pantry-form-field>
+    </form>
+    <ng-container dialogFooter>
+      <button type="button" class="btn-secondary" (click)="deliveryDialogVisible.set(false)">
+        {{ 'dining.restaurants.detail.delivery.dialog.cancel' | transloco }}
+      </button>
+      <button
+        type="submit"
+        form="delivery-option-form"
+        class="btn-primary"
+        [disabled]="!(editingDeliveryKey() ?? deliverySourceKey()) || isSavingDelivery()">
+        {{ 'dining.restaurants.detail.delivery.dialog.save' | transloco }}
+      </button>
+    </ng-container>
+  </pantry-dialog>
+</div>

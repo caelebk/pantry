@@ -1,0 +1,49 @@
+{
+  "restaurantName": "Pai Northern Thai Kitchen",
+  "restaurantConfidence": 0.96,
+  "orderType": "restaurant",
+  "orderTypeConfidence": 0.91,
+  "orderedOn": "2026-12-10",
+  "orderedOnConfidence": 0.94,
+  "items": [
+    {
+      "rawName": "Khao Soi Chicken",
+      "quantity": 2,
+      "unitPrice": 18.5,
+      "lineTotal": 37.0,
+      "confidence": 0.95
+    },
+    {
+      "rawName": "Thai Spring Rolls",
+      "quantity": 1,
+      "unitPrice": 9.0,
+      "lineTotal": 9.0,
+      "confidence": 0.88
+    }
+  ],
+  "charges": [
+    {
+      "label": "GST",
+      "amount": 2.3,
+      "ratePercent": 5,
+      "confidence": 0.97
+    },
+    {
+      "label": "PST",
+      "amount": 3.22,
+      "ratePercent": 7,
+      "confidence": 0.96
+    },
+    {
+      "label": "Tip",
+      "amount": 8.28,
+      "ratePercent": 18,
+      "confidence": 0.92
+    }
+  ],
+  "printed": {
+    "subtotal": 46.0,
+    "total": 59.8,
+    "currency": "USD"
+  }
+}

@@ -2,6 +2,7 @@
  * Registers all Pantry domain tools into the shared registry.
  */
 
+import { diningTools } from './dining.tools.ts';
 import { inventoryTools } from './inventory.tools.ts';
 import { planningTools } from './planning.tools.ts';
 import { recipeTools } from './recipes.tools.ts';
@@ -15,6 +16,7 @@ export function ensureToolsRegistered(): typeof pantryToolRegistry {
       ...inventoryTools,
       ...recipeTools,
       ...planningTools,
+      ...diningTools,
     ]);
     initialized = true;
   }

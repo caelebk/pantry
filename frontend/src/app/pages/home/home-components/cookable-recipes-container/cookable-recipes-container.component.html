@@ -1,4 +1,4 @@
-<div pantryCard class="h-full min-h-[340px] lg:max-h-[480px] flex flex-col">
+<div pantryCard class="h-full flex flex-col">
   <div class="flex flex-wrap items-center justify-between gap-3 min-h-[42px] mb-3 shrink-0">
     <div class="min-w-0">
       <h3 class="type-section-title text-surface-900 dark:text-white">
@@ -15,7 +15,7 @@
       <i class="pi pi-arrow-right" aria-hidden="true"></i>
     </a>
   </div>
-  <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+  <div class="flex-1 flex flex-col">
     @if (rankedRecipes().length > 0) {
       <div class="divide-y divide-surface-200/70 dark:divide-surface-700/70">
         @for (recipe of rankedRecipes().slice(0, 4); track recipe.id) {

@@ -362,7 +362,8 @@
                 <!-- Freshness / Stock Status -->
                 <td class="py-3 px-4 align-middle">
                   @if (isOutOfStockItem(item)) {
-                    <span class="text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
+                    <span
+                      class="text-xs font-medium text-surface-500 dark:text-surface-400 shrink-0">
                       {{ 'inventoryTable.badgeOutOfStock' | transloco }}
                     </span>
                   } @else if (isExpiredItem(item)) {
@@ -374,7 +375,8 @@
                       {{ 'inventoryTable.badgeExpiringSoon' | transloco }}
                     </span>
                   } @else {
-                    <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                    <span
+                      class="text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                       {{ 'inventoryTable.badgeFresh' | transloco }}
                     </span>
                   }

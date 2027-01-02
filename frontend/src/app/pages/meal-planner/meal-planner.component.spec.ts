@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { DiningOrderDTO } from '@models/dining.model';
 import { PlannedMeal } from '@models/meal-planner.model';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { RecipeService } from '@services/recipe.service';
@@ -13,6 +14,43 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import translations from '../../../../public/i18n/en.json';
 import { MealPlannerComponent } from './meal-planner.component';
+
+const mergedTranslations = {
+  ...translations,
+  dining: {
+    ...translations.dining,
+    weekly: {
+      eaten: 'Eaten',
+      markAsEaten: 'Mark as eaten',
+      markAsNotEaten: 'Mark as not eaten',
+      markEaten: 'Mark {{name}} as eaten',
+      markNotEaten: 'Mark {{name}} as not eaten',
+      edit: 'Edit',
+      editMeal: 'Edit {{name}}',
+      estimateAmount: '· {{prefix}} {{amount}}',
+      actualAmount: '· {{amount}}',
+    },
+  },
+};
+
+const sampleDiningOrder = (overrides: Partial<DiningOrderDTO> = {}): DiningOrderDTO => ({
+  id: 'ord-1',
+  restaurantId: 'rest-1',
+  restaurantName: 'Pai Northern Thai',
+  orderType: 'delivery',
+  orderedOn: '2026-11-30',
+  items: [],
+  charges: [],
+  subtotalCents: 4000,
+  chargesCents: 500,
+  totalCents: 4500,
+  isTotalManual: false,
+  currency: 'USD',
+  receiptPhotoId: null,
+  source: 'manual',
+  notes: null,
+  ...overrides,
+});
 
 describe('MealPlannerComponent', () => {
   let component: MealPlannerComponent;
@@ -129,7 +167,7 @@ describe('MealPlannerComponent', () => {
     TestBed.configureTestingModule({
       imports: [
         TranslocoTestingModule.forRoot({
-          langs: { en: translations },
+          langs: { en: mergedTranslations },
           translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
         }),
       ],
@@ -201,6 +239,31 @@ describe('MealPlannerComponent', () => {
     expect(fresh.missingMealsCount()).toBe(0);
   });
 
+  it('ignores dining meals for missing counts and never opens Cook mode for them', () => {
+    const diningMeal: PlannedMeal = {
+      ...mockMeal,
+      id: 'mp-dining',
+      recipeId: '',
+      recipeName: 'Pai Northern Thai',
+      diningOrder: sampleDiningOrder(),
+    };
+    meals = [diningMeal];
+    stock = new Map([['mp-dining', [{ ingredientId: 'ing-1', name: 'Garlic' }]]]);
+    const fresh = TestBed.runInInjectionContext(() => new MealPlannerComponent());
+    fresh.selectedWeekStart.set('2026-11-30');
+    expect(fresh.missingItemsCount()).toBe(0);
+    expect(fresh.missingMealsCount()).toBe(0);
+
+    fresh.onCookButtonClick(diningMeal);
+    expect(fresh.cookDialogVisible()).toBe(false);
+    expect(mockMealPlannerService.toggleCooked).toHaveBeenCalledWith('mp-dining');
+
+    mockMealPlannerService.toggleCooked.mockClear();
+    fresh.openCookDialog({ ...diningMeal, recipeId: 'legacy-str' });
+    expect(fresh.cookDialogVisible()).toBe(false);
+    expect(mockMealPlannerService.toggleCooked).toHaveBeenCalledWith('mp-dining');
+  });
+
   it('filters past meals by status and search query and supports planAgain', () => {
     meals = [
       {
@@ -257,9 +320,7 @@ describe('MealPlannerComponent', () => {
       expect(el.textContent).toContain('1 ingredient missing across 1 meal');
       expect(el.textContent).not.toContain('Add to shopping list');
       const syncButtons = Array.from(el.querySelectorAll('button')).filter(
-        (b) =>
-          b.textContent?.trim() === 'Sync' ||
-          b.textContent?.includes('Add to shopping list'),
+        (b) => b.textContent?.trim() === 'Shop' || b.textContent?.includes('Add to shopping list'),
       );
       expect(syncButtons).toHaveLength(1);
     });
@@ -336,7 +397,7 @@ describe('MealPlannerComponent', () => {
     it('opens the MealPlanSyncDialog from the toolbar Sync button for the displayed week', () => {
       const { fixture, el } = render('2026-11-30');
       const syncBtn = Array.from(el.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Sync',
+        (b) => b.textContent?.trim() === 'Shop',
       );
       expect(syncBtn).toBeTruthy();
 

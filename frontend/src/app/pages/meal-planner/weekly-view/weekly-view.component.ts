@@ -2,19 +2,21 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   EventEmitter,
+  inject,
   Input,
   Output,
-  computed,
-  inject,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoModule } from '@jsverse/transloco';
+import { OrderType } from '@models/dining.model';
 import { DayOfWeek, MealType, PlannedMeal } from '@models/meal-planner.model';
 import { MealPlannerService } from '@services/meal-planner.service';
 import { CardComponent } from '@ui';
 import { listItemMotion } from '@utility/animationUtility/animations';
+import { formatCents, ORDER_TYPE_ICON } from '@utility/dining';
 import {
   formatShortDate,
   getMondayOfWeek,
@@ -111,7 +113,7 @@ export class WeeklyViewComponent {
   }
 
   onCookButtonClick(meal: PlannedMeal): void {
-    if (!meal.cooked && meal.recipeId) {
+    if (!this.isDiningMeal(meal) && !meal.cooked && meal.recipeId) {
       this.cookMealRequested.emit(meal);
       return;
     }
@@ -128,5 +130,23 @@ export class WeeklyViewComponent {
 
   isPastMeal(meal: PlannedMeal): boolean {
     return meal.plannedDate < this.todayDate();
+  }
+
+  isDiningMeal(meal: PlannedMeal): boolean {
+    return meal.diningOrder != null;
+  }
+
+  orderTypeIcon(orderType: OrderType): string {
+    return ORDER_TYPE_ICON[orderType];
+  }
+
+  formatDiningTotal(meal: PlannedMeal): string {
+    const order = meal.diningOrder;
+    if (!order) return '';
+    return formatCents(order.totalCents, order.currency);
+  }
+
+  mealDisplayName(meal: PlannedMeal): string {
+    return meal.diningOrder ? meal.diningOrder.restaurantName : meal.recipeName;
   }
 }

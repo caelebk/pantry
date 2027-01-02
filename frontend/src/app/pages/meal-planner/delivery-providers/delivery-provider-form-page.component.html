@@ -1,0 +1,207 @@
+<div class="page-layout">
+  <pantry-page-header
+    [centered]="true"
+    [title]="
+      (isEditMode() ? 'dining.providers.form.editTitle' : 'dining.providers.form.createTitle')
+        | transloco
+    "
+    [backLabel]="'dining.providers.form.back' | transloco"
+    backLink="/dining/providers">
+    @if (isEditMode() && existingProvider(); as provider) {
+      <div headerActions class="flex items-center gap-1">
+        @if (provider.archived) {
+          <pantry-tooltip [text]="'dining.providers.form.restore' | transloco" position="bottom">
+            <button
+              type="button"
+              class="btn-icon shrink-0"
+              (click)="restore()"
+              [attr.aria-label]="'dining.providers.form.restore' | transloco">
+              <i class="pi pi-undo" aria-hidden="true"></i>
+            </button>
+          </pantry-tooltip>
+        } @else {
+          <pantry-tooltip [text]="'dining.providers.form.archive' | transloco" position="bottom">
+            <button
+              type="button"
+              class="btn-icon shrink-0 hover:!text-rose-600 dark:hover:!text-rose-400"
+              (click)="confirmArchive()"
+              [attr.aria-label]="'dining.providers.form.archive' | transloco">
+              <i class="pi pi-inbox" aria-hidden="true"></i>
+            </button>
+          </pantry-tooltip>
+        }
+      </div>
+    }
+  </pantry-page-header>
+
+  <div class="w-full md:w-[50vw] max-w-full mx-auto flex flex-col gap-6">
+    @if (isLoading()) {
+      <div
+        role="status"
+        [attr.aria-label]="'dining.providers.form.loading' | transloco"
+        class="flex flex-col gap-6">
+        <pantry-skeleton variant="card" height="180px" />
+        <pantry-skeleton variant="card" height="160px" />
+      </div>
+    } @else if (notFound()) {
+      <pantry-empty-state
+        icon="pi pi-truck"
+        [title]="'dining.providers.form.notFoundTitle' | transloco"
+        [description]="'dining.providers.form.notFoundDescription' | transloco" />
+    } @else {
+      @if (errorMessage()) {
+        <pantry-alert variant="danger">{{ errorMessage() }}</pantry-alert>
+      }
+
+      <form (ngSubmit)="save()" class="flex flex-col gap-6">
+        <pantry-card>
+          <h2 class="type-section-title text-surface-900 dark:text-white mb-5">
+            {{ 'dining.providers.form.providerCardTitle' | transloco }}
+          </h2>
+          <div class="w-full md:w-4/5 mx-auto flex flex-col gap-4">
+            <pantry-form-field
+              [label]="'dining.providers.form.nameLabel' | transloco"
+              forId="provider-name"
+              [required]="true">
+              <input
+                id="provider-name"
+                pInputText
+                type="text"
+                name="providerName"
+                maxlength="120"
+                [ngModel]="name()"
+                (ngModelChange)="name.set($event)"
+                [placeholder]="'dining.providers.form.namePlaceholder' | transloco"
+                class="w-full" />
+            </pantry-form-field>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <pantry-form-field
+                [label]="'dining.providers.form.defaultDeliveryFeeLabel' | transloco"
+                forId="provider-default-fee">
+                <p-inputNumber
+                  inputId="provider-default-fee"
+                  name="defaultDeliveryFee"
+                  mode="currency"
+                  [currency]="APP_CURRENCY"
+                  locale="en-US"
+                  [min]="0"
+                  [max]="1000"
+                  [ngModel]="defaultDeliveryFee()"
+                  (ngModelChange)="defaultDeliveryFee.set($event)"
+                  styleClass="w-full"
+                  inputStyleClass="w-full tabular-nums" />
+              </pantry-form-field>
+
+              <pantry-form-field
+                [label]="'dining.providers.form.defaultServiceFeeLabel' | transloco"
+                forId="provider-service-fee">
+                <p-inputNumber
+                  inputId="provider-service-fee"
+                  name="defaultServiceFeePercent"
+                  suffix="%"
+                  [min]="0"
+                  [max]="100"
+                  [maxFractionDigits]="2"
+                  [ngModel]="defaultServiceFeePercent()"
+                  (ngModelChange)="defaultServiceFeePercent.set($event)"
+                  styleClass="w-full"
+                  inputStyleClass="w-full tabular-nums" />
+              </pantry-form-field>
+            </div>
+          </div>
+        </pantry-card>
+
+        <pantry-card>
+          <h2 class="type-section-title text-surface-900 dark:text-white mb-5">
+            {{ 'dining.providers.form.subscriptionCardTitle' | transloco }}
+          </h2>
+          <div class="w-full md:w-4/5 mx-auto flex flex-col gap-4">
+            <pantry-checkbox-row
+              [checked]="hasSubscription()"
+              (checkedChange)="hasSubscription.set($event)"
+              [label]="'dining.providers.form.hasSubscriptionLabel' | transloco"
+              [hint]="'dining.providers.form.hasSubscriptionHint' | transloco"
+              inputId="provider-has-subscription" />
+
+            @if (hasSubscription()) {
+              <pantry-form-field
+                [label]="'dining.providers.form.subscriptionNameLabel' | transloco"
+                forId="provider-subscription-name">
+                <input
+                  id="provider-subscription-name"
+                  pInputText
+                  type="text"
+                  name="subscriptionName"
+                  maxlength="120"
+                  [ngModel]="subscriptionName()"
+                  (ngModelChange)="subscriptionName.set($event)"
+                  [placeholder]="'dining.providers.form.subscriptionNamePlaceholder' | transloco"
+                  class="w-full" />
+              </pantry-form-field>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <pantry-form-field
+                  #startsField
+                  [label]="'dining.providers.form.startsOnLabel' | transloco"
+                  forId="provider-starts-on">
+                  <p-datepicker
+                    inputId="provider-starts-on"
+                    name="subscriptionStartsOn"
+                    [ariaLabelledBy]="startsField.labelId()"
+                    [ngModel]="subscriptionStartsOn()"
+                    (ngModelChange)="subscriptionStartsOn.set($event)"
+                    [showIcon]="true"
+                    [showClear]="true"
+                    class="w-full"
+                    appendTo="body" />
+                </pantry-form-field>
+
+                <pantry-form-field
+                  #expiresField
+                  [label]="'dining.providers.form.expiresOnLabel' | transloco"
+                  forId="provider-expires-on"
+                  [error]="
+                    dateOrderInvalid() ? ('dining.providers.form.dateOrderError' | transloco) : ''
+                  ">
+                  <p-datepicker
+                    inputId="provider-expires-on"
+                    name="subscriptionExpiresOn"
+                    [ariaLabelledBy]="expiresField.labelId()"
+                    [ngModel]="subscriptionExpiresOn()"
+                    (ngModelChange)="subscriptionExpiresOn.set($event)"
+                    [showIcon]="true"
+                    [showClear]="true"
+                    class="w-full"
+                    appendTo="body" />
+                </pantry-form-field>
+              </div>
+
+              <pantry-checkbox-row
+                [checked]="subscriptionAutoRenew()"
+                (checkedChange)="subscriptionAutoRenew.set($event)"
+                [label]="'dining.providers.form.autoRenewLabel' | transloco"
+                [hint]="'dining.providers.form.autoRenewHint' | transloco"
+                inputId="provider-auto-renew" />
+            }
+          </div>
+        </pantry-card>
+
+        <div
+          class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-surface-200/60 dark:border-surface-800/60">
+          <a routerLink="/dining/providers" class="btn-secondary">
+            {{ 'dining.providers.form.cancel' | transloco }}
+          </a>
+          <button type="submit" class="btn-primary" [disabled]="!canSubmit()">
+            {{
+              (isEditMode()
+                ? 'dining.providers.form.saveSubmit'
+                : 'dining.providers.form.createSubmit'
+              ) | transloco
+            }}
+          </button>
+        </div>
+      </form>
+    }
+  </div>
+</div>

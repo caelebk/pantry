@@ -29,12 +29,22 @@
       </p>
     </div>
 
-    @if (canEdit()) {
+    @if (canEdit() || viewMode() === 'week') {
       <div class="page-header__actions">
-        <button type="button" (click)="openAddModal()" class="btn-primary">
-          <i class="pi pi-plus" aria-hidden="true"></i>
-          <span>{{ 'mealPlanner.planMeal' | transloco }}</span>
-        </button>
+        @if (viewMode() === 'week') {
+          <pantry-tooltip [text]="'MEAL_PLAN_SYNC.OPEN_TOOLTIP' | transloco" position="bottom">
+            <button type="button" class="btn-ghost" (click)="openSyncDialog()">
+              <i class="pi pi-shopping-cart text-xs" aria-hidden="true"></i>
+              <span>{{ 'MEAL_PLAN_SYNC.OPEN_BUTTON' | transloco }}</span>
+            </button>
+          </pantry-tooltip>
+        }
+        @if (canEdit()) {
+          <button type="button" (click)="openAddModal()" class="btn-primary">
+            <i class="pi pi-plus" aria-hidden="true"></i>
+            <span>{{ 'mealPlanner.planMeal' | transloco }}</span>
+          </button>
+        }
       </div>
     }
   </header>
@@ -72,10 +82,6 @@
             <i class="pi pi-chevron-right text-xs" aria-hidden="true"></i>
           </button>
         </div>
-        <button type="button" class="btn-secondary" (click)="openSyncDialog()">
-          <i class="pi pi-sync text-xs" aria-hidden="true"></i>
-          <span>{{ 'MEAL_PLAN_SYNC.OPEN_BUTTON' | transloco }}</span>
-        </button>
       </div>
     } @else {
       <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
@@ -157,6 +163,7 @@
       <pantry-card padding="none">
         <ul>
           @for (meal of filteredPastMeals(); track meal.id) {
+            @let displayName = mealDisplayName(meal);
             <li
               class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-surface-100 dark:border-white/[0.08]"
               [class.border-t]="!$first">
@@ -166,58 +173,118 @@
                   {{ 'mealPlanner.mealTypes.' + meal.mealType.toLowerCase() | transloco }}
                 </p>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  @if (meal.recipeId) {
-                    <a
-                      [routerLink]="['/recipes', meal.recipeId]"
-                      class="font-medium text-surface-900 dark:text-white break-words rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-primary-500">
-                      {{ meal.recipeName }}
-                    </a>
-                  } @else {
-                    <span class="font-medium text-surface-900 dark:text-white break-words">
-                      {{ meal.recipeName }}
-                    </span>
-                  }
-                  @if (meal.cooked) {
+                  @if (isDiningMeal(meal)) {
+                    @let order = meal.diningOrder!;
                     <span
-                      class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1">
-                      <i class="pi pi-check text-xs" aria-hidden="true"></i>
-                      {{ 'mealPlanner.weekly.cooked' | transloco }}
+                      class="font-medium text-surface-900 dark:text-white truncate max-w-full"
+                      [attr.title]="order.restaurantName">
+                      {{ order.restaurantName }}
                     </span>
+                    <span
+                      class="type-meta text-surface-500 dark:text-surface-400 inline-flex items-center gap-1">
+                      <i
+                        [class]="'pi ' + orderTypeIcon(order.orderType) + ' text-xs'"
+                        aria-hidden="true"></i>
+                      <span>{{ 'dining.common.orderTypes.' + order.orderType | transloco }}</span>
+                      @if (order.totalCents > 0) {
+                        <span class="tabular-nums">
+                          @if (meal.cooked) {
+                            {{
+                              'dining.weekly.actualAmount'
+                                | transloco: { amount: formatDiningTotal(meal) }
+                            }}
+                          } @else {
+                            {{
+                              'dining.weekly.estimateAmount'
+                                | transloco
+                                  : {
+                                      prefix: ('dining.common.estimatePrefix' | transloco),
+                                      amount: formatDiningTotal(meal),
+                                    }
+                            }}
+                          }
+                        </span>
+                      }
+                    </span>
+                    @if (meal.cooked) {
+                      <span
+                        class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1">
+                        <i class="pi pi-check text-xs" aria-hidden="true"></i>
+                        {{ 'dining.weekly.eaten' | transloco }}
+                      </span>
+                    }
                   } @else {
-                    <span class="type-meta text-surface-500 dark:text-surface-400">
-                      {{ 'mealPlanner.history.notCooked' | transloco }}
-                    </span>
-                  }
-                  @if (meal.servings !== null && meal.servings !== undefined) {
-                    <span class="type-meta text-surface-500 dark:text-surface-400">
-                      {{ 'mealPlanner.units.servings' | transloco: { count: meal.servings } }}
-                    </span>
+                    @if (meal.recipeId) {
+                      <a
+                        [routerLink]="['/recipes', meal.recipeId]"
+                        class="font-medium text-surface-900 dark:text-white break-words rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-primary-500">
+                        {{ meal.recipeName }}
+                      </a>
+                    } @else {
+                      <span class="font-medium text-surface-900 dark:text-white break-words">
+                        {{ meal.recipeName }}
+                      </span>
+                    }
+                    @if (meal.cooked) {
+                      <span
+                        class="type-meta text-surface-600 dark:text-surface-300 inline-flex items-center gap-1">
+                        <i class="pi pi-check text-xs" aria-hidden="true"></i>
+                        {{ 'mealPlanner.weekly.cooked' | transloco }}
+                      </span>
+                    } @else {
+                      <span class="type-meta text-surface-500 dark:text-surface-400">
+                        {{ 'mealPlanner.history.notCooked' | transloco }}
+                      </span>
+                    }
+                    @if (meal.servings !== null && meal.servings !== undefined) {
+                      <span class="type-meta text-surface-500 dark:text-surface-400">
+                        {{ 'mealPlanner.units.servings' | transloco: { count: meal.servings } }}
+                      </span>
+                    }
                   }
                 </div>
               </div>
 
               <div class="flex items-center gap-2 shrink-0">
-                <button type="button" class="btn-secondary" (click)="planAgain(meal)">
-                  <i class="pi pi-calendar-plus text-xs" aria-hidden="true"></i>
-                  <span>{{ 'mealPlanner.history.planAgain' | transloco }}</span>
-                </button>
+                @if (isDiningMeal(meal)) {
+                  <a
+                    [routerLink]="['/meal-planner/plan']"
+                    [queryParams]="{ mealId: meal.id }"
+                    class="btn-secondary">
+                    <i class="pi pi-pencil text-xs" aria-hidden="true"></i>
+                    <span>{{ 'dining.weekly.edit' | transloco }}</span>
+                  </a>
+                } @else {
+                  <button type="button" class="btn-secondary" (click)="planAgain(meal)">
+                    <i class="pi pi-calendar-plus text-xs" aria-hidden="true"></i>
+                    <span>{{ 'mealPlanner.history.planAgain' | transloco }}</span>
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn-icon"
                   [attr.aria-pressed]="meal.cooked"
                   [attr.aria-label]="
-                    (meal.cooked
-                      ? 'mealPlanner.weekly.markNotCooked'
-                      : 'mealPlanner.weekly.markCooked'
-                    ) | transloco: { recipe: meal.recipeName }
-                  "
-                  [attr.title]="
-                    (!meal.cooked && meal.recipeId
-                      ? 'COOKING.MARK_AS_COOKED'
+                    (isDiningMeal(meal)
+                      ? meal.cooked
+                        ? 'dining.weekly.markNotEaten'
+                        : 'dining.weekly.markEaten'
                       : meal.cooked
                         ? 'mealPlanner.weekly.markNotCooked'
                         : 'mealPlanner.weekly.markCooked'
-                    ) | transloco: { recipe: meal.recipeName }
+                    ) | transloco: { name: displayName, recipe: displayName }
+                  "
+                  [attr.title]="
+                    (isDiningMeal(meal)
+                      ? meal.cooked
+                        ? 'dining.weekly.markAsNotEaten'
+                        : 'dining.weekly.markAsEaten'
+                      : !meal.cooked && meal.recipeId
+                        ? 'COOKING.MARK_AS_COOKED'
+                        : meal.cooked
+                          ? 'mealPlanner.weekly.markNotCooked'
+                          : 'mealPlanner.weekly.markCooked'
+                    ) | transloco: { recipe: displayName }
                   "
                   (click)="onCookButtonClick(meal)">
                   <i
@@ -229,7 +296,7 @@
                   type="button"
                   class="btn-icon"
                   [attr.aria-label]="
-                    'mealPlanner.weekly.removeMeal' | transloco: { recipe: meal.recipeName }
+                    'mealPlanner.weekly.removeMeal' | transloco: { recipe: displayName }
                   "
                   (click)="removeMeal(meal.id)">
                   <i class="pi pi-times text-xs" aria-hidden="true"></i>
@@ -254,7 +321,7 @@
   <pantry-meal-plan-sync-dialog
     [visible]="syncDialogVisible()"
     (visibleChange)="onSyncDialogVisibleChange($event)"
-    [initialStartDate]="selectedWeekStart()"
+    [initialStartDate]="mealPlannerService.todayDate()"
     [initialEndDate]="selectedWeekEnd()"
     (synced)="onShoppingListSynced()" />
 </div>

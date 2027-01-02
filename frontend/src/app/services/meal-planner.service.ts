@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
+import { DiningOrderInput } from '@models/dining.model';
 import { ApiResponse } from '@models/http.model';
 import { Ingredient } from '@models/ingredient.model';
 import { IngredientItem } from '@models/items.model';
@@ -33,6 +34,22 @@ import { UnitService } from './inventory/unit.service';
 import { RecipeService } from './recipe.service';
 import { ShoppingListService } from './shopping-list.service';
 import { ToastService } from './toast.service';
+
+export interface UpdateMealPlanDTO {
+  day?: DayOfWeek;
+  plannedDate?: string;
+  mealType?: MealType;
+  recipeId?: string | null;
+  recipeName?: string;
+  diningOrder?: DiningOrderInput | null;
+  prepTimeMinutes?: number | null;
+  calories?: number | null;
+  servings?: number | null;
+  cooked?: boolean;
+  cookedAt?: string | null;
+  missingIngredients?: string[];
+  tags?: string[];
+}
 
 @Injectable({
   providedIn: 'root',
@@ -150,7 +167,9 @@ export class MealPlannerService {
       const meals = this.mealsSignal();
       if (!stock) return;
       const known = new Set(stock.recipes.map((r) => r.id));
-      const key = [...new Set(meals.map((m) => m.recipeId).filter((id) => !known.has(id)))]
+      const key = [
+        ...new Set(meals.map((m) => m.recipeId).filter((id) => Boolean(id) && !known.has(id))),
+      ]
         .sort()
         .join(',');
       if (key === this.reloadedForMissingKey) return;
@@ -282,6 +301,83 @@ export class MealPlannerService {
           options?.onError?.();
         },
       });
+  }
+
+  getMealPlan(id: string): Observable<PlannedMeal> {
+    return this.http.get<ApiResponse<PlannedMeal>>(`${this.apiUrl}/${id}`).pipe(
+      mapResponseData<PlannedMeal>(),
+      tap((meal) => {
+        const normalized = this.normalizeMeal(meal);
+        this.mealsSignal.update((curr) =>
+          curr.some((m) => m.id === normalized.id)
+            ? curr.map((m) => (m.id === normalized.id ? normalized : m))
+            : curr,
+        );
+      }),
+    );
+  }
+
+  addDiningMealPlan(
+    dateOrDay: string,
+    mealType: MealType,
+    input: DiningOrderInput,
+    options?: { cooked?: boolean },
+  ): Observable<PlannedMeal> {
+    const trimmedRestaurant = input.restaurantName.trim();
+    const plannedDate = isValidDateString(dateOrDay)
+      ? dateOrDay
+      : getDateForDayInWeek(dateOrDay as DayOfWeek, getMondayOfWeek(this.todayDate()));
+    const day = getDayOfWeekFromDate(plannedDate);
+    const cooked = Boolean(options?.cooked);
+
+    const newMealPayload = {
+      day,
+      plannedDate,
+      mealType,
+      recipeName: trimmedRestaurant,
+      diningOrder: {
+        ...input,
+        restaurantName: trimmedRestaurant,
+      },
+      cooked,
+      missingIngredients: [],
+      tags: [],
+    };
+
+    return this.http.post<ApiResponse<PlannedMeal>>(this.apiUrl, newMealPayload).pipe(
+      mapResponseData<PlannedMeal>(),
+      tap((created) => {
+        const normalized = this.normalizeMeal(created, plannedDate);
+        this.mealsSignal.update((curr) => [...curr, normalized]);
+        const dateLabel = formatShortDate(normalized.plannedDate);
+        this.toastService.showSuccess(
+          this.transloco.translate(
+            cooked ? 'mealPlanner.toast.logged' : 'mealPlanner.toast.planned',
+            {
+              name: normalized.diningOrder?.restaurantName || normalized.recipeName,
+              day: dateLabel,
+              mealType,
+            },
+          ),
+          this.transloco.translate('mealPlanner.toast.title'),
+        );
+      }),
+    );
+  }
+
+  updateMealPlan(id: string, patch: UpdateMealPlanDTO): Observable<PlannedMeal> {
+    const existing = this.mealsSignal().find((m) => m.id === id);
+    return this.http.put<ApiResponse<PlannedMeal>>(`${this.apiUrl}/${id}`, patch).pipe(
+      mapResponseData<PlannedMeal>(),
+      tap((updated) => {
+        const normalized = this.normalizeMeal(updated, patch.plannedDate ?? existing?.plannedDate);
+        this.mealsSignal.update((curr) =>
+          curr.some((m) => m.id === id)
+            ? curr.map((m) => (m.id === id ? normalized : m))
+            : [...curr, normalized],
+        );
+      }),
+    );
   }
 
   removeMealPlan(id: string): void {

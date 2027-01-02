@@ -1,0 +1,61 @@
+{
+  "restaurantName": "Kinton Ramen",
+  "restaurantConfidence": 0.93,
+  "orderType": "delivery",
+  "orderTypeConfidence": 0.99,
+  "orderedOn": "2026-12-11",
+  "orderedOnConfidence": 0.9,
+  "items": [
+    {
+      "rawName": "Pork Original Ramen",
+      "quantity": 1,
+      "unitPrice": 17.99,
+      "lineTotal": 17.99,
+      "confidence": 0.94
+    },
+    {
+      "rawName": "Takoyaki",
+      "quantity": 1,
+      "unitPrice": 8.5,
+      "lineTotal": 8.5,
+      "confidence": 0.87
+    }
+  ],
+  "charges": [
+    {
+      "label": "Delivery fee",
+      "amount": 3.99,
+      "ratePercent": null,
+      "confidence": 0.98
+    },
+    {
+      "label": "Service fee",
+      "amount": 4.5,
+      "ratePercent": null,
+      "confidence": 0.95
+    },
+    {
+      "label": "Promo",
+      "amount": 5.0,
+      "ratePercent": null,
+      "confidence": 0.92
+    },
+    {
+      "label": "Tax",
+      "amount": 2.7,
+      "ratePercent": null,
+      "confidence": 0.91
+    },
+    {
+      "label": "Dasher Tip",
+      "amount": 3.22,
+      "ratePercent": 15,
+      "confidence": 0.89
+    }
+  ],
+  "printed": {
+    "subtotal": 26.49,
+    "total": 35.9,
+    "currency": "USD"
+  }
+}

@@ -11,8 +11,8 @@ import { RouterLink } from '@angular/router';
   imports: [RouterLink],
   host: { class: 'block w-full min-w-0' },
   template: `
-    <div [class]="containerClass()">
-      @if (backLabel()) {
+    @if (backLabel()) {
+      <div class="w-full">
         @if (backLink() !== null) {
           <a
             [routerLink]="backLink()"
@@ -32,8 +32,10 @@ import { RouterLink } from '@angular/router';
             <span>{{ backLabel() }}</span>
           </button>
         }
-      }
+      </div>
+    }
 
+    <div [class]="containerClass()">
       <header class="page-header">
         <div class="min-w-0">
           <h1 class="type-page-title text-surface-900 dark:text-white">{{ title() }}</h1>

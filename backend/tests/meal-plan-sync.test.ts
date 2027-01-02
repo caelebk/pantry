@@ -686,3 +686,71 @@ Deno.test('MealPlanSyncService - kitchen_id tenancy isolation and transaction ro
     db.close();
   }
 });
+
+Deno.test('MealPlanSyncService.computeShoppingDiff - skips dining meals (without recipeId and with dining_orders row)', async () => {
+  const db = createTestDB();
+  setDB(db);
+  try {
+    db.exec(`
+      CREATE TABLE dining_orders (
+        id TEXT PRIMARY KEY,
+        kitchen_id TEXT NOT NULL,
+        meal_plan_id TEXT UNIQUE NOT NULL,
+        restaurant_name TEXT NOT NULL,
+        order_type TEXT NOT NULL
+      );
+    `);
+
+    db.prepare(
+      'INSERT INTO ingredients (id, name, default_unit_id, kitchen_id) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
+    ).run(ING_FLOUR, 'Flour', 1, KITCHEN_A, ING_TOMATO, 'Tomato', 3, KITCHEN_A);
+
+    db.prepare('INSERT INTO recipes (id, name, kitchen_id) VALUES (?, ?, ?), (?, ?, ?)').run(
+      REC_1,
+      'Home Pasta',
+      KITCHEN_A,
+      REC_2,
+      'Should Not Sync Recipe',
+      KITCHEN_A,
+    );
+
+    db.prepare(
+      'INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit_id) VALUES (?, ?, ?, ?), (?, ?, ?, ?)',
+    ).run(REC_1, ING_FLOUR, 300, 1, REC_2, ING_TOMATO, 5, 3);
+
+    // 1. Regular cooked recipe meal -> included
+    db.prepare(
+      'INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, cooked, kitchen_id) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+    ).run('mp-home', 'Monday', '2026-12-07', 'Dinner', REC_1, 'Home Pasta', KITCHEN_A);
+
+    // 2. Normal dining meal (no recipe_id + dining_orders row) -> skipped
+    db.prepare(
+      'INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, cooked, kitchen_id) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+    ).run('mp-dining', 'Tuesday', '2026-12-08', 'Dinner', 'Pai Northern Thai', KITCHEN_A);
+    db.prepare(
+      'INSERT INTO dining_orders (id, kitchen_id, meal_plan_id, restaurant_name, order_type) VALUES (?, ?, ?, ?, ?)',
+    ).run('do-1', KITCHEN_A, 'mp-dining', 'Pai Northern Thai', 'delivery');
+
+    // 3. Corrupted/hybrid meal plan with BOTH recipe_id AND dining_orders row -> must still be skipped
+    db.prepare(
+      'INSERT INTO meal_plans (id, day, planned_date, meal_type, recipe_id, recipe_name, cooked, kitchen_id) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+    ).run('mp-dining-hybrid', 'Wednesday', '2026-12-09', 'Dinner', REC_2, 'Bad Hybrid', KITCHEN_A);
+    db.prepare(
+      'INSERT INTO dining_orders (id, kitchen_id, meal_plan_id, restaurant_name, order_type) VALUES (?, ?, ?, ?, ?)',
+    ).run('do-2', KITCHEN_A, 'mp-dining-hybrid', 'Bad Hybrid', 'restaurant');
+
+    const diff = await mealPlanSyncService.computeShoppingDiff(
+      KITCHEN_A,
+      '2026-12-07',
+      '2026-12-13',
+      false,
+    );
+
+    assertEquals(diff.mealPlanCount, 1);
+    assertEquals(diff.items.length, 1);
+    assertEquals(diff.items[0].ingredientId, ING_FLOUR);
+    assertEquals(diff.items.find((i) => i.ingredientId === ING_TOMATO), undefined);
+  } finally {
+    db.close();
+  }
+});

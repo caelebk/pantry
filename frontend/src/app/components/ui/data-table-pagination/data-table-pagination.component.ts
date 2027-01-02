@@ -55,7 +55,7 @@ let nextPaginationId = 0;
             [ngModel]="pageSize()"
             (ngModelChange)="onPageSizeChange($event)"
             [options]="pageSizeOptions()"
-            styleClass="min-w-20"
+            styleClass="pantry-pagination-select min-w-20"
             appendTo="body"
             [ariaLabel]="'pagination.perPageAria' | transloco: { label: itemLabel() }" />
         </div>

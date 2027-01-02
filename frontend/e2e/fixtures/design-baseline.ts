@@ -186,6 +186,8 @@ export async function installDesignBaseline(
     'GET /api/v1/shopping-list': shopping,
     'GET /api/v1/stores': stores,
     'GET /api/v1/meal-plans': meals,
+    'GET /api/v1/delivery-providers': [],
+    'GET /api/v1/ingredients/low-stock': [],
   };
   await page.clock.setFixedTime(new Date(fixtureNow));
   await page.addInitScript(() => localStorage.removeItem('activeKitchenId'));

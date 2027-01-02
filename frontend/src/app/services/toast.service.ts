@@ -18,7 +18,13 @@ export interface Toast {
   action?: ToastAction;
 }
 
-const DEFAULT_TOAST_DURATION_MS = 10000;
+const DEFAULT_TOAST_DURATIONS_MS: Record<ToastType, number> = {
+  success: 4000,
+  info: 4000,
+  warning: 6000,
+  error: 0, // Persistent until dismissed (DESIGN.md → Notifications)
+};
+const ACTION_TOAST_MIN_DURATION_MS = 5000;
 
 @Injectable({
   providedIn: 'root',
@@ -33,10 +39,17 @@ export class ToastService {
 
   show(toast: Omit<Toast, 'id'>): void {
     const id = Math.random().toString(36).substring(2, 9);
+    const defaultDuration = DEFAULT_TOAST_DURATIONS_MS[toast.type];
+    const resolvedDuration =
+      toast.duration ??
+      (toast.action && defaultDuration > 0
+        ? Math.max(defaultDuration, ACTION_TOAST_MIN_DURATION_MS)
+        : defaultDuration);
+
     const newToast: Toast = {
       id,
       ...toast,
-      duration: toast.duration ?? DEFAULT_TOAST_DURATION_MS,
+      duration: resolvedDuration,
     };
 
     this.toasts$.next([...this.toasts$.value, newToast]);

@@ -9,6 +9,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoModule, TranslocoService } from '@jsverse/transloco';
+import { OrderType } from '@models/dining.model';
 import {
   DayOfWeek,
   MealHistoryFilter,
@@ -24,7 +25,9 @@ import {
   SegmentedControlComponent,
   SegmentedOption,
   SkeletonComponent,
+  TooltipComponent,
 } from '@ui';
+import { formatCents, ORDER_TYPE_ICON } from '@utility/dining';
 import {
   addDays,
   formatFullDate,
@@ -51,6 +54,7 @@ import { WeeklyViewComponent } from './weekly-view/weekly-view.component';
     SegmentedControlComponent,
     SkeletonComponent,
     EmptyStateComponent,
+    TooltipComponent,
   ],
   templateUrl: './meal-planner.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -118,7 +122,7 @@ export class MealPlannerComponent implements OnInit {
     const today = this.mealPlannerService.todayDate();
     const unique = new Set<string>();
     for (const meal of this.plannedMeals()) {
-      if (meal.cooked || meal.plannedDate < today) continue;
+      if (meal.cooked || meal.plannedDate < today || meal.diningOrder != null) continue;
       for (const name of this.mealPlannerService.missingFor(meal) ?? []) {
         unique.add(name.trim().toLowerCase());
       }
@@ -139,6 +143,7 @@ export class MealPlannerComponent implements OnInit {
     return this.plannedMeals().filter(
       (meal) =>
         !meal.cooked &&
+        meal.diningOrder == null &&
         meal.plannedDate >= today &&
         (this.mealPlannerService.missingFor(meal)?.length ?? 0) > 0,
     ).length;
@@ -152,7 +157,10 @@ export class MealPlannerComponent implements OnInit {
     return this.pastMeals().filter((meal) => {
       if (filter === 'cooked' && !meal.cooked) return false;
       if (filter === 'uncooked' && meal.cooked) return false;
-      if (query && !meal.recipeName.toLowerCase().includes(query)) return false;
+      if (query) {
+        const displayName = (meal.diningOrder?.restaurantName || meal.recipeName).toLowerCase();
+        if (!displayName.includes(query)) return false;
+      }
       return true;
     });
   });
@@ -214,7 +222,7 @@ export class MealPlannerComponent implements OnInit {
   }
 
   onCookButtonClick(meal: PlannedMeal): void {
-    if (!meal.cooked && meal.recipeId) {
+    if (meal.diningOrder == null && !meal.cooked && meal.recipeId) {
       this.openCookDialog(meal);
       return;
     }
@@ -222,12 +230,30 @@ export class MealPlannerComponent implements OnInit {
   }
 
   openCookDialog(meal: PlannedMeal): void {
-    if (!meal.recipeId) {
+    if (meal.diningOrder != null || !meal.recipeId) {
       this.mealPlannerService.toggleCooked(meal.id);
       return;
     }
     this.cookingMeal.set(meal);
     this.cookDialogVisible.set(true);
+  }
+
+  isDiningMeal(meal: PlannedMeal): boolean {
+    return meal.diningOrder != null;
+  }
+
+  orderTypeIcon(orderType: OrderType): string {
+    return ORDER_TYPE_ICON[orderType];
+  }
+
+  formatDiningTotal(meal: PlannedMeal): string {
+    const order = meal.diningOrder;
+    if (!order) return '';
+    return formatCents(order.totalCents, order.currency);
+  }
+
+  mealDisplayName(meal: PlannedMeal): string {
+    return meal.diningOrder ? meal.diningOrder.restaurantName : meal.recipeName;
   }
 
   onCookDialogVisibleChange(visible: boolean): void {
